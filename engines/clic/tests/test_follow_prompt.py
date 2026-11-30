@@ -33,7 +33,7 @@ def heartbeat(description, kind="a square"):
 
 def selector_for(text):
     t, b = VECTORS[text]
-    return Selector(t, b[None], k=4, margin=0.0, max_send=8, learn=True, similarity=0.99, good_similarity=0.99)
+    return Selector(t, b[None], k=4, margin=0.0, max_send=8, learn=True, similarity=0.99)
 
 
 def make_cliped(prompt="", has_prompt=False, ignore_new=False, similar=None):
@@ -111,10 +111,10 @@ def test_a_new_prompt_starts_learning_over_and_drops_the_waiting_tiles():
     cliped.queue.next(input_id(1), now=0)
     cliped.queue.next(input_id(2), now=0)
     cliped.on_event(result_event(1, {"match": False}))
-    assert cliped.selector.backgrounds
+    assert cliped.selector.entries  # one no: a candidate background, not yet vetoing
     # The same prompt changes nothing
     assert cliped.on_prompt_event(heartbeat("a gray square"))
-    assert switched == [] and cliped.generation == 0 and cliped.selector.backgrounds
+    assert switched == [] and cliped.generation == 0 and cliped.selector.entries
     # Another: learning starts over, the waiting tiles go, the one in flight stays
     waiting = len(cliped.queue) - cliped.queue.in_flight
     assert waiting > 0

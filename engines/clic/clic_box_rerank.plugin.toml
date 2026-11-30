@@ -58,28 +58,40 @@ description = "Most boxes of a frame embedded, best confidence first; each costs
 default = 8
 
 [[args]]
+name = "embed_mode"
+type = "string"
+description = "How the embedded crop's size follows the box: \"dynamic\", context times the box's longer side (a floor under it with min_embed_side/embed_split/embed_small_side); or \"static\", always exactly that floor, regardless of the box's own size. Dynamic often finds more; static is usually cleaner (fewer false positives) but risks missing a hard-to-see target it crops too tight or too wide to make out"
+default = "dynamic"
+
+[[args]]
 name = "context"
 type = "number"
-description = "Side of the square crop embedded, as a multiple of the box's longer side"
+description = "Dynamic mode: side of the square crop embedded, as a multiple of the box's longer side. Ignored in static mode"
 default = 1.25
 
 [[args]]
-name = "verify_context"
+name = "min_embed_side"
 type = "number"
-description = "Side of the square crop the verifier sees, the box drawn in red, as a multiple of the box's longer side"
-default = 2.0
+description = "Least side of the embedded crop, in pixels of the frame (the only side, in static mode, unless embed_split applies)"
+default = 0
 
 [[args]]
-name = "min_verify_side"
+name = "embed_split"
 type = "number"
-description = "Least side of the crop the verifier sees, in pixels of the frame"
+description = "A box under this on its longer side gets embed_small_side as its floor instead of min_embed_side; 0 turns this second tier off"
+default = 0
+
+[[args]]
+name = "embed_small_side"
+type = "number"
+description = "The smaller floor for a box under embed_split; unused if embed_split is 0"
+default = 0
+
+[[args]]
+name = "verify_side"
+type = "number"
+description = "Side of the square crop the verifier sees, the box drawn in red, in pixels of the frame: always exactly this, regardless of the box's own size"
 default = 96
-
-[[args]]
-name = "max_verify_side"
-type = "number"
-description = "Largest side of the crop the verifier sees, in pixels: a larger crop is scaled down to it. Set the verifier's min_side to enlarge small crops there, off the link"
-default = 256
 
 [[args]]
 name = "novelty"

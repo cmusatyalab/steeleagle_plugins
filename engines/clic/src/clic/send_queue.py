@@ -72,12 +72,16 @@ class Tile:
     features: object = None
     # Whether the verifier answered it
     answered: bool = False
-    # Whether its detector score jumped over every crop like it asked about before
-    # (box_rerank's score_jump): a veto doesn't drop it
-    jumped: bool = False
     # What orders it among the waiting tiles in place of `score`, if set (box_rerank's queue_by "prompt": its s,
     # with `score` kept as the detector's confidence for the logs)
     rank: float | None = None
+    # Its CLIP relevance s when it was embedded, kept to learn a background's veto_jump threshold
+    s: float = float("nan")
+    # time.monotonic() when first queued, for the live queue dedup's repeat_window
+    queued_at: float = 0.0
+    # Its ORB features at repeat_side px (similar.SentMemory.features), for the live queue dedup; separate
+    # from `features` (visual_guard/defer_similar's, not upscaled the same way)
+    repeat_features: object = None
 
     @property
     def in_flight(self):
@@ -134,6 +138,30 @@ class SendQueue:
         flight or there are none."""
         waiting = [tile for tile in self._tiles if not tile.in_flight]
         return max(waiting, key=lambda t: t.priority, default=None)
+
+    def match(self, repeats, embedding, feats, now):
+        """The queued tile that `embedding`/`feats` visually match, by `repeats`' matcher (a similar.SentMemory,
+        used only for its features()/matcher, never its own pool), and whether it is in flight: the one
+        in-flight tile if it matches, else the best-scoring (by s) queued, not-in-flight tile under
+        `repeats.window_s` old that matches; or (None, False) with no `repeats` or no match. The live queue
+        dedup: callers hold a matching candidate back unless its own s beats the match's, replace a matched
+        queued (not in-flight) tile's content with the fresher one instead of queuing a new tile, and queue a
+        new tile outright for a matched in-flight one (already sent; can't be recalled)."""
+        if repeats is None or feats is None or feats[1] is None:
+            return None, False
+        best = None
+        for tile in self._tiles:
+            if tile.repeat_features is None:
+                continue
+            if repeats._filter.same(feats, tile.repeat_features, embedding, tile.embedding) < repeats.min_matches:
+                continue
+            if tile.in_flight:
+                return tile, True
+            if repeats.window_s and now - tile.queued_at >= repeats.window_s:
+                continue
+            if best is None or tile.s > best.s:
+                best = tile
+        return best, False
 
     def sent(self, tile, carrier, now):
         """Marks `tile` as sent as the input `carrier` at `now`. A tile no

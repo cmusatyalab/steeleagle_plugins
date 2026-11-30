@@ -94,27 +94,39 @@ description = "Most boxes of a frame embedded, best confidence first; each costs
 default = 5
 
 [[args]]
+name = "embed_mode"
+type = "string"
+description = "How the embedded crop's size follows the box: \"dynamic\", context times the box's longer side (a floor under it with min_embed_side/embed_split/embed_small_side); or \"static\", always exactly that floor, regardless of the box's own size. Dynamic often finds more; static is usually cleaner (fewer false positives) but risks missing a hard-to-see target it crops too tight or too wide to make out"
+default = "dynamic"
+
+[[args]]
 name = "context"
 type = "number"
-description = "Side of the square crop embedded, as a multiple of the box's longer side"
+description = "Dynamic mode: side of the square crop embedded, as a multiple of the box's longer side. Ignored in static mode"
 default = 1.25
 
 [[args]]
-name = "verify_context"
+name = "min_embed_side"
 type = "number"
-description = "Side of the square crop the verifier sees, the box drawn in red, as a multiple of the box's longer side"
-default = 1.25
+description = "Least side of the embedded crop, in pixels of the frame (the only side, in static mode, unless embed_split applies)"
+default = 0
 
 [[args]]
-name = "min_verify_side"
+name = "embed_split"
 type = "number"
-description = "Least side of the crop the verifier sees, in pixels of the frame"
-default = 48
+description = "A box under this on its longer side gets embed_small_side as its floor instead of min_embed_side; 0 turns this second tier off"
+default = 0
 
 [[args]]
-name = "max_verify_side"
+name = "embed_small_side"
 type = "number"
-description = "Largest side of the crop the verifier sees, in pixels: a larger crop is scaled down to it. Set the verifier's min_side to enlarge small crops there, off the link"
+description = "The smaller floor for a box under embed_split; unused if embed_split is 0"
+default = 0
+
+[[args]]
+name = "verify_side"
+type = "number"
+description = "Side of the square crop the verifier sees, the box drawn in red, in pixels of the frame: always exactly this, regardless of the box's own size"
 default = 128
 
 [[args]]
@@ -255,24 +267,6 @@ name = "score_jump_floor"
 type = "number"
 description = "With score_jump: the least score the earlier crops' best is taken as, in the detector's score units, so a jump from a near-zero score needs at least score_jump times this"
 default = 6.4
-
-[[args]]
-name = "relevance_k"
-type = "integer"
-description = "With prompt_filter: clic_tile_search's adaptive bar too. Each frame the relevance_k-th best candidate's s is smoothed by an EMA, and an unverified candidate must beat that (plus relevance_margin times the frame's spread of s) as well as min_prompt_score; 0 turns it off"
-default = 0
-
-[[args]]
-name = "relevance_ema"
-type = "number"
-description = "With relevance_k: the weight of the old bar in each frame's update (0.9: the bar follows about the last 10-20 frames)"
-default = 0.9
-
-[[args]]
-name = "relevance_margin"
-type = "number"
-description = "With relevance_k: how many of the frame's standard deviations of s a candidate must beat the smoothed bar by"
-default = 0.0
 
 [[args]]
 name = "repeat_matches"

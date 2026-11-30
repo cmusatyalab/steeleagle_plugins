@@ -122,48 +122,31 @@ class SimilarFilter:
         return True
 
 
-# The defaults of clic_smart_search's repeat check (its repeat_* args)
+# The defaults of the repeat check's repeat_* args (clic_smart_search's, and clic_tile_search's)
 REPEAT_MATCHES = 10
 REPEAT_SIDE = 96
-REPEAT_GATE = 0.8
-REPEAT_MEMORY = 64
 
 
 class SentMemory:
-    """clic_smart_search's repeat check: remembers what was sent to the
-    verifier, one entry per object, for `window_s` (None: the whole flight),
-    whatever the answer, so the same thing is not sent twice unless its
-    score jumps.
+    """The repeat check's matcher: whether a crop is the same object as a tile in the live send queue (the
+    queue itself holds the state -- which tile, how long queued -- see send_queue.SendQueue.match). Two crops
+    are the same object when at least `min_matches` ORB keypoints of the two match under one rotation, scale
+    and shift (as SimilarFilter, which also gates the comparison on CLIP likeness), after both were scaled up
+    to at least `side` px: a 48 px crop has too little inside ORB's border to find keypoints at all. `window_s`
+    (None: the whole queue) bounds how long a queued, not yet sent tile is still matched against; see
+    SendQueue.match.
 
-    A crop is the object of an entry when at least `min_matches` ORB
-    keypoints of the two match under one rotation, scale and shift (as
-    SimilarFilter), after both were scaled up to at least `side` px: a 48 px
-    crop has too little inside ORB's border to find keypoints at all. Only
-    entries whose CLIP embeddings are at least `gate` alike are compared.
-    An entry follows its object: a crop of it held back, or sent on a jump,
-    becomes its view, so the object can drift as the drone moves.
-
-    Replayed on run 2.3.14's sends (NOMAD, MOBDrone, both field searches),
-    10 keypoints at 96 px over 30 s held back 72 of the 238 false sends and
-    57 repeat sends of targets, and every occurrence was still sent; over
+    Replayed on run 2.3.14's sends (NOMAD, MOBDrone, both field searches) as a remembered-sends pool (its
+    original design, since replaced by matching the live queue directly), 10 keypoints at 96 px over 30 s held
+    back 72 of the 238 false sends and 57 repeat sends of targets, and every occurrence was still sent; over
     the whole flight 75, losing one of nomad2's 28 occurrences."""
 
-    def __init__(self, min_matches=REPEAT_MATCHES, *, window_s=None, side=REPEAT_SIDE, gate=REPEAT_GATE,
-                 memory=REPEAT_MEMORY):
+    def __init__(self, min_matches=REPEAT_MATCHES, *, window_s=None, side=REPEAT_SIDE):
         self.min_matches = min_matches
         self.window_s = window_s
         self.side = side
-        self.gate = gate
-        self.memory = memory
         self._orb = cv2.ORB_create(nfeatures=FEATURES, edgeThreshold=15, patchSize=15)
         self._filter = SimilarFilter(min_matches)
-        # Each entry: [embedding, features, score of the last send, time last seen, frame id last sent]
-        self._entries = []
-
-    def forget(self):
-        """Forgets everything sent: after a prompt switch, a crop like one
-        sent for the old prompt is new to the new one."""
-        self._entries.clear()
 
     def features(self, rgb):
         """The ORB keypoint positions and descriptors of the RGB crop `rgb`,
@@ -172,31 +155,3 @@ class SentMemory:
             rgb = cv2.resize(rgb, (self.side, self.side), interpolation=cv2.INTER_CUBIC)
         keypoints, descriptors = self._orb.detectAndCompute(cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY), None)
         return np.float32([k.pt for k in keypoints]).reshape(-1, 2), descriptors
-
-    def like(self, embedding, feats, now):
-        """The entry the crop with unit CLIP embedding `embedding` and
-        features `feats` is a repeat of (the most recently seen one it
-        matches), or None. Entries older than the window are dropped."""
-        if self.window_s is not None:
-            self._entries = [e for e in self._entries if now - e[3] <= self.window_s]
-        if feats is None or feats[1] is None:
-            return None
-        x = np.asarray(embedding, dtype=np.float32)
-        for e in sorted(self._entries, key=lambda e: e[3], reverse=True):
-            if float(x @ e[0]) >= self.gate and self._filter.matches(feats, e[1]) >= self.min_matches:
-                return e
-        return None
-
-    def held_back(self, entry, embedding, feats, now):
-        """A crop of `entry`'s object was held back: it becomes the entry's view."""
-        entry[0], entry[1], entry[3] = np.asarray(embedding, dtype=np.float32), feats, now
-
-    def sent(self, entry, embedding, feats, score, now, frame_id):
-        """The crop was sent: it becomes `entry`'s view and score, or (entry
-        None) a new entry, the oldest dropped past `memory`."""
-        if entry is not None:
-            entry[:] = [np.asarray(embedding, dtype=np.float32), feats, score, now, frame_id]
-            return
-        self._entries.append([np.asarray(embedding, dtype=np.float32), feats, score, now, frame_id])
-        if len(self._entries) > self.memory:
-            self._entries.pop(min(range(len(self._entries)), key=lambda i: self._entries[i][3]))

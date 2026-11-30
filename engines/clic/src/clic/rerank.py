@@ -6,12 +6,21 @@ The engine gets the same camera frames as a detection engine on this daemon
 frame it waits for the detector's DetectionResult, crops the candidates (the
 detections of `classes` at or above `input_confidence`, less any that duplicate
 a better one (see `dedupe_overlap`), best `max_candidates` by confidence) with a little
-context around each, and embeds each crop with the CLIP image encoder. What
+context around each, and embeds each crop with the CLIP image encoder. How is
+`embed_mode`: "dynamic" (the default), `context` times the box's own longer side (at
+least `min_embed_side`, or `embed_small_side` for a box under `embed_split`); or
+"static", always exactly that floor, regardless of the box's own size. Dynamic often
+finds more -- a small, hard to see target gets a tight, detailed crop instead of a
+padded-out one that dilutes it -- but that same variability is itself a source of
+noise for CLIP's own scoring and the Selector's learning, which static removes at the
+cost of sometimes under- or over-cropping a target static wasn't sized for: in
+practice, more false positives from dynamic, fewer from static but a real risk of
+missing a hard-to-see target it crops too tight or too wide to make out. What
 the verifier said about earlier crops (clic.clip.Selector's learning, the
 same as the edge filter's) gives each candidate a verdict:
 
 - -1, vetoed: like a crop the verifier said no to, again and again (a chair,
-  a bag that the detector takes for the target). Never reported.
+  a bag that the detector takes for the target). Never reported, never queued.
 - +1, confirmed: like a crop the verifier said yes to, again and again.
   Reported ahead of any unconfirmed candidate.
 - 0, unverified: reported only if its confidence is at least `confidence`
@@ -27,16 +36,26 @@ above `min_prompt_score` is neither queued for the verifier nor reported, as
 cliped sends no tile with s at or below 0. A confirmed one is exempt: the
 verifier said yes to crops like it.
 
-Learning runs off the frame path. Each unverified candidate is queued for the
-verifier (ordered by the detector's confidence, or with `queue_by` "prompt" by s,
-as cliped orders its tiles), unless it is like a crop already queued, or one the verifier
-answered in the last `cooldown_s` (so that a distractor seen in every frame
-is asked about again only after a while, to confirm a no or a yes); the one
-reported goes first. Its payload is a square crop with more context than the
-embedded crop and the box drawn in red, so the verifier can tell which object
-is meant. The engine's reintegration producer delivers the queue, one crop at
-a time, as cliped's does, and each RESULT of the verifier is learned. The
-frames themselves never wait on the verifier.
+Learning runs off the frame path. Every candidate that isn't vetoed -- unverified
+or already confirmed -- is queued for the verifier (ordered by the detector's
+confidence, or with `queue_by` "prompt" by s, as cliped orders its tiles) the same
+way, unless it is like a crop already queued, or one the verifier answered in the
+last `cooldown_s` (so that a distractor seen in every frame is asked about again
+only after a while, to confirm a no or a yes); the one reported goes first. A
+confirmed candidate is reported right away either way, but still gets re-asked
+about like any other, subject to the same cooldown and repeat check: as cliped
+already does for a must-send tile, confirmation is never a reason to stop
+verifying it, only a reason to report it without waiting on a fresh answer first.
+That is what lets a confirmed entry's trust actually erode if it starts matching
+the wrong thing (clip.Selector's own design), instead of a wrong lock going
+unchecked for the rest of the flight once confirmed. Its payload is a square crop
+always exactly `verify_side` on a side, centered on the box, with the box drawn in
+red so the verifier can tell which object is meant -- unlike the embed crop, this
+one never scales with the box's own size, so the verifier's own judgment doesn't
+have to contend with a changing frame of reference on top of everything else.
+The engine's reintegration producer
+delivers the queue, one crop at a time, as cliped's does, and each RESULT of the
+verifier is learned. The frames themselves never wait on the verifier.
 """
 import csv
 import logging
@@ -95,9 +114,10 @@ def normalize_class(name):
     return name.strip().casefold()
 
 
-def max_input_size(max_verify_side):
-    """The largest crop the reintegration producer sends."""
-    return max_verify_side * max_verify_side * RGB_CHANNELS + OUTPUT_HEADROOM
+def max_input_size(verify_side):
+    """The largest crop the reintegration producer sends: the verify crop, always exactly
+    verify_side on a side."""
+    return verify_side * verify_side * RGB_CHANNELS + OUTPUT_HEADROOM
 
 
 def parse_detections(payload_type, data):
@@ -136,6 +156,20 @@ RANK_CONFIDENCE = "confidence"
 RANK_PROMPT = "prompt"
 RANKS = (RANK_CONFIDENCE, RANK_PROMPT)
 
+# How the embed crop's size follows the detector's own box: "dynamic", context times the box's longer
+# side (a floor under it with min_embed_side/embed_split/embed_small_side, but otherwise scaled with the
+# box, so a bigger detection gets a bigger, more context-full crop); or "static", always exactly
+# min_embed_side (or embed_small_side under embed_split), regardless of the box's own size -- the crop
+# CLIP sees never changes shape with what the detector proposed. Dynamic often finds more: a small, hard
+# to see target gets a tight, detailed crop instead of a padded-out one that dilutes it. But that same
+# variability is itself a source of noise for CLIP's own scoring and the Selector's learning, which static
+# removes at the cost of sometimes under- or over-cropping a target static wasn't sized for -- in
+# practice, more false positives from dynamic, fewer but a real risk of a hard-to-see target static
+# crops too tight or too wide to make out.
+EMBED_DYNAMIC = "dynamic"
+EMBED_STATIC = "static"
+EMBED_MODES = (EMBED_DYNAMIC, EMBED_STATIC)
+
 
 def square_around(box, scale, min_side, width, height):
     """The square (left, top, right, bottom) centered on `box`, its side
@@ -159,15 +193,10 @@ class Candidate:
     s: float  # how much more like the prompt than a background
     verdict: int
     margin: float = float("nan")  # how much more like the prompt than the class, with a gate
-    jumped: bool = False  # its score jumped over every crop like it asked about (score_jump)
 
     @property
     def score(self):
         return self.detection.score
-
-
-# How many crops queued the score jump compares a crop with
-ASKED_REMEMBERED = 512
 
 
 class CandidateLog:
@@ -229,13 +258,14 @@ class Reranker:
     crops waiting for it; see the module for the rest."""
 
     def __init__(self, encoder, selector, queue, *, detector, verifier, class_name, classes=(), confidence=0.5,
-                 input_confidence=0.0, dedupe_overlap=0.0, dedupe_max_area_ratio=4.0, max_candidates=8, context=1.25, verify_context=2.0, min_verify_side=96, max_verify_side=256,
+                 input_confidence=0.0, dedupe_overlap=0.0, dedupe_max_area_ratio=4.0, max_candidates=8,
+                 embed_mode=EMBED_DYNAMIC, context=1.25, min_embed_side=0, embed_split=0, embed_small_side=0,
+                 verify_side=96,
                  novelty=0.92, cooldown_s=5.0, require_verified=False, prompt_weight=0.0, rank=RANK_PROMPT,
                  gate=None, prompt=None, has_prompt=True, retarget=None, ignore_new=False, gate_class=None,
                  timeout_ns=1_000_000_000, similar=None, visual=None, visual_guard=False, propagate_s=0.0,
-                 score_jump=0.0, score_jump_floor=0.0, prompt_filter=False, min_prompt_score=0.0,
+                 prompt_filter=False, min_prompt_score=0.0,
                  queue_by=QUEUE_BY_CONFIDENCE, lift_vetoes=True, repeats=None,
-                 relevance_k=0, relevance_ema=0.9, relevance_margin=0.0,
                  clock=time.monotonic_ns, tile_log=None, candidate_log=None, answer_log=None,
                  summary_interval_ns=SUMMARY_INTERVAL_NS):
         self.encoder = encoder
@@ -257,24 +287,31 @@ class Reranker:
         # cliped's relevance floor on s for unverified candidates (queued or reported); off without a prompt
         self.prompt_filter = prompt_filter
         self.min_prompt_score = min_prompt_score
-        # With the prompt filter, cliped's adaptive bar too (Selector.select): each frame, the relevance_k-th best
-        # candidate's s is smoothed by an EMA (relevance_ema, the old bar's weight), and an unverified candidate
-        # must also beat that plus relevance_margin times the frame's std of s; 0 is off. In a stretch of frames
-        # full of clutter that scores (a stump in a pond, glinting water) the bar climbs over it
-        self.relevance_k = relevance_k
-        self.relevance_ema = relevance_ema
-        self.relevance_margin = relevance_margin
-        self._relevance_thr = None
-        self._bar = min_prompt_score
         # What orders the queued crops: the detector's confidence, or s (as cliped orders its tiles)
         if queue_by not in QUEUE_BY:
             raise ValueError(f"queue_by must be one of {', '.join(QUEUE_BY)}, not {queue_by!r}")
         self.queue_by = queue_by
         self.dedupe_max_area_ratio = dedupe_max_area_ratio
+        if embed_mode not in EMBED_MODES:
+            raise ValueError(f"embed_mode must be one of {', '.join(EMBED_MODES)}, not {embed_mode!r}")
+        self.embed_mode = embed_mode
         self.context = context
-        self.verify_context = verify_context
-        self.min_verify_side = min_verify_side
-        self.max_verify_side = max_verify_side
+        # The embedded crop's floor: without it, a small detection (common with objectness proposals -- a
+        # 10-30 px box is typical) embeds as a tiny, context-free crop blown up by cv2.resize's plain
+        # interpolation, not real detail -- noisier CLIP scoring and learning than a crop with real texture
+        # to look at. 0 (the default) keeps the old behavior: context x the box's own longer side, no floor
+        self.min_embed_side = min_embed_side
+        # A second, smaller floor for a box under embed_split on its longer side (0: off, min_embed_side
+        # always applies): in static mode especially, one floor for every box size dilutes a small one the
+        # same unhelpful way a dynamic scaled-up crop does, just from the other direction. In dynamic mode
+        # each floor is still only a floor under context * the box's own side, not an exact size.
+        self.embed_split = embed_split
+        self.embed_small_side = embed_small_side
+        # The verify crop's side: always exactly this, centered on the box, regardless of the box's own
+        # size. A crop that scales with the detector's box was a real source of noise for the verifier's
+        # own judgment (its question is harder to answer consistently on a crop whose framing keeps
+        # changing); a fixed size removes that source of noise outright.
+        self.verify_side = verify_side
         self.novelty = novelty
         self.cooldown_s = cooldown_s
         self.require_verified = require_verified
@@ -303,15 +340,6 @@ class Reranker:
         self.clock = clock
         self.tile_log = tile_log
         self.candidate_log = candidate_log
-        # Score jump: a crop whose detector score is at least score_jump times
-        # that of every crop like it asked about before (at least
-        # score_jump_floor) is asked about although it looks like a repeat,
-        # and no veto stops it: something new may be at a place answered
-        # before (a person walking into a spot said no to while empty).
-        # (embedding, detector score) of each crop queued; 0 is off
-        self.score_jump = score_jump
-        self.score_jump_floor = score_jump_floor
-        self._asked = deque(maxlen=ASKED_REMEMBERED)
         self.answer_log = answer_log
         self.summary_interval_ns = summary_interval_ns
         # Per input id: the detector's DetectionResult, or why it has none
@@ -327,23 +355,22 @@ class Reranker:
         self.answers = Counter()
         # As in cliped (engine.Cliped): a similar.SimilarFilter that tells the
         # crops like one queued before, which go behind the new ones, or None
-        # (defer_similar off); and one whose ORB keypoints the visual guard
+        # (defer_similar off); and one whose ORB keypoints the veto-lifting
         # and propagation use, or None for neither
         self.similar = similar
         self.visual = visual
         self.visual_guard = visual_guard and visual is not None
         # With the visual guard, whether a confirmed background's veto is lifted for a crop whose keypoints don't
-        # match it (ORB on the full-size crop, up to ~30 ms a frame); off, only the guarding of no's stays
+        # match it (ORB on the full-size crop, up to ~30 ms a frame); off, no veto is ever lifted by keypoints
         self.lift_vetoes = lift_vetoes
         self.propagate_s = propagate_s if visual is not None else 0.0
-        # clic_smart_search's repeat check: a similar.SentMemory of what was sent, or None. A crop of an object
-        # sent before (within its window, whatever the answer) is held back unless its score jumped over the
-        # last send's (score_jump, at least score_jump_floor)
+        # clic_smart_search's repeat check: a similar.SentMemory (for its features()/matcher only, never its
+        # own pool) or None. A crop matching the queue's one in-flight tile, or a tile still queued (not yet
+        # sent) under repeat_window old, is held back unless its own s beats that tile's; beating a queued
+        # (not in-flight) tile replaces its content with this one's instead of adding a new tile.
         self.repeats = repeats
         # The crops queued in the last propagate_s: (time.monotonic(), tile)
         self._recent = deque()
-        # The keypoints of the crops the verifier said yes to
-        self._good_features = deque(maxlen=max(1, getattr(selector, "max_learned", 32)))
 
     # The detector
 
@@ -447,21 +474,13 @@ class Reranker:
         logger.info(message, *args)
 
     def _learn_one(self, tile, match, counted=True):
-        """Learns the answer `match` for `tile` (the selector and the gate):
-        with the visual guard, a no is guarded only if the crop's keypoints
-        match a crop said yes to, in place of the cosine guard. An answer
-        copied to it (`counted` off) adds no yes or no to a crop already
-        learned (Selector.learn), nor an answer to the gate."""
-        guarded = None
-        if not match and self.visual_guard and tile.features is not None:
-            guarded = any(self.visual.matches(tile.features, g) >= self.visual.min_matches
-                          for g in self._good_features)
-        outcome = self.selector.learn(tile.embedding, match, guarded=guarded, counted=counted,
-                                      features=tile.features if self.visual_guard else None)
+        """Learns the answer `match` for `tile` (the selector and the gate). An answer copied to it
+        (`counted` off) adds no yes or no to a crop already learned (Selector.learn), nor an answer to the
+        gate."""
+        outcome = self.selector.learn(tile.embedding, match, counted=counted,
+                                      features=tile.features if self.visual_guard else None, s=tile.s)
         if self.gate is not None and counted:
             self.gate.learn(tile.embedding, match)
-        if match and tile.features is not None:
-            self._good_features.append(tile.features)
         return outcome
 
     def _like(self, tile, now):
@@ -525,11 +544,7 @@ class Reranker:
         self.answers = Counter()
         if self.similar is not None:
             self.similar.forget()
-        if self.repeats is not None:
-            self.repeats.forget()
-        self._relevance_thr, self._bar = None, self.min_prompt_score
         self._recent.clear()
-        self._good_features.clear()
         logger.info("prompt: now %r (was %s), the verifier's%s; learning cleared, %d waiting crops dropped",
                     text, "none" if old is None else repr(old),
                     f", over its class {class_prompt!r}" if class_prompt and self.gate is not None else "",
@@ -539,15 +554,13 @@ class Reranker:
     @property
     def vetoing(self):
         """How many no's veto crops like them."""
-        return sum(n >= self.selector.confirmations for n in self.selector.noes)
+        return self.selector.vetoing
 
     def _still_unverified(self, tile):
         unveto = None
         if self.visual_guard and self.lift_vetoes:
             unveto = lambda i, fl: self._lifts(tile.features, fl)
         verdict = int(self.selector.score(tile.embedding, unveto)[1][0])
-        if verdict == VETOED and tile.jumped:
-            verdict = UNVERIFIED
         return verdict == UNVERIFIED, tile.score, tile.must_send
 
     def _lifts(self, feats, others):
@@ -570,16 +583,6 @@ class Reranker:
         seen = [tile.embedding for tile in self.queue] + [e for e, _ in self._answered]
         return all(float(x @ e) < self.novelty for e in seen)
 
-    def _jumped(self, x, score):
-        """Whether the crop with embedding `x` and detector score `score`
-        jumped: some crop like it (within learn similarity) was asked about,
-        and its score is at least score_jump times the best of theirs (and
-        of score_jump_floor). A crop like none asked about is new anyway."""
-        if not self.score_jump:
-            return False
-        like = [s for e, s in self._asked if float(x @ e) >= self.selector.similarity]
-        return bool(like) and score >= self.score_jump * max(max(like), self.score_jump_floor)
-
     def _duplicates(self, kept, box):
         """Whether `box` duplicates the better-scoring candidate `kept`: the
         part of the smaller of the two inside the other is at least
@@ -593,6 +596,20 @@ class Reranker:
         b = (box[2] - box[0]) * (box[3] - box[1])
         small, large = min(a, b), max(a, b)
         return iw * ih >= self.dedupe_overlap * small and large <= self.dedupe_max_area_ratio * small
+
+    @property
+    def _embed_scale(self):
+        """The embed crop's scale to pass to square_around: context in dynamic
+        mode (its own setting), always 0 (ignore the box's size) in static mode."""
+        return 0.0 if self.embed_mode == EMBED_STATIC else self.context
+
+    def _embed_min_side(self, box):
+        """The embed crop's floor for `box`: embed_small_side for a box under
+        embed_split on its longer side, else min_embed_side (embed_split 0 always
+        uses min_embed_side, as if there were no second tier)."""
+        if self.embed_split and max(box[2] - box[0], box[3] - box[1]) < self.embed_split:
+            return self.embed_small_side
+        return self.min_embed_side
 
     # Frames
 
@@ -622,7 +639,7 @@ class Reranker:
         crops = []
         t0 = time.perf_counter()
         for _, box in found:
-            x0, y0, x1, y1 = square_around(box, self.context, 0, width, height)
+            x0, y0, x1, y1 = square_around(box, self._embed_scale, self._embed_min_side(box), width, height)
             crops.append(cv2.resize(rgb[y0:y1, x0:x1], (size, size), interpolation=cv2.INTER_LINEAR))
         t1 = time.perf_counter()
         v = self.encoder.encode_tiles(crops)
@@ -634,16 +651,12 @@ class Reranker:
         if self.visual_guard and self.lift_vetoes:
             # A confirmed background vetoes a crop only if their keypoints match (or it has too few to tell)
             def unveto(i, fl):
-                x0, y0, x1, y1 = square_around(found[i][1], self.context, 0, width, height)
+                x0, y0, x1, y1 = square_around(found[i][1], self._embed_scale, self._embed_min_side(found[i][1]), width, height)
                 return self._lifts(self.visual.features(np.ascontiguousarray(rgb[y0:y1, x0:x1])), fl)
         s, verdict = self.selector.score(v, unveto)
         margin = self.gate.margins(v) if self.gate is not None else np.full(len(found), np.nan)
         out = [Candidate(d, box, v[i], float(s[i]), int(verdict[i]), float(margin[i]))
                for i, (d, box) in enumerate(found)]
-        for c in out:
-            c.jumped = self._jumped(c.embedding, c.score)
-            if c.jumped and c.verdict == VETOED:
-                c.verdict = UNVERIFIED
         self._time["score"] += time.perf_counter() - t2
         return out
 
@@ -652,21 +665,7 @@ class Reranker:
         it (or without a prompt yet, when s means nothing), and always once
         confirmed; else its s must be above `min_prompt_score`."""
         return (not (self.prompt_filter and self.has_prompt) or c.verdict == CONFIRMED_TARGET
-                or c.s > self._bar)
-
-    def _update_bar(self, candidates):
-        """The frame's prompt-filter bar: min_prompt_score, or with
-        relevance_k, the higher of it and the adaptive bar after this frame's
-        candidates (cliped's, over the candidates in place of tiles)."""
-        if not (self.relevance_k and self.prompt_filter and self.has_prompt and candidates):
-            self._bar = self.min_prompt_score
-            return
-        s = np.array([c.s for c in candidates])
-        k = min(self.relevance_k, len(s))
-        kth = float(np.partition(s, -k)[-k])
-        self._relevance_thr = kth if self._relevance_thr is None else \
-            self.relevance_ema * self._relevance_thr + (1 - self.relevance_ema) * kth
-        self._bar = max(self.min_prompt_score, self._relevance_thr + self.relevance_margin * float(s.std()))
+                or c.s > self.min_prompt_score)
 
     def pick(self, candidates):
         """The index of the candidate to report, or None. A confirmed one
@@ -690,18 +689,15 @@ class Reranker:
         return max(eligible, key=lambda i: (candidates[i].verdict, candidates[i].score + weight * candidates[i].s))
 
     def verify_payload(self, frame, rgb, box):
-        """The serialized RawFrame the verifier is asked about: a square around
-        `box` with verify_context, the box drawn in red, at most
-        max_verify_side on a side."""
+        """The serialized RawFrame the verifier is asked about: a square of
+        exactly verify_side around `box`, the box drawn in red."""
         height, width = rgb.shape[:2]
-        square = square_around(box, self.verify_context, self.min_verify_side, width, height)
+        square = square_around(box, 0.0, self.verify_side, width, height)
         x0, y0, x1, y1 = square
         crop = np.ascontiguousarray(rgb[y0:y1, x0:x1])
         left, top, right, bottom = box
         thickness = max(1, round((x1 - x0) / 100))
         cv2.rectangle(crop, (left - x0, top - y0), (right - x0 - 1, bottom - y0 - 1), BOX_COLOR, thickness)
-        if x1 - x0 > self.max_verify_side:
-            crop = cv2.resize(crop, (self.max_verify_side, self.max_verify_side), interpolation=cv2.INTER_AREA)
         height, width = crop.shape[:2]
         return tile_frame(frame, crop, (0, 0, width, height)), square
 
@@ -719,42 +715,49 @@ class Reranker:
         self._time["read"] += time.perf_counter() - started
         height, width = rgb.shape[:2]
         candidates = self.candidates(rgb, outcome)
-        self._update_bar(candidates)
         mark = time.perf_counter()
         chosen = self.pick(candidates)
         queued = set()
         for i, c in enumerate(candidates):
-            if c.verdict != UNVERIFIED:
+            if c.verdict == VETOED:
                 continue
             if not self._relevant(c):
                 self._counts["off the prompt"] += 1
                 continue
-            if not (c.jumped or self._is_new(c.embedding, now)):
+            if not self._is_new(c.embedding, now):
                 continue
-            repeat = rfeats = None
+            rfeats = None
             if self.repeats is not None:
-                x0, y0, x1, y1 = square_around(c.box, self.context, 0, width, height)
+                x0, y0, x1, y1 = square_around(c.box, self._embed_scale, self._embed_min_side(c.box), width, height)
                 rfeats = self.repeats.features(np.ascontiguousarray(rgb[y0:y1, x0:x1]))
-                repeat = self.repeats.like(c.embedding, rfeats, now)
-                if repeat is not None and not (self.score_jump and c.score >= self.score_jump * max(
-                        repeat[2], self.score_jump_floor)):
-                    self.repeats.held_back(repeat, c.embedding, rfeats, now)
+                match, in_flight = self.queue.match(self.repeats, c.embedding, rfeats, now)
+                if match is not None and c.s <= match.s:
                     self._counts["repeat"] += 1
-                    logger.debug("frame %d: box %d (score %.2f) repeats the crop of frame %d (score %.2f); held back",
-                                 frame.id, i, c.score, repeat[4], repeat[2])
+                    logger.debug("frame %d: box %d (s %.4f) repeats the %s tile of frame %d (s %.4f); held back",
+                                 frame.id, i, c.s, "in-flight" if in_flight else "queued", match.frame_id, match.s)
                     continue
-                if repeat is not None:
+                if match is not None:
                     self._counts["repeat jumped"] += 1
-                    logger.info("frame %d: box %d repeats the crop of frame %d but its score %.2f jumped over %.2f; "
-                                "sending", frame.id, i, repeat[4], c.score, repeat[2])
+                    if not in_flight:
+                        payload, square = self.verify_payload(frame, rgb, c.box)
+                        logger.info("frame %d: box %d (s %.4f) replaces the queued tile of frame %d (s %.4f) with "
+                                    "a fresher, better-scoring view", frame.id, i, c.s, match.frame_id, match.s)
+                        (match.payload, match.box, match.embedding, match.s, match.score, match.frame_id,
+                         match.repeat_features, match.queued_at) = (
+                            payload, square, c.embedding, c.s, c.score, frame.id, rfeats, now)
+                        queued.add(i)
+                        continue
+                    logger.info("frame %d: box %d (s %.4f) beats the in-flight tile of frame %d (s %.4f); "
+                                "queuing a new one", frame.id, i, c.s, match.frame_id, match.s)
             payload, square = self.verify_payload(frame, rgb, c.box)
             tile = Tile(score=c.score, payload=payload, frame_id=frame.id, box=square, index=i,
-                        embedding=c.embedding, must_send=i == chosen, generation=self.generation,
+                        embedding=c.embedding, must_send=i == chosen, generation=self.generation, s=c.s,
+                        queued_at=now, repeat_features=rfeats,
                         # Without a prompt (yet) s means nothing: by confidence
                         rank=c.s if self.queue_by == QUEUE_BY_PROMPT and self.has_prompt else None)
             if self.visual is not None or self.similar is not None:
                 # The crop CLIP embedded, without the verifier's red box
-                x0, y0, x1, y1 = square_around(c.box, self.context, 0, width, height)
+                x0, y0, x1, y1 = square_around(c.box, self._embed_scale, self._embed_min_side(c.box), width, height)
                 crop = np.ascontiguousarray(rgb[y0:y1, x0:x1])
                 filt = self.visual or self.similar
                 tile.features = filt.features(crop)
@@ -762,15 +765,7 @@ class Reranker:
                     self._recent.append((now, tile))
                 if self.similar is not None:
                     tile.similar = not self.similar.is_new(crop, c.embedding, frame.id, feats=tile.features)
-            if c.jumped:
-                tile.jumped, tile.similar = True, False
-                self._counts["jumped"] += 1
-                logger.info("frame %d: box %d's score %.2f jumped over the crops like it asked about; asking",
-                            frame.id, i, c.score)
             self.queue.push(tile)
-            self._asked.append((c.embedding, c.score))
-            if self.repeats is not None:
-                self.repeats.sent(repeat, c.embedding, rfeats, c.score, now, frame.id)
             queued.add(i)
         done = time.perf_counter()
         self._time["queue"] += done - mark
@@ -852,7 +847,7 @@ def run(name, reranker, *, stop, on_ready=None):
     crops to `reranker.verifier`, until the threading.Event `stop` is set."""
     producer = producer_name(name, REINTEGRATION)
     reintegration = Reintegration(reranker.queue, tile_log=reranker.tile_log)
-    size = max_input_size(reranker.max_verify_side)
+    size = max_input_size(reranker.verify_side)
     with (
         uriel.Engine(name, result_type=DETECTION_RESULT_TYPE, max_output_size=MAX_RESULT_SIZE) as engine,
         uriel.Producer(producer, input_type=RAW_FRAME_TYPE, max_input_size=size) as crops,

@@ -1,6 +1,12 @@
-"""clic_tile_search's visual guard and propagation: a no is guarded only if its tile is
-visually a tile said yes to, and each answer is also learned for the recent
-tiles visually like the answered one."""
+"""clic_tile_search's veto-lifting and propagation: a confirmed background vetoes a tile only if it is
+visually one of the background's own (not just CLIP-close, which aerial tiles often are), and each answer is
+also learned for the recent tiles visually like the answered one.
+
+(There used to be a third visual mechanism here, the "guard": a no visually matching a recent good tile was
+discarded outright. It was removed -- across the whole validated NOMAD suite it fired 3 times total, all the
+same real event replayed across experiment variants, not a meaningful share of any run -- so there is no more
+cosine- or keypoint-based protection for a no that merely matches a good entry; the ordinary nearest-entry
+lookup handles every answer the same way now.)"""
 import json
 
 import numpy as np
@@ -8,14 +14,16 @@ import pytest
 from conftest import VERIFIER, BrightnessEncoder
 
 from clic import main
-from clic.clip import ADDED_BACKGROUND, ADDED_GOOD, CONFIRMED, DROPPED_GOOD, GUARDED, KNOWN, Selector
+from clic.clip import ADDED_BACKGROUND, ADDED_GOOD, CONFIRMED, KNOWN, Selector
 from clic.engine import Cliped
 from clic.send_queue import SendQueue, Tile
 from test_learning import X, Y, unit
 
-# CLIP-alike, as aerial tiles are: the brush is 0.93 to the mannequin, over
-# the cosine guard, though it is a different object
+# CLIP-alike, as aerial tiles are: BRUSH and BRUSH2 are 0.93 to each other, over the similarity threshold,
+# though (per their features below) not always the same real object
 MANNEQUIN, BRUSH, BRUSH2 = unit(1, 0.2, 0.5), unit(0.75, 0.25, 0.75), unit(0.74, 0.25, 0.76)
+# Far from BRUSH/BRUSH2/MANNEQUIN by cosine: always its own entry
+FAR = unit(0, 1, 0)
 
 
 class Keypoints:
@@ -34,7 +42,7 @@ class Keypoints:
 
 
 def make(visual_guard=True, propagate_s=20.0):
-    sel = Selector(X, Y[None], learn=True, similarity=0.9, good_similarity=0.95, max_send=8)
+    sel = Selector(X, Y[None], learn=True, similarity=0.9, max_send=8)
     return Cliped(BrightnessEncoder(), sel, SendQueue(max_size=8), prompt="p", verifier=VERIFIER, tile_size=200,
                   stride=150, visual=Keypoints(), visual_guard=visual_guard, propagate_s=propagate_s)
 
@@ -49,54 +57,28 @@ def recent(cliped, *tiles, now=0.0):
         cliped._recent.append((now, t))
 
 
-def test_the_cosine_guard_keeps_a_no_from_being_learned_near_a_yes():
-    sel = Selector(X, Y[None], learn=True, similarity=0.9, good_similarity=0.95)
-    sel.learn(MANNEQUIN, True)
-    assert float(BRUSH @ MANNEQUIN) > 0.9
-    assert sel.learn(BRUSH, False) == GUARDED
-    # The caller's word replaces it
-    assert sel.learn(BRUSH, False, guarded=False) == ADDED_BACKGROUND
-    assert sel.learn(BRUSH2, False, guarded=True) == GUARDED
-
-
-def test_with_the_visual_guard_a_no_is_learned_unless_its_tile_is_a_yes_tiles_object():
-    cliped = make(propagate_s=0)
-    cliped._learn_one(tile(1, MANNEQUIN, "mannequin"), True)
-    cliped._learn_one(tile(5, MANNEQUIN, "mannequin"), True)  # confirmed, so a no can't drop it
-    assert cliped._learn_one(tile(2, BRUSH, "brush"), False) == ADDED_BACKGROUND
-    assert cliped._learn_one(tile(3, BRUSH2, "brush"), False) == CONFIRMED
-    # A no about the mannequin itself, the verifier missing it, is guarded
-    assert cliped._learn_one(tile(4, MANNEQUIN, "mannequin"), False) == GUARDED
-    assert not cliped.selector.passes(BRUSH)[0] and cliped.selector.passes(MANNEQUIN)[0]
-
-
-def test_without_it_the_cosine_guard_holds():
-    cliped = make(visual_guard=False, propagate_s=0)
-    cliped._learn_one(tile(1, MANNEQUIN, "mannequin"), True)
-    assert cliped._learn_one(tile(2, BRUSH, "brush"), False) == GUARDED
-
-
 def test_an_answer_is_propagated_to_recent_tiles_of_the_same_object():
     cliped = make()
-    cliped._learn_one(tile(1, MANNEQUIN, "mannequin"), True)
-    answered, like, other = tile(10, BRUSH, "brush"), tile(11, BRUSH2, "brush"), tile(12, MANNEQUIN, "mannequin")
+    answered, like, other = tile(10, BRUSH, "brush"), tile(11, BRUSH2, "brush"), tile(12, FAR, "mannequin")
     recent(cliped, answered, like, other)
     assert [(t.frame_id, n) for t, n in cliped._like(answered)] == [(11, 100)]
     # A copied no adds nothing to the brush's one no; a second verifier no confirms it
     assert cliped._learn_one(answered, False) == ADDED_BACKGROUND
     assert cliped._learn_one(like, False, counted=False) == KNOWN
-    assert cliped.selector.noes == [1] and cliped.selector.passes(BRUSH)[0]
+    assert len(cliped.selector.backgrounds) == 0 and cliped.selector.passes(BRUSH)[0]
     assert cliped._learn_one(like, False) == CONFIRMED
     assert not cliped.selector.passes(BRUSH)[0]
 
 
-def test_a_copied_answer_never_confirms_or_drops_a_tile():
-    sel = Selector(X, Y[None], learn=True, similarity=0.9, good_similarity=0.95)
+def test_a_copied_answer_never_confirms_or_drops_a_tile_but_still_adds_a_new_one():
+    sel = Selector(X, Y[None], learn=True, similarity=0.9)
     assert sel.learn(MANNEQUIN, True) == ADDED_GOOD
-    assert sel.learn(MANNEQUIN, True, counted=False) == KNOWN and sel.yeses == [1]
-    assert sel.learn(MANNEQUIN, False, counted=False) == KNOWN and len(sel.good) == 1 and sel.good_noes == [0]
-    # Away from what it knows, a copied answer still adds its tile, with one answer
-    assert sel.learn(BRUSH, False, guarded=False, counted=False) == ADDED_BACKGROUND and sel.noes == [1]
+    # counted=False near an existing entry: no change to its E at all
+    assert sel.learn(MANNEQUIN, True, counted=False) == KNOWN and sel.E == [1]
+    assert sel.learn(MANNEQUIN, False, counted=False) == KNOWN and sel.E == [1]
+    # Far from what it knows, a copied answer still adds a brand new entry (this is the one case where
+    # `counted` doesn't matter: nothing is "confirmed or dropped" by adding a first answer either way)
+    assert sel.learn(FAR, False, counted=False) == ADDED_BACKGROUND and sel.E == [1, -1]
 
 
 def test_only_unanswered_tiles_of_this_prompt_within_the_window_are_propagated_to():
@@ -112,9 +94,6 @@ def test_only_unanswered_tiles_of_this_prompt_within_the_window_are_propagated_t
 
 
 def test_learn_logs_and_applies_propagation(caplog):
-    import json
-
-    import uriel
     from test_learning import result_event
 
     cliped = make()
@@ -126,16 +105,12 @@ def test_learn_logs_and_applies_propagation(caplog):
     t.carriers.append(input_id(1))
     with caplog.at_level("INFO", logger="clic"):
         cliped.learn(t, result_event(1, {"match": False}))
-    # The look-alike's copy of the no doesn't count: one no, and nothing dropped
-    assert t.answered and cliped.selector.noes == [1]
+    # The look-alike's copy of the no doesn't count: one no, nothing vetoing yet
+    assert t.answered and len(cliped.selector.backgrounds) == 0
     assert "also learned for the tiles like it of frames 11" in caplog.text
 
 
 def test_args_visual_guard_and_propagate_s():
-    import json
-
-    import pytest
-
     args = main.parse_args(json.dumps({"prompt": "p", "verifier": "v"}))
     assert args["visual_guard"] is True and args["propagate_s"] == 20.0
     assert main.parse_args(json.dumps({"prompt": "p", "verifier": "v", "propagate_s": 0}))["propagate_s"] == 0.0
@@ -144,26 +119,16 @@ def test_args_visual_guard_and_propagate_s():
             main.parse_args(json.dumps({"prompt": "p", "verifier": "v", **bad}))
 
 
-# box_rerank has the same visual guard and propagation over its crops
+# box_rerank has the same veto-lifting and propagation over its crops
 
 
 def make_reranker(visual_guard=True, propagate_s=20.0, lift_vetoes=True):
     from clic.rerank import Reranker
 
-    sel = Selector(X, Y[None], learn=True, similarity=0.9, good_similarity=0.95)
+    sel = Selector(X, Y[None], learn=True, similarity=0.9)
     return Reranker(BrightnessEncoder(), sel, SendQueue(max_size=8), detector="yolo", verifier=VERIFIER,
                     class_name="dog", visual=Keypoints(), visual_guard=visual_guard, propagate_s=propagate_s,
                     lift_vetoes=lift_vetoes)
-
-
-def test_box_rerank_guards_a_no_visually():
-    rr = make_reranker(propagate_s=0)
-    rr._learn_one(tile(1, MANNEQUIN, "mannequin"), True)
-    rr._learn_one(tile(5, MANNEQUIN, "mannequin"), True)
-    assert rr._learn_one(tile(2, BRUSH, "brush"), False) == ADDED_BACKGROUND
-    assert rr._learn_one(tile(4, MANNEQUIN, "mannequin"), False) == GUARDED
-    assert make_reranker(visual_guard=False, propagate_s=0)._learn_one(tile(2, BRUSH, "brush"), False) == \
-        ADDED_BACKGROUND  # nothing said yes to yet, so no cosine guard either
 
 
 def test_box_rerank_propagates_to_recent_crops_of_the_same_object():
@@ -184,16 +149,15 @@ def test_smart_search_never_lifts_a_veto_by_keypoints():
         assert rr._still_unverified(tile(4, BRUSH2, "water"))[0] is False
 
 
-def test_smart_search_defaults_are_run_2_3_13s_and_box_rerank_refuses_its_args():
+def test_smart_search_defaults_and_box_rerank_refuses_its_args():
     base = {"detector": "yolo", "verifier": "v", "class": "person", "prompt": "person"}
     smart = main.parse_rerank_args(json.dumps(base), smart=True)
-    assert (smart["classes"], smart["max_candidates"], smart["verify_context"], smart["min_verify_side"],
-            smart["max_verify_side"], smart["max_queue"], smart["defer_similar"], smart["score_jump"],
-            smart["score_jump_floor"], smart["prompt_filter"], smart["min_prompt_score"],
-            smart["dedupe_overlap"]) == (["object"], 5, 1.25, 48, 128, 512, True, 3.0, 6.4, True, 0.0, 0.8)
+    assert (smart["classes"], smart["max_candidates"], smart["verify_side"],
+            smart["max_queue"], smart["defer_similar"], smart["prompt_filter"],
+            smart["min_prompt_score"], smart["dedupe_overlap"]) == \
+        (["object"], 5, 128, 512, True, True, 0.0, 0.8)
     box = main.parse_rerank_args(json.dumps(base))
-    assert (box["classes"], box["prompt_filter"], box["dedupe_overlap"], box["score_jump"]) == \
-        (["person"], False, 0.0, 0.0)
+    assert (box["classes"], box["prompt_filter"], box["dedupe_overlap"]) == (["person"], False, 0.0)
     with pytest.raises(main.ConfigError, match="only clic_smart_search"):
         main.parse_rerank_args(json.dumps({**base, "prompt_filter": True}))
     assert (smart["repeat_matches"], smart["repeat_window"], smart["repeat_side"]) == (10, 0.0, 96)
@@ -201,6 +165,8 @@ def test_smart_search_defaults_are_run_2_3_13s_and_box_rerank_refuses_its_args()
     with pytest.raises(main.ConfigError, match="only clic_smart_search"):
         main.parse_rerank_args(json.dumps({**base, "repeat_matches": 10}))
     assert main.parse_verifier_args('{"prompt": "p"}')["no_conf"] == 0.95
+    # The unified good_similarity default (0.85, not the old two-threshold design's 0.9/0.85 split)
+    assert smart["good_similarity"] == box["good_similarity"] == 0.85
 
 
 def test_box_rerank_visual_args_are_defaulted():
@@ -209,8 +175,8 @@ def test_box_rerank_visual_args_are_defaulted():
         (True, 20.0, False, 40)
 
 
-# With the visual guard, a confirmed background vetoes only tiles visually its own patch, and a no cancels a
-# candidate yes only if it is visually that tile: CLIP can't tell a swimmer's tile from empty water's
+# A confirmed background vetoes only tiles visually its own patch, and a no cancels a candidate yes only if
+# it is visually that tile: CLIP can't tell a swimmer's tile from empty water's
 
 WATER_LIKE = unit(0.5, 0.6, 0.7)  # ~0.94 to the brush, but s <= 0: never relevant
 
@@ -219,7 +185,8 @@ def test_with_the_visual_guard_a_background_vetoes_only_tiles_of_its_own_patch()
     cliped = make(propagate_s=0)
     cliped._learn_one(tile(1, BRUSH, "water"), False)
     assert cliped._learn_one(tile(2, BRUSH2, "water"), False) == CONFIRMED
-    assert cliped.selector.background_features == [["water", "water"]]
+    (idx,) = [i for i, e in enumerate(cliped.selector.E) if e <= -cliped.selector.good_confirmations]
+    assert cliped.selector.entry_features[idx] == ["water", "water"]
     swimmer, water = tile(3, BRUSH2, "swimmer"), tile(4, BRUSH2, "water")
     assert cliped.selector.score(BRUSH2)[1][0] == -1  # CLIP alone vetoes both
     assert cliped.selector.passes(swimmer.embedding, cliped._unveto(swimmer))[0]
@@ -227,9 +194,9 @@ def test_with_the_visual_guard_a_background_vetoes_only_tiles_of_its_own_patch()
 
 
 def test_select_asks_about_keypoints_only_for_the_relevant_tiles_it_would_veto():
-    sel = Selector(X, Y[None], learn=True, similarity=0.9, good_similarity=0.95, max_send=8, k=3, margin=0)
-    sel.learn(BRUSH, False, guarded=False, features="water")
-    sel.learn(BRUSH2, False, guarded=False, features="water")
+    sel = Selector(X, Y[None], learn=True, similarity=0.9, max_send=8, k=3, margin=0)
+    sel.learn(BRUSH, False, features="water")
+    sel.learn(BRUSH2, False, features="water")
     asked = []
 
     def unveto(i, features):
@@ -239,13 +206,6 @@ def test_select_asks_about_keypoints_only_for_the_relevant_tiles_it_would_veto()
     picked, s = sel.select(np.array([BRUSH2, WATER_LIKE, Y]), unveto)
     assert asked == [(0, ["water", "water"])] and list(picked) == [0]
     assert list(sel.select(np.array([BRUSH2, WATER_LIKE, Y]))[0]) == []  # without it, CLIP vetoes
-
-
-def test_with_the_visual_guard_a_no_unlike_a_candidate_yes_does_not_drop_it():
-    sel = Selector(X, Y[None], learn=True, similarity=0.9, good_similarity=0.95)
-    assert sel.learn(MANNEQUIN, True) == ADDED_GOOD
-    assert sel.learn(MANNEQUIN, False, guarded=False) == ADDED_BACKGROUND and len(sel.good) == 1
-    assert sel.learn(MANNEQUIN, False, guarded=True) == DROPPED_GOOD and sel.good == []
 
 
 def test_box_rerank_vetoes_only_crops_of_the_backgrounds_own_patch():

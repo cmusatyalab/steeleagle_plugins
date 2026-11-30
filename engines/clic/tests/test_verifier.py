@@ -7,8 +7,8 @@ from conftest import make_frame, make_input
 
 from clic import main
 from clic.files import FilesError, TileLog, resolve
-from clic.verifier import (CATEGORY_QUESTION, CONTRASTIVE_QUESTION, DESCRIPTIVE_QUESTION, MAX_DISTRACTORS, Verifier,
-                             parse_answer)
+from clic.verifier import (CATEGORY_QUESTION, CONTRASTIVE_QUESTION, DESCRIPTIVE_QUESTION, MAX_DISTRACTORS,
+                             PRESENCE_TEXT_QUESTION, Verifier, parse_answer)
 from steeleagle_protocol.v1.messages.result import result_pb2
 
 
@@ -95,6 +95,49 @@ def test_image_mode_descriptive_describes_the_image_instead():
     verifier = Verifier(model, label="m.jpg", reference=b"reference", image_mode="descriptive")
     assert model.asked == [(CATEGORY_QUESTION, [b"reference"]), (DESCRIPTIVE_QUESTION, [b"reference"])]
     assert verifier.description == "Mannequin in dark green shirt and black pants"
+
+
+def test_descriptive_mode_skips_the_full_question_on_a_confident_no_presence():
+    kind = "A quadruped robot dog"
+    presence = PRESENCE_TEXT_QUESTION.format(kind=kind)
+
+    def answer(q):
+        if q == CATEGORY_QUESTION:
+            return kind
+        if q == DESCRIPTIVE_QUESTION:
+            return "A quadruped robot dog in a red collar."
+        if q == presence:
+            return "no"
+        return "yes"  # the full per-frame question, if it were asked
+
+    model = Model(answer)
+    verifier = Verifier(model, label="dog.jpg", reference=b"reference", image_mode="descriptive")
+    asked_before = len(model.asked)
+    keep, result = verifier.on_input(make_input(1, make_frame()))
+    assert not keep and verdict(result)["match"] is False
+    # Only the presence question was asked this frame: a no there never reaches the harder one
+    asked_this_frame = model.asked[asked_before:]
+    assert [q for q, _ in asked_this_frame] == [presence]
+
+
+def test_descriptive_mode_asks_the_full_question_unless_presence_is_a_confident_no():
+    kind = "A quadruped robot dog"
+    presence = PRESENCE_TEXT_QUESTION.format(kind=kind)
+
+    def answer(q):
+        if q == CATEGORY_QUESTION:
+            return kind
+        if q == DESCRIPTIVE_QUESTION:
+            return "A quadruped robot dog in a red collar."
+        return "yes"  # both presence and the full question say yes
+
+    model = Model(answer)
+    verifier = Verifier(model, label="dog.jpg", reference=b"reference", image_mode="descriptive")
+    asked_before = len(model.asked)
+    keep, result = verifier.on_input(make_input(1, make_frame()))
+    assert keep and verdict(result)["match"] is True
+    asked_this_frame = model.asked[asked_before:]
+    assert len(asked_this_frame) == 2 and asked_this_frame[0][0] == presence
 
 
 def test_contrastive_shows_the_distractors_after_the_image():

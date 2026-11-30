@@ -206,124 +206,139 @@ DROPPED_GOOD = "dropped good"
 ADDED_BACKGROUND = "background"
 CONFIRMED = "confirmed"
 KNOWN = "known"
-GUARDED = "guarded"
 
 
 class Selector:
-    """The send decision. `t` and `b` are the prompt and background vectors;
-    `k` is the send budget the adaptive threshold tracks, `ema` how slowly it
-    moves, `margin` how far above it a tile must be in std(s), and at most
-    `max_send` tiles of a frame are picked.
+    """The send decision. `t` and `b` are the prompt and background vectors; `k` is the send budget the
+    adaptive threshold tracks, `ema` how slowly it moves, `margin` how far above it a tile must be in std(s),
+    and at most `max_send` tiles of a frame are picked.
 
-    With `learn`, it also learns from the verifier's yes or no about each
-    tile it sent, keeping the tile's embedding: a yes in the good tiles, a no
-    in the background tiles. They gate s rather than join it: tile-to-tile
-    similarities (~0.8) dwarf a tile's to the prompt (~0.5 to a reference
-    photo, ~0.25 to text), so a learned tile in s would outscore t
-    everywhere. A tile at least `similarity` to a confirmed background tile,
-    and closer to it than to any good tile, is dropped; one at least
-    `good_similarity` to a confirmed good tile, and no closer to a background
-    tile, goes ahead of the frame's other tiles and of the queue (must_send),
-    but only if it passes the relevance test on s, as every tile must: in
-    aerial video plain foliage is ~0.9 to a tile that held the target, so a
-    good tile that forced its look-alikes out would send empty tiles frame
-    after frame. Any other tile is decided by s as without learning.
+    With `learn`, it also learns from the verifier's yes or no about each tile it sent: one pool of learned
+    embeddings, each with a signed evidence score E (not separate good/background lists or confirmation
+    counts). A yes adds 1 to the entry nearest the tile within `similarity` (or starts a new one at 1); a no
+    subtracts 1 the same way. An entry above `good_confirmations` forces tiles like it ahead of the frame's
+    other tiles and of the queue (must_send), but only if they pass the relevance test on s, as every tile
+    must: in aerial video plain foliage is ~0.9 to a tile that held the target, so forcing without that test
+    would send empty tiles frame after frame. One below -good_confirmations vetoes tiles like it the same
+    way, symmetrically, unless veto_jump's escape lets a higher-scoring one through (below).
 
-    A good tile is confirmed the same way, once the verifier said yes
-    `good_confirmations` times to tiles within `good_similarity` of it. Until
-    then it is a candidate, which forces nothing: the verifier also says yes
-    to the odd distractor, and with at most `max_send` tiles a frame, one
-    wrong yes that forced its look-alikes would crowd the target out of every
-    frame from then on. A target seen frame after frame is soon said yes to
-    again. A no within `good_similarity` of a candidate counts against it,
-    and once the no's reach its yes's the candidate is dropped (DROPPED_GOOD),
-    so that tiles like it can be learned as background. `good_similarity` is
-    above `similarity` because tiles of one scene are ~0.8 similar to each
-    other: a good tile that close would force plain ground around the target.
+    The very same nearest-entry lookup happens again when a forced or escaped tile's own answer comes back,
+    so that answer's +-1 lands on the entry that sent it, not just on the tile's own match: a confirmed entry
+    that keeps forcing wrong sends loses the evidence that earned its trust, and can fall all the way back
+    past -good_confirmations and start vetoing itself. There is no separate confirmation count holding it in
+    place once it stops earning that trust.
 
-    A background tile is confirmed once the verifier said no `confirmations`
-    times to tiles within `similarity` of it: its first no, and each later no
-    that is not added because it is that close. The verifier misses targets
-    too, and one missed target confirmed at once would suppress the target
-    from then on; a distractor seen in frame after frame is soon said no to
-    again. For the same reason, a no is never learned (GUARDED) if it is at
-    least as close to a good tile, candidate or confirmed, as to the
-    background tiles, or within `similarity` of one. A tile is added only if
-    it is below `similarity` (`good_similarity` for a good tile) to every tile
-    in its set, and at most `max_learned` per set are kept, oldest dropped
-    first.
+    `veto_jump`: a tile matching a vetoing entry is kept anyway if its own s beats the highest s recorded
+    among the no's that pushed that entry negative -- something new may be at a place answered no before (a
+    person walking into a spot said no to while empty). The entry's s bar only rises on a no, the same as E.
 
-    A caller that can tell a no's tile is visually a good tile (cliped's
-    visual_guard: ORB keypoints matching a tile said yes to) passes that as
-    learn's `guarded` instead: CLIP embeddings of aerial tiles are so alike
-    (a no's tile of grass and a bag ~0.9 to a yes's of a mannequin in grass)
-    that the cosine guard keeps almost every no from being learned. Its
-    word then also decides whether a no counts against a candidate good
-    tile: one of empty forest ~0.9 to the actor's would drop it.
+    The same caller can hand learn each answered tile's `features` and score, select and passes an
+    `unveto(i, features)`: a tile that a vetoing entry would veto is kept if unveto says it is not visually
+    that entry's own tile (`features`). CLIP can't tell a tile with a small target from one without (~0.9
+    either way in aerial video), so a vetoing entry of empty water vetoed the swimmer; ORB keypoints only
+    match the same patch seen again. select asks only about tiles that pass the relevance test.
 
-    The same caller can hand learn each answered tile's `features` and
-    score, select and passes an `unveto(i, features)`: a tile that a
-    confirmed background would veto is kept if unveto says it is not
-    visually any of those backgrounds' tiles (`features`, the ones within
-    `similarity` of it). CLIP can't tell a tile with a small target from
-    one without (~0.9 either way in aerial video), so learned empty water
-    vetoed the swimmer; ORB keypoints only match the same patch seen
-    again. select asks only about tiles that pass the relevance test."""
+    At most `max_learned` entries are kept: full, the one least recently matched (not just least recently
+    added) is dropped first, so one real objects keep matching stays regardless of age."""
 
     def __init__(self, t, b, *, k=2, ema=0.9, margin=0.25, max_send=1, learn=False, similarity=0.85,
-                 confirmations=2, max_learned=32, good_similarity=0.9, good_confirmations=2):
+                 max_learned=32, good_confirmations=2, veto_jump=False):
         self.t, self.b = t, b
         self.k, self.ema, self.margin, self.max_send = k, ema, margin, max_send
-        self.learning, self.similarity, self.confirmations, self.max_learned = (
-            learn, similarity, confirmations, max_learned)
-        self.good_similarity, self.good_confirmations = good_similarity, good_confirmations
+        self.learning, self.similarity, self.max_learned = learn, similarity, max_learned
+        self.good_confirmations = good_confirmations
+        # A tile matching a vetoing entry is kept anyway if its own s beats the highest s recorded among the
+        # no's that pushed that entry negative -- score_jump's idea, in CLIP's s-space, for this veto specifically
+        self.veto_jump = veto_jump
         self.thr = None
-        self.good = []  # tiles said yes to, candidates and confirmed
-        self.yeses = []  # how many yes's each good tile has had
-        self.good_noes = []  # how many no's each good tile has had while a candidate
-        self.backgrounds = []  # tiles said no to
-        self.noes = []  # how many no's each background tile has had
-        self.background_features = []  # the features (learn's) of the tiles each background's no's were about
+        self.entries = []  # unit embeddings
+        self.E = []  # signed evidence: +1 a yes, -1 a no, of the nearest entry within `similarity` (or a new one)
+        self.entry_s = []  # the highest s among the no's that pushed each entry negative (veto_jump)
+        self.entry_features = []  # the features (learn's) kept with each entry, for score's unveto
+        self._touched = []  # LRU: each entry's last-matched tick
+        self._clock = 0
+
+    @property
+    def good(self):
+        """Every entry with any net yes: candidates and forcing."""
+        return [x for x, e in zip(self.entries, self.E) if e > 0]
 
     @property
     def confirmed_good(self):
-        """The good tiles that force tiles like them to be sent."""
-        return [x for x, yeses in zip(self.good, self.yeses) if yeses >= self.good_confirmations]
+        """The entries that force tiles like them to be sent."""
+        return [x for x, e in zip(self.entries, self.E) if e >= self.good_confirmations]
+
+    @property
+    def backgrounds(self):
+        """Every vetoing entry."""
+        return [x for x, e in zip(self.entries, self.E) if e <= -self.good_confirmations]
+
+    @property
+    def vetoing(self):
+        """How many entries veto tiles like them."""
+        return sum(1 for e in self.E if e <= -self.good_confirmations)
+
+    def _nearest(self, x):
+        """The index of the entry nearest `x` and their cosine similarity, or (None, -inf) with none learned."""
+        if not self.entries:
+            return None, -np.inf
+        sims = np.asarray(self.entries) @ x
+        j = int(sims.argmax())
+        return j, float(sims[j])
+
+    def _touch(self, j):
+        self._clock += 1
+        self._touched[j] = self._clock
+
+    def _add(self, x, e, s, features):
+        if len(self.entries) >= self.max_learned:
+            lru = int(np.argmin(self._touched))
+            del self.entries[lru], self.E[lru], self.entry_s[lru], self.entry_features[lru], self._touched[lru]
+        self.entries.append(x)
+        self.E.append(e)
+        self.entry_s.append(np.inf if s is None else s)
+        self.entry_features.append([] if features is None else [features])
+        self._clock += 1
+        self._touched.append(self._clock)
 
     def score(self, v, unveto=None):
-        """For each embedding in `v`: its relevance s, and its verdict, +1 if
-        it looks like a confirmed target (sent first, if s passes), -1 if it
-        must not be sent, 0 if s alone decides. With `unveto` (see the
-        class), a -1 it lifts is 0."""
+        """For each embedding in `v`: its relevance s, and its verdict, +1 if it matches a forcing entry
+        (sent first, if s passes), -1 if it matches a vetoing one and must not be sent, 0 if s alone decides.
+        With `unveto` (see the class), a -1 it lifts is 0. Every matched entry, whichever way the verdict
+        goes, is touched for the LRU."""
         v = np.atleast_2d(v)
         s = v @ self.t - (v @ self.b.T).max(axis=1)
         verdict = np.zeros(len(v), dtype=int)
-        if not (self.good or self.backgrounds):
+        if not self.entries:
             return s, verdict
-        none = np.full(len(v), -np.inf)
-        # Any good tile, candidate or not, keeps a tile like it from being
-        # dropped; only a confirmed one forces it to be sent
-        p = (v @ np.array(self.good).T).max(axis=1) if self.good else none
-        good = self.confirmed_good
-        pc = (v @ np.array(good).T).max(axis=1) if good else none
-        n = (v @ np.array(self.backgrounds).T).max(axis=1) if self.backgrounds else none
-        confirmed = [x for x, noes in zip(self.backgrounds, self.noes) if noes >= self.confirmations]
-        nc = (v @ np.array(confirmed).T).max(axis=1) if confirmed else none
-        verdict[(nc >= self.similarity) & (nc > p)] = -1
-        verdict[(pc >= self.good_similarity) & (pc >= n)] = 1
+        E = np.asarray(self.E, dtype=np.float64)
+        sims = v @ np.asarray(self.entries).T
+        idx = sims.argmax(axis=1)
+        sim = sims[np.arange(len(v)), idx]
+        matched = sim >= self.similarity
+        matched_E = E[idx]
+        veto = matched & (matched_E <= -self.good_confirmations)
+        if self.veto_jump:
+            thr = np.asarray(self.entry_s)[idx]
+            veto = veto & ~(s > thr)
+        force = matched & (matched_E >= self.good_confirmations)
+        verdict[veto] = -1
+        verdict[force] = 1
         if unveto is not None:
             for i in np.flatnonzero(verdict == -1):
                 if self.lifted(v[i], i, unveto):
                     verdict[i] = 0
+        for i in np.flatnonzero(matched):
+            self._touch(int(idx[i]))
         return s, verdict
 
     def lifted(self, x, i, unveto):
-        """Whether `unveto` lifts the veto on the tile `i`, embedding `x`:
-        it is asked with the features of the confirmed backgrounds within
-        `similarity` of it."""
-        near = [j for j, (b, noes) in enumerate(zip(self.backgrounds, self.noes))
-                if noes >= self.confirmations and float(b @ x) >= self.similarity]
-        return bool(unveto(i, [f for j in near for f in self.background_features[j]]))
+        """Whether `unveto` lifts the veto on the tile `i`, embedding `x`: it is asked with the features of
+        the vetoing entry nearest it."""
+        j, near = self._nearest(x)
+        if j is None or near < self.similarity:
+            return False
+        return bool(unveto(i, self.entry_features[j]))
 
     def relevance(self, v):
         """s for each embedding in `v`."""
@@ -355,59 +370,42 @@ class Selector:
         indices = np.flatnonzero(send)
         return indices[np.lexsort((-s[indices], -verdict[indices]))][: self.max_send], s
 
-    def learn(self, x, match, guarded=None, counted=True, features=None):
-        """Learns the verifier's answer `match` about the tile with embedding
-        `x`; for a no, `guarded` (if not None) says whether the tile looks
-        like a good tile, in place of the cosine guard. With `counted` off
-        (the answer copied from a look-alike tile, not the verifier's own),
-        the tile is only added: it never adds a yes or a no to a tile
-        already learned, so one answer never confirms anything by itself.
-        `features` (any value; None for none) are kept with the background a
-        no is learned into, for score's unveto.
-        Returns ADDED_GOOD or ADDED_BACKGROUND if the tile was added (a good one
-        as a candidate); CONFIRMED_GOOD or CONFIRMED if the answer confirmed a
-        good or a background tile, so that it now gates; DROPPED_GOOD if a no
-        dropped a candidate good tile; KNOWN if it was too close to a tile in
-        its set otherwise; GUARDED for a no that looks like a good tile (see
-        the class). Only CONFIRMED_GOOD, CONFIRMED and DROPPED_GOOD (a
-        candidate kept tiles like it from being dropped) change what passes."""
+    def learn(self, x, match, counted=True, features=None, s=None):
+        """Learns the verifier's answer `match` about the tile with embedding `x`: +1 to the entry nearest it
+        within `similarity` if it's a yes, -1 if a no, or a new entry at +-1 if none is near enough. With
+        `counted` off (the answer copied from a look-alike tile, not the verifier's own), only a brand new
+        entry is added: it never moves an entry already learned, so one answer never confirms or drops
+        anything by itself. `features` (any value; None for none) are kept with the matched or new entry, for
+        score's unveto. `s` (the tile's own CLIP relevance) is kept as the highest seen among a no's to this
+        entry, for score's veto_jump; an entry learned without it never lets veto_jump lift its veto.
+        Returns ADDED_GOOD or ADDED_BACKGROUND if a new entry was added; CONFIRMED_GOOD if a yes took an entry
+        above good_confirmations; CONFIRMED if a no took one below 0; DROPPED_GOOD if a no took a forcing
+        entry back to or below good_confirmations; KNOWN if nothing crossed a threshold."""
         x = np.asarray(x, dtype=np.float64)
         x = x / np.linalg.norm(x)
-        good_sims = np.array([float(g @ x) for g in self.good])
-        j = int(good_sims.argmax()) if len(good_sims) else None
-        near_good = float(good_sims[j]) if j is not None else -np.inf
-        if match:
-            if near_good >= self.good_similarity:
-                if self.yeses[j] >= self.good_confirmations or not counted:
-                    return KNOWN
-                self.yeses[j] += 1
-                return CONFIRMED_GOOD if self.yeses[j] == self.good_confirmations else KNOWN
-            self.good = [*self.good, x][-self.max_learned:]
-            self.yeses = [*self.yeses, 1][-self.max_learned:]
-            self.good_noes = [*self.good_noes, 0][-self.max_learned:]
-            return CONFIRMED_GOOD if self.good_confirmations <= 1 else ADDED_GOOD
-        if (near_good >= self.good_similarity and self.yeses[j] < self.good_confirmations
-                and (guarded is None or guarded)):
+        delta = 1.0 if match else -1.0
+        j, near = self._nearest(x)
+        is_match = j is not None and near >= self.similarity
+        if is_match:
             if not counted:
                 return KNOWN
-            self.good_noes[j] += 1
-            if self.good_noes[j] >= self.yeses[j]:
-                del self.good[j], self.yeses[j], self.good_noes[j]
-                return DROPPED_GOOD
-        sims = np.array([float(n @ x) for n in self.backgrounds])
-        near_background = float(sims.max()) if len(sims) else np.inf
-        if guarded if guarded is not None else near_good >= min(self.similarity, near_background):
-            return GUARDED
-        if len(sims) and near_background >= self.similarity:
-            if not counted:
-                return KNOWN
-            j = int(sims.argmax())
-            self.noes[j] += 1
+            before = self.E[j]
+            after = max(-self.good_confirmations, min(self.good_confirmations, before + delta))
+            self.E[j] = after
+            self._touch(j)
             if features is not None:
-                self.background_features[j] = [*self.background_features[j], features][-MAX_FEATURES:]
-            return CONFIRMED if self.noes[j] == self.confirmations else KNOWN
-        self.backgrounds = [*self.backgrounds, x][-self.max_learned:]
-        self.noes = [*self.noes, 1][-self.max_learned:]
-        self.background_features = [*self.background_features,
-                                    [] if features is None else [features]][-self.max_learned:]
-        return CONFIRMED if self.confirmations <= 1 else ADDED_BACKGROUND
+                self.entry_features[j] = [*self.entry_features[j], features][-MAX_FEATURES:]
+            if match:
+                return CONFIRMED_GOOD if after >= self.good_confirmations > before else KNOWN
+            if s is not None:  # entry_s only tracks no's -- the bar veto_jump's escape has to beat
+                self.entry_s[j] = max(self.entry_s[j], s)
+            if after <= -self.good_confirmations < before:
+                return CONFIRMED
+            if before >= self.good_confirmations > after:
+                return DROPPED_GOOD
+            return KNOWN
+        e = max(-self.good_confirmations, min(self.good_confirmations, delta))
+        self._add(x, e, s if not match else None, features)
+        if match:
+            return CONFIRMED_GOOD if e >= self.good_confirmations else ADDED_GOOD
+        return CONFIRMED if e <= -self.good_confirmations else ADDED_BACKGROUND

@@ -49,9 +49,7 @@ DEFAULTS = {
     "log_scores": False,
     "log_tiles": False,
     "learn": True,
-    "learn_similarity": 0.85,
-    "confirmations": 2,
-    "good_similarity": 0.9,
+    "good_similarity": 0.85,
     "good_confirmations": 2,
     "max_learned": 32,
     "log_sent": "",
@@ -60,7 +58,11 @@ DEFAULTS = {
     "defer_similar_matches": 40,
     "ignore_new": False,
     "visual_guard": True,
+    "veto_jump": False,
     "propagate_s": 20.0,
+    "repeat_matches": 0,
+    "repeat_window": 0.0,
+    "repeat_side": 96,
 }
 # Defaults of the args of verifier.plugin.toml
 VERIFIER_DEFAULTS = {
@@ -96,10 +98,12 @@ RERANK_DEFAULTS = {
     "input_confidence": 0.0,
     "dedupe_overlap": 0.0,
     "dedupe_max_area_ratio": 4.0,
+    "embed_mode": "dynamic",
     "context": 1.25,
-    "verify_context": 2.0,
-    "min_verify_side": 96,
-    "max_verify_side": 256,
+    "min_embed_side": 0,
+    "embed_split": 0,
+    "embed_small_side": 0,
+    "verify_side": 96,
     "novelty": 0.92,
     "cooldown": 5.0,
     "prompt_weight": 0.0,
@@ -113,54 +117,43 @@ RERANK_DEFAULTS = {
     "npu": True,
     "threads": 4,
     "max_queue": 64,
-    "learn_similarity": 0.85,
-    "confirmations": 2,
-    "good_similarity": 0.9,
+    "good_similarity": 0.85,
     "good_confirmations": 2,
     "max_learned": 32,
     "log_tiles": False,
     "log_candidates": "",
     "log_answers": "",
-    "score_jump": 0.0,
     "prompt_filter": False,
     "min_prompt_score": 0.0,
     "queue_by": "confidence",
-    "score_jump_floor": 0.0,
     "repeat_matches": 0,
     "repeat_window": 0.0,
     "repeat_side": 96,
-    "relevance_k": 0,
-    "relevance_ema": 0.9,
-    "relevance_margin": 0.0,
     "defer_similar": False,
     "defer_similar_matches": 40,
     "visual_guard": True,
     "propagate_s": 20.0,
+    "veto_jump": False,
 }
 # The args of clic_smart_search.plugin.toml only: picking among class-agnostic proposals. clic_box_rerank runs
 # with them as these defaults (off) and refuses them
-SMART_ONLY = ("input_confidence", "dedupe_overlap", "dedupe_max_area_ratio", "score_jump", "score_jump_floor",
-              "prompt_filter", "min_prompt_score", "queue_by", "repeat_matches", "repeat_window", "repeat_side",
-              "relevance_k", "relevance_ema", "relevance_margin")
-# Defaults of the args of clic_smart_search.plugin.toml: run 2.3.13's (YOLOE-26X-pf objectness proposals, the top
-# 5 of each frame, a tight 1.25x crop of 48-128 px to the verifier, the score jump, the prompt filter and dedupe)
+SMART_ONLY = ("input_confidence", "dedupe_overlap", "dedupe_max_area_ratio",
+              "prompt_filter", "min_prompt_score", "queue_by", "repeat_matches", "repeat_window", "repeat_side")
+# Defaults of the args of clic_smart_search.plugin.toml: YOLOE-26X-pf objectness proposals, the top 5 of each
+# frame, a fixed 128px crop to the verifier, the repeat check, the prompt filter and dedupe
 SMART_SEARCH_DEFAULTS = {
     **RERANK_DEFAULTS,
     "classes": ["object"],
     "max_candidates": 5,
-    "verify_context": 1.25,
-    "min_verify_side": 48,
-    "max_verify_side": 128,
+    "verify_side": 128,  # was a 1.25x-scaled 48-128px crop; always exactly this now
     "max_queue": 512,
     "defer_similar": True,
-    "score_jump": 3.0,
-    "score_jump_floor": 6.4,
     "prompt_filter": True,
     "min_prompt_score": 0.0,
     "dedupe_overlap": 0.8,
     "repeat_matches": 10,
 }
-POSITIVE_INTS = ("tile_size", "stride", "max_send", "k", "max_queue", "threads", "confirmations",
+POSITIVE_INTS = ("tile_size", "stride", "max_send", "k", "max_queue", "threads",
                  "good_confirmations", "max_learned", "defer_similar_matches")
 
 LD_LIBRARY_PATH = "LD_LIBRARY_PATH"
@@ -219,21 +212,20 @@ def parse_args(content):
         if isinstance(value, bool) or not isinstance(value, (int, float)) or value != int(value) or value < 1:
             raise ConfigError(f"{name} must be a positive integer, not {value!r}")
         args[name] = int(value)
-    for name in ("margin", "ema", "learn_similarity", "good_similarity"):
+    for name in ("margin", "ema", "good_similarity"):
         if isinstance(args[name], bool) or not isinstance(args[name], (int, float)):
             raise ConfigError(f"{name} must be a number, not {args[name]!r}")
     if not 0 <= args["ema"] < 1:
         raise ConfigError("ema must be in [0, 1)")
-    for name in ("learn_similarity", "good_similarity"):
-        if not 0 < args[name] <= 1:
-            raise ConfigError(f"{name} must be in (0, 1]")
+    if not 0 < args["good_similarity"] <= 1:
+        raise ConfigError("good_similarity must be in (0, 1]")
     backgrounds = args["backgrounds"]
     if (not isinstance(backgrounds, list) or not backgrounds
             or not all(isinstance(bg, str) and bg.strip() for bg in backgrounds)):
         raise ConfigError("backgrounds must be a non-empty list of prompts")
     args["backgrounds"] = [bg.strip() for bg in backgrounds]
     for name in ("quantized", "npu", "log_scores", "log_tiles", "learn", "defer_similar", "ignore_new",
-                 "visual_guard"):
+                 "visual_guard", "veto_jump"):
         if not isinstance(args[name], bool):
             raise ConfigError(f"{name} must be true or false")
     propagate = args["propagate_s"]
@@ -242,6 +234,9 @@ def parse_args(content):
     args["propagate_s"] = float(propagate)
     if args["ignore_new"] and not (args["prompt"] or args["image"]):
         raise ConfigError("ignore_new keeps this engine's own prompt: set 'prompt' or 'image'")
+    _positive_int(args, "repeat_matches", 0)
+    _number(args, "repeat_window", 0, 1e6)
+    _positive_int(args, "repeat_side")
     for name in ("log_sent", "log_scored"):
         if not isinstance(args[name], str):
             raise ConfigError(f"{name} must be a file name")
@@ -304,45 +299,40 @@ def parse_rerank_args(content, smart=False):
     if not isinstance(classes, list) or not all(isinstance(c, str) and c.strip() for c in classes):
         raise ConfigError("classes must be a list of class names")
     args["classes"] = [c.strip() for c in classes] or [args["class"]]
-    for name in ("max_candidates", "threads", "max_queue", "confirmations", "good_confirmations", "max_learned",
-                 "max_verify_side", "timeout"):
+    for name in ("max_candidates", "threads", "max_queue", "good_confirmations", "max_learned",
+                 "timeout"):
         _positive_int(args, name)
-    _positive_int(args, "min_verify_side", 0)
-    if args["min_verify_side"] > args["max_verify_side"]:
-        raise ConfigError("min_verify_side must be at most max_verify_side")
+    _positive_int(args, "verify_side", 1)
+    _positive_int(args, "min_embed_side", 0)
+    _positive_int(args, "embed_split", 0)
+    _positive_int(args, "embed_small_side", 0)
     _number(args, "confidence", 0, 1)
     _number(args, "input_confidence", 0, 1e9)
     _number(args, "dedupe_overlap", 0, 1)
     _number(args, "dedupe_max_area_ratio", 1, 1e6)
-    _number(args, "context", 1, 10)
-    _number(args, "verify_context", 1, 10)
+    _number(args, "context", 0, 10)  # 0: ignore box size, always min_embed_side
     _number(args, "cooldown", 0, 3600)
     _number(args, "prompt_weight", -100, 100)
-    from clic.rerank import RANKS
+    from clic.rerank import EMBED_MODES, RANKS
 
     if args["rank"] not in RANKS:
         raise ConfigError(f"rank must be one of {', '.join(RANKS)}, not {args['rank']!r}")
-    for name in ("novelty", "learn_similarity", "good_similarity"):
+    if args["embed_mode"] not in EMBED_MODES:
+        raise ConfigError(f"embed_mode must be one of {', '.join(EMBED_MODES)}, not {args['embed_mode']!r}")
+    for name in ("novelty", "good_similarity"):
         _number(args, name, 0, 1, low_open=True)
     _backgrounds(args)
     _booleans(args, "require_verified", "quantized", "npu", "log_tiles", "gate", "ignore_new", "defer_similar",
-              "visual_guard")
+              "visual_guard", "veto_jump")
     _positive_int(args, "defer_similar_matches")
     _number(args, "propagate_s", 0, 3600)
-    _number(args, "score_jump", 0, 1000)
     _booleans(args, "prompt_filter")
     _number(args, "min_prompt_score", -2, 2)
     if args["queue_by"] not in ("confidence", "prompt"):
         raise ConfigError(f"queue_by must be \"confidence\" or \"prompt\", not {args['queue_by']!r}")
-    _number(args, "score_jump_floor", 0, 1e9)
     _positive_int(args, "repeat_matches", 0)
     _number(args, "repeat_window", 0, 1e6)
     _positive_int(args, "repeat_side")
-    _positive_int(args, "relevance_k", 0)
-    _number(args, "relevance_ema", 0, 1)
-    if args["relevance_ema"] >= 1:
-        raise ConfigError("relevance_ema must be under 1")
-    _number(args, "relevance_margin", -10, 10)
     _strings(args, "class_prompt")
     if args["gate"] and args["image"]:
         raise ConfigError("gate needs a text prompt: an image's likeness is on another scale than a text's")
@@ -492,15 +482,14 @@ def build(args, verifier, *, image=None, tile_log=None):
     if t is None:
         t = np.zeros(b.shape[1])  # no prompt yet: no frame is scored
     if args["learn"]:
-        log.info("learning from the verifier's answers (similarity %.2f, %d no's to gate; good similarity %.2f, "
-                 "%d yes's to force; at most %d of each)", args["learn_similarity"], args["confirmations"],
+        log.info("learning from the verifier's answers (similarity %.2f: any no takes an entry negative and "
+                 "vetoing, %d net yes's take one positive enough to force; at most %d entries)",
                  args["good_similarity"], args["good_confirmations"], args["max_learned"])
 
     def selector_for(t):
         return Selector(t, b, k=args["k"], ema=args["ema"], margin=args["margin"], max_send=args["max_send"],
-                        learn=args["learn"], similarity=args["learn_similarity"],
-                        confirmations=args["confirmations"], max_learned=args["max_learned"],
-                        good_similarity=args["good_similarity"], good_confirmations=args["good_confirmations"])
+                        learn=args["learn"], similarity=args["good_similarity"], max_learned=args["max_learned"],
+                        good_confirmations=args["good_confirmations"], veto_jump=args["veto_jump"])
 
     def retarget(text):
         return selector_for(text_vectors(text_encoder, text, args["backgrounds"])[0])
@@ -521,10 +510,24 @@ def build(args, verifier, *, image=None, tile_log=None):
         from clic.similar import SimilarFilter
 
         visual = similar or SimilarFilter(args["defer_similar_matches"])
-        log.info("learning: %s; %s", "a no is guarded only if its tile is visually a tile said yes to"
-                 if args["visual_guard"] else "the cosine guard", f"each answer is also learned for the tiles "
-                 f"picked in the last {args['propagate_s']:g}s that are visually its tile"
-                 if args["propagate_s"] > 0 else "no propagation")
+        log.info("learning: %s; %s", "a confirmed background vetoes a tile only if visually its own"
+                 if args["visual_guard"] else "a confirmed background vetoes by CLIP alone",
+                 f"each answer is also learned for the tiles picked in the last {args['propagate_s']:g}s "
+                 f"that are visually its tile" if args["propagate_s"] > 0 else "no propagation")
+    repeats = None
+    if args["repeat_matches"]:
+        from clic.similar import SentMemory
+
+        window = float(args["repeat_window"]) or None
+        # SentMemory here is only ever used for its features()/matcher (gate + ORB): the dedup itself matches
+        # against the live queue (the one in-flight tile, and queued-but-not-yet-sent tiles under window old),
+        # not a separate remembered pool
+        repeats = SentMemory(args["repeat_matches"], window_s=window, side=args["repeat_side"])
+        log.info(
+            "repeats: a tile matching the queue's in-flight tile, or one queued (not yet sent) in the %s (%d "
+            "ORB keypoints at %d px), is held back unless its own s beats that tile's; beating a queued (not "
+            "in-flight) one replaces it with the fresher, better-scoring view instead of queuing a new tile",
+            f"last {window:g} s" if window else "whole queue", args["repeat_matches"], args["repeat_side"])
     return Cliped(
         image_encoder,
         selector,
@@ -544,6 +547,7 @@ def build(args, verifier, *, image=None, tile_log=None):
         visual=visual,
         visual_guard=args["visual_guard"],
         propagate_s=args["propagate_s"],
+        repeats=repeats,
     )
 
 
@@ -566,9 +570,8 @@ def build_rerank(args, detector, verifier, *, image=None, tile_log=None, lift_ve
         t = np.zeros(b.shape[1])  # no prompt yet: s is unused
 
     def selector_for(t):
-        return Selector(t, b, learn=True, similarity=args["learn_similarity"],
-                        confirmations=args["confirmations"], max_learned=args["max_learned"],
-                        good_similarity=args["good_similarity"], good_confirmations=args["good_confirmations"])
+        return Selector(t, b, learn=True, similarity=args["good_similarity"], max_learned=args["max_learned"],
+                        good_confirmations=args["good_confirmations"], veto_jump=args["veto_jump"])
 
     def gate_for(t, c=None):
         return InstanceGate(t, extra[0] if c is None else c) if args["gate"] else None
@@ -596,10 +599,10 @@ def build_rerank(args, detector, verifier, *, image=None, tile_log=None, lift_ve
         if not (args["visual_guard"] or args["propagate_s"] > 0):
             visual = None
         logging.getLogger("clic").info(
-            "learning: %s; %s; %s", "a no is guarded only if its crop is visually a crop said yes to"
-            if args["visual_guard"] else "the cosine guard", f"each answer is also learned for the crops "
-            f"queued in the last {args['propagate_s']:g}s that are visually its crop"
-            if args["propagate_s"] > 0 else "no propagation",
+            "learning: %s; %s; %s", "a confirmed background vetoes a crop only if visually its own"
+            if args["visual_guard"] and lift_vetoes else "a confirmed background vetoes by CLIP alone",
+            f"each answer is also learned for the crops queued in the last {args['propagate_s']:g}s that are "
+            f"visually its crop" if args["propagate_s"] > 0 else "no propagation",
             f"crops like one queued before ({args['defer_similar_matches']} keypoints) go behind the new ones"
             if args["defer_similar"] else "no deferral")
     repeats = None
@@ -607,11 +610,15 @@ def build_rerank(args, detector, verifier, *, image=None, tile_log=None, lift_ve
         from clic.similar import SentMemory
 
         window = float(args["repeat_window"]) or None
+        # SentMemory here is only ever used for its features()/matcher (gate + ORB): the dedup itself matches
+        # against the live queue (the one in-flight tile, and queued-but-not-yet-sent tiles under window old),
+        # not a separate remembered pool
         repeats = SentMemory(args["repeat_matches"], window_s=window, side=args["repeat_side"])
         logging.getLogger("clic").info(
-            "repeats: a crop of an object sent in the %s (%d ORB keypoints at %d px) is not sent again unless its "
-            "score jumps %gx", f"last {window:g} s" if window else "whole flight", args["repeat_matches"],
-            args["repeat_side"], args["score_jump"])
+            "repeats: a crop matching the queue's in-flight tile, or one queued (not yet sent) in the %s (%d "
+            "ORB keypoints at %d px), is held back unless its own s beats that tile's; beating a queued (not "
+            "in-flight) one replaces it with the fresher, better-scoring view instead of queuing a new tile",
+            f"last {window:g} s" if window else "whole queue", args["repeat_matches"], args["repeat_side"])
     return Reranker(
         image_encoder,
         selector,
@@ -629,9 +636,11 @@ def build_rerank(args, detector, verifier, *, image=None, tile_log=None, lift_ve
         queue_by=args["queue_by"],
         dedupe_max_area_ratio=args["dedupe_max_area_ratio"],
         context=args["context"],
-        verify_context=args["verify_context"],
-        min_verify_side=args["min_verify_side"],
-        max_verify_side=args["max_verify_side"],
+        embed_mode=args["embed_mode"],
+        min_embed_side=args["min_embed_side"],
+        embed_split=args["embed_split"],
+        embed_small_side=args["embed_small_side"],
+        verify_side=args["verify_side"],
         novelty=args["novelty"],
         cooldown_s=args["cooldown"],
         require_verified=args["require_verified"],
@@ -649,13 +658,10 @@ def build_rerank(args, detector, verifier, *, image=None, tile_log=None, lift_ve
         visual_guard=args["visual_guard"],
         lift_vetoes=lift_vetoes,
         repeats=repeats,
-        relevance_k=args["relevance_k"], relevance_ema=float(args["relevance_ema"]),
-        relevance_margin=float(args["relevance_margin"]),
         propagate_s=args["propagate_s"],
         tile_log=tile_log,
         candidate_log=CandidateLog(args["log_candidates"]) if args["log_candidates"] else None,
         answer_log=AnswerLog(args["log_answers"]) if args["log_answers"] else None,
-        score_jump=float(args["score_jump"]), score_jump_floor=float(args["score_jump_floor"]),
     )
 
 
@@ -713,13 +719,11 @@ def main_box_rerank(name, smart=False):
     detector = qualify(os.environ.get("STEELEAGLE_LOCAL_QUALIFIER", ""), args["detector"])
     verifier = qualify(os.environ.get("STEELEAGLE_REMOTE_QUALIFIER", ""), args["verifier"])
     reranker = build_rerank(args, detector, verifier, image=image, tile_log=log, lift_vetoes=not smart)
-    if smart and args["visual_guard"]:
-        logging.getLogger("clic.rerank").info("smart search: keypoints guard no's but never lift a veto")
     rlog = logging.getLogger("clic.rerank")
     rlog.info(
-        "reporting %r: unverified boxes from confidence %.2f%s; a no vetoes after %d, a yes confirms after %d",
+        "reporting %r: unverified boxes from confidence %.2f%s; any no vetoes, %d net yes's force",
         args["class"], args["confidence"], " (never: require_verified)" if args["require_verified"] else "",
-        args["confirmations"], args["good_confirmations"])
+        args["good_confirmations"])
     if reranker.ignore_new:
         rlog.info("ignore_new: keeping this prompt, whatever the verifier's is")
     elif not reranker.has_prompt:

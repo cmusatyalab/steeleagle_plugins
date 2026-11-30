@@ -12,6 +12,16 @@ apart from distractors, images of other things of its kind to avoid
 (CONTRASTIVE_QUESTION; descriptive's while there are none). The model is never
 shown the image with a frame.
 
+In descriptive mode, each frame is asked about in two steps: first a plain presence check
+(PRESENCE_TEXT_QUESTION/PRESENCE_BOX_QUESTION, against `kind`, CATEGORY_QUESTION's own answer,
+asked once for every image-grounded prompt regardless of mode) -- is an object of this kind
+even there -- and only if that isn't a confident no is the harder descriptive question asked.
+A crop with nothing in it is a hard, noisy question for a color/pattern description ("is this
+empty grass dark green with white stripes?") but an easy, reliable one for presence, so this
+lets a no on an empty crop be a confident, learnable no instead of the unsure the full
+question would often give it, without costing a real sighting anything: the presence check is
+never more readily satisfied than the question it stands in for.
+
 The answer is read from the model's probabilities of yes and no for its
 first token: a yes at least yes_conf likely, a no at least no_conf likely,
 and anything between is unsure. A yes is forwarded with the GenericResult
@@ -177,6 +187,21 @@ TEXT_QUESTION = (
 # distractor) is in the crop too.
 BOX_QUESTION = (
     "This image is cut from an aerial drone video. Is the object inside the red box {prompt}? "
+    "Answer with only yes or no."
+)
+
+# descriptive mode's first step: before judging the full color/pattern description, whether an
+# object of this kind (CATEGORY_QUESTION's own answer, asked for every image-grounded prompt
+# regardless of image_mode) is even present. A crop with nothing in it is a hard, noisy question
+# for the description ("is this empty grass dark green with white stripes?") but an easy,
+# reliable one for presence -- so a confident no here skips the harder question outright, and
+# is learned as a no the same as a no to the full question would be.
+PRESENCE_TEXT_QUESTION = (
+    "This is a tile cut from an aerial drone photo. Does it show {kind}? "
+    "Answer with only yes or no."
+)
+PRESENCE_BOX_QUESTION = (
+    "This image is cut from an aerial drone video. Is {kind} visible inside the red box? "
     "Answer with only yes or no."
 )
 
@@ -484,6 +509,12 @@ class Verifier:
             custom = BOX_QUESTION
         return (custom or TEXT_QUESTION).format(prompt=self.describe_image()), [png]
 
+    def presence_question(self):
+        """Descriptive mode's pre-check question: whether an object of `self.kind` (not yet
+        its look) is there at all, in the same box/text phrasing as `question`'s own."""
+        template = PRESENCE_BOX_QUESTION if self.custom_question == "box" else PRESENCE_TEXT_QUESTION
+        return template.format(kind=self.kind)
+
     def on_input(self, input):
         """Whether to forward `input`, and the serialized GenericResult.
         Raises FrameError if `input` is not an RGB RawFrame, and OllamaError
@@ -492,20 +523,29 @@ class Verifier:
         if self.tile_log is not None:
             self.tile_log.input(frame.id, rgb)
         started = time.perf_counter()
-        question, images = self.question(encode_png(enlarge(rgb, self.min_side)))
-        answer, p_yes, p_no = self.ask(question, images, scores=True)
-        result = {}
-        if p_yes is None:
-            if not self._warned_no_scores:
-                logger.warning("the model gave no probabilities of yes and no; taking its answers as they are")
-                self._warned_no_scores = True
-            match = parse_answer(answer)
-            if match is None:
-                logger.warning("frame %d: the model answered %r, not yes or no; dropping it", frame.id, answer)
-            decided = YES if match else NO
-        else:
-            decided = verdict(p_yes, p_no, self.yes_conf, self.no_conf)
-            result = {"p_yes": round(p_yes, 4), "p_no": round(p_no, 4)}
+        png = encode_png(enlarge(rgb, self.min_side))
+        self.describe_image()  # so self.kind is set (if it can be) before deciding below
+        decided, result, presence_no = None, {}, False
+        if self.image_mode == "descriptive" and self.kind:
+            _, p_yes0, p_no0 = self.ask(self.presence_question(), [png], scores=True)
+            if p_yes0 is not None and verdict(p_yes0, p_no0, self.yes_conf, self.no_conf) == NO:
+                decided = NO
+                result = {"p_yes": round(p_yes0, 4), "p_no": round(p_no0, 4)}
+                presence_no = True
+        if decided is None:
+            question, images = self.question(png)
+            answer, p_yes, p_no = self.ask(question, images, scores=True)
+            if p_yes is None:
+                if not self._warned_no_scores:
+                    logger.warning("the model gave no probabilities of yes and no; taking its answers as they are")
+                    self._warned_no_scores = True
+                match = parse_answer(answer)
+                if match is None:
+                    logger.warning("frame %d: the model answered %r, not yes or no; dropping it", frame.id, answer)
+                decided = YES if match else NO
+            else:
+                decided = verdict(p_yes, p_no, self.yes_conf, self.no_conf)
+                result = {"p_yes": round(p_yes, 4), "p_no": round(p_no, 4)}
         unsure = decided == UNSURE
         forward = decided != NO
         self.frames += 1
@@ -516,6 +556,8 @@ class Verifier:
 
         what = {YES: "match, forwarding it", NO: "no match, dropping it",
                 UNSURE: "unsure, forwarding it unlearned"}[decided]
+        if presence_no:
+            what = f"no {self.kind}, dropping it before asking its look"
         if result:
             what += f" (p yes {result['p_yes']:.2f}, no {result['p_no']:.2f})"
         logger.info("frame %d (%dx%d): %s in %.0f ms; %d of %d matched, %d unsure", frame.id, rgb.shape[1],

@@ -20,20 +20,24 @@ With learning on, the verifier's RESULT for a tile also teaches the selector
 (clip.Selector.learn): tiles like one it said yes to are sent, and tiles like
 one it said no to, again and again, are not; when that changes, every tile
 still queued is rescored, and the ones that no longer pass are dropped.
-With `visual`, a SimilarFilter, two things change. With visual_guard, ORB
-keypoints matching decide where CLIP-alike did: a no is kept from being
-learned (guarded), or counts against a candidate yes, only if its tile is
-visually a tile the verifier said yes to; and a confirmed background vetoes
-a tile, in a frame or in the queue, only if the tile is visually one of the
-background's tiles (their features are kept when the no is learned). CLIP
-embeddings of aerial tiles are too alike to tell: learned empty water
-vetoed a swimmer. And each answer is also
+With `visual`, a SimilarFilter, and visual_guard, ORB keypoints matching
+decide where CLIP-alike did: a confirmed background vetoes a tile, in a
+frame or in the queue, only if the tile is visually one of the background's
+tiles (their features are kept when the no is learned). CLIP embeddings of
+aerial tiles are too alike to tell: learned empty water vetoed a swimmer.
+And with `visual` set (visual_guard or propagate_s > 0), each answer is also
 learned for every tile picked in the last `propagate_s` seconds that is
 visually the answered tile (propagation), so that a target or distractor
 seen in frame after frame is known from one answer. A copied answer only
 adds its tile: it never counts toward the yeses or noes that confirm a
 tile, so confirming still takes the verifier's own answers about
 different tiles.
+
+With `repeats` (the repeat check), a picked tile visually matching the queue's one in-flight tile, or a tile
+still queued (not yet sent) under the check's window old, is held back unless its own s beats that tile's;
+beating a queued (not in-flight) tile replaces its content with the fresher one's instead of queuing a new
+tile (send_queue.SendQueue.match), so the link is always spent on the best-scoring current view of a target
+still waiting its turn, not stale queued copies of it.
 
 The engine follows the verifier's prompt, as box_rerank does: it subscribes to
 the verifier and takes each prompt heartbeat (a DERIVED event of type
@@ -169,7 +173,7 @@ class Cliped:
 
     def __init__(self, encoder, selector, queue, *, prompt, verifier, tile_size, stride, log_scores=False,
                  tile_log=None, sent_log=None, scored_log=None, similar=None, has_prompt=True, retarget=None,
-                 ignore_new=False, visual=None, visual_guard=False, propagate_s=0.0):
+                 ignore_new=False, visual=None, visual_guard=False, propagate_s=0.0, repeats=None):
         self.encoder = encoder
         self.selector = selector
         self.queue = queue
@@ -203,12 +207,16 @@ class Cliped:
         self.visual = visual
         self.visual_guard = visual_guard and visual is not None
         self.propagate_s = propagate_s if visual is not None else 0.0
+        # The repeat check: a similar.SentMemory (for its features()/matcher only, never its own pool) or
+        # None. A tile matching the queue's one in-flight tile, or a tile still queued (not yet sent) under
+        # its window old, is held back unless its own s beats that tile's; beating a queued (not in-flight)
+        # tile replaces its content with this one's instead of queuing a new tile (send_queue.SendQueue.match,
+        # shared with box_rerank/smart_search)
+        self.repeats = repeats
         # The tiles picked in the last propagate_s: (time.monotonic(), tile)
         self._recent = collections.deque()
         # The time of the latest input, which propagate_s is counted back from
         self._last_now = None
-        # The keypoints of the tiles the verifier said yes to, newest last
-        self._good_features = collections.deque(maxlen=max(1, getattr(selector, "max_learned", 32)))
         self._boxes = {}  # (width, height) -> tile boxes
         self.frames = 0
         self.picked = 0
@@ -244,10 +252,9 @@ class Cliped:
             also = self._learn_one(other, match, counted=False)
             changed |= also in (CONFIRMED_GOOD, CONFIRMED, DROPPED_GOOD)
             propagated.append(f"{other.frame_id} ({n} keypoints): {also}")
-        message = "verifier: %s for the tile of frame %d: %s (%d good, %d confirmed; %d background tiles, %d confirmed)"
+        message = "verifier: %s for the tile of frame %d: %s (%d good, %d confirmed; %d background tiles, %d vetoing)"
         args = ["yes" if match else "no", tile.frame_id, outcome, len(self.selector.good),
-                len(self.selector.confirmed_good), len(self.selector.backgrounds),
-                sum(n >= self.selector.confirmations for n in self.selector.noes)]
+                len(self.selector.confirmed_good), len(self.selector.backgrounds), self.selector.vetoing]
         if propagated:
             message += "; also learned for the tiles like it of frames %s"
             args.append(", ".join(propagated))
@@ -258,18 +265,10 @@ class Cliped:
         logger.info(message, *args)
 
     def _learn_one(self, tile, match, counted=True):
-        """Learns the answer `match` for `tile`: with the visual guard, a no
-        is guarded only if the tile's keypoints match a tile said yes to.
-        `counted` is off for an answer copied to it (Selector.learn)."""
-        guarded = None
-        if not match and self.visual_guard and tile.features is not None:
-            guarded = any(self.visual.matches(tile.features, g) >= self.visual.min_matches
-                          for g in self._good_features)
-        outcome = self.selector.learn(tile.embedding, match, guarded=guarded, counted=counted,
-                                      features=tile.features if self.visual_guard else None)
-        if match and tile.features is not None:
-            self._good_features.append(tile.features)
-        return outcome
+        """Learns the answer `match` for `tile`. `counted` is off for an
+        answer copied to it (Selector.learn)."""
+        return self.selector.learn(tile.embedding, match, counted=counted,
+                                   features=tile.features if self.visual_guard else None)
 
     def _lifts(self, feats, others):
         """Whether a confirmed background's veto is lifted for a tile with
@@ -347,7 +346,6 @@ class Cliped:
         if self.similar is not None:
             self.similar.forget()
         self._recent.clear()
-        self._good_features.clear()
         logger.info("prompt: now %r (was %s), the verifier's; learning cleared, %d waiting tiles dropped%s",
                     text, "none" if old is None else repr(old), len(dropped),
                     f"; {self.unprompted} frames dropped while it had none" if old is None and self.unprompted else "")
@@ -410,13 +408,34 @@ class Cliped:
         must_send = self.selector.score(v[picked])[1] == 1 if len(picked) else []
         self.frames += 1
 
-        tiles = [
-            Tile(score=float(s[i]), payload=tile_frame(frame, rgb, boxes[i]), frame_id=frame.id, box=boxes[i],
-                 index=int(i), embedding=v[i], must_send=bool(must), generation=self.generation)
-            for i, must in zip(picked, must_send)
-        ]
-        for tile in tiles:
-            x0, y0, x1, y1 = tile.box
+        tiles = []
+        for i, must in zip(picked, must_send):
+            x0, y0, x1, y1 = boxes[i]
+            rfeats = None
+            if self.repeats is not None:
+                rfeats = self.repeats.features(np.ascontiguousarray(rgb[y0:y1, x0:x1]))
+                match, in_flight = self.queue.match(self.repeats, v[i], rfeats, now)
+                if match is not None and float(s[i]) <= match.s:
+                    logger.debug("frame %d: tile %d (s %.4f) repeats the %s tile of frame %d (s %.4f); held back",
+                                frame.id, i, s[i], "in-flight" if in_flight else "queued", match.frame_id, match.s)
+                    continue
+                if match is not None and not in_flight:
+                    logger.info("frame %d: tile %d (s %.4f) replaces the queued tile of frame %d (s %.4f) with "
+                                "a fresher, better-scoring view", frame.id, i, s[i], match.frame_id, match.s)
+                    (match.payload, match.box, match.embedding, match.s, match.score, match.frame_id,
+                     match.repeat_features, match.queued_at) = (
+                        tile_frame(frame, rgb, boxes[i]), boxes[i], v[i], float(s[i]), float(s[i]), frame.id,
+                        rfeats, now)
+                    tiles.append(match)
+                    if self.sent_log is not None:
+                        self.sent_log.write(frame, match, width, height, self.prompt)
+                    continue
+                if match is not None:
+                    logger.info("frame %d: tile %d (s %.4f) beats the in-flight tile of frame %d (s %.4f); "
+                                "queuing a new one", frame.id, i, s[i], match.frame_id, match.s)
+            tile = Tile(score=float(s[i]), payload=tile_frame(frame, rgb, boxes[i]), frame_id=frame.id,
+                       box=boxes[i], index=int(i), embedding=v[i], must_send=bool(must), generation=self.generation,
+                       s=float(s[i]), queued_at=now, repeat_features=rfeats)
             if self.visual is not None:
                 tile.features = features(tile.index)
                 if self.propagate_s:
@@ -427,6 +446,7 @@ class Cliped:
             self.queue.push(tile)
             if self.sent_log is not None:
                 self.sent_log.write(frame, tile, width, height, self.prompt)
+            tiles.append(tile)
         self.picked += len(tiles)
         if self.scored_log is not None:
             self.scored_log.write(frame, len(boxes), float(s.max()), self.selector.thr, len(tiles),

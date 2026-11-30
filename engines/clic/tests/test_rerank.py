@@ -78,11 +78,17 @@ class Clock:
         return self.now_ns
 
 
-def make_reranker(**kwargs):
+def make_reranker(veto_jump=False, repeat_matches=0, repeat_window=None, **kwargs):
     selector = Selector(np.array([0.0, 1.0, 0.0]), np.array([[1.0, 0.0, 0.0]]), learn=True, similarity=0.85,
-                        confirmations=2, good_similarity=0.9, good_confirmations=2)
+                        good_confirmations=2, veto_jump=veto_jump)
+    repeats = None
+    if repeat_matches:
+        from clic.similar import SentMemory
+
+        repeats = SentMemory(repeat_matches, window_s=repeat_window)
     return Reranker(ColorEncoder(), selector, SendQueue(max_size=16), detector=DETECTOR, verifier=VERIFIER,
-                    class_name="robotic dog", clock=Clock(), **{"cooldown_s": 5.0, **kwargs})
+                    class_name="robotic dog", clock=Clock(), repeats=repeats,
+                    **{"cooldown_s": 5.0, **kwargs})
 
 
 class Verifier:
@@ -114,6 +120,31 @@ def is_dog(tile):
     # The crop's box is a square around the detection's: the dog's is near
     # the top left
     return tile.box[0] < 100
+
+
+def test_embed_mode_dynamic_scales_by_context_static_ignores_the_box_size():
+    dynamic = make_reranker(context=1.25, min_embed_side=160)
+    assert dynamic._embed_scale == 1.25  # the default mode: context applies as configured
+    static = make_reranker(embed_mode="static", context=1.25, min_embed_side=160)
+    assert static._embed_scale == 0.0  # static: context is never used, only the floor(s)
+
+
+def test_a_bad_embed_mode_is_refused():
+    with pytest.raises(ValueError):
+        make_reranker(embed_mode="loose")
+
+
+def test_embed_split_picks_the_small_floor_under_it_and_min_embed_side_otherwise():
+    r = make_reranker(min_embed_side=160, embed_split=80, embed_small_side=80)
+    assert r._embed_min_side((0, 0, 70, 70)) == 80  # 70px longer side, under the 80px split
+    assert r._embed_min_side((0, 0, 80, 80)) == 160  # exactly at the split: the larger floor applies
+    assert r._embed_min_side((0, 0, 500, 500)) == 160
+
+
+def test_without_embed_split_min_embed_side_always_applies():
+    r = make_reranker(min_embed_side=64)
+    assert r._embed_min_side((0, 0, 10, 10)) == 64
+    assert r._embed_min_side((0, 0, 500, 500)) == 64
 
 
 def test_with_nothing_learned_it_reports_the_most_confident_box_renamed_and_queues_every_box():
@@ -169,8 +200,30 @@ def test_a_confirmed_target_is_reported_at_any_confidence_ahead_of_unverified_bo
     objects = ((DOG, GREEN), (BAG, RED))
     result = r.decide(frame(5, objects=objects), detections((BAG, 0.95), (DOG, 0.2)), now=30)
     assert reported(result) == (DOG, 0.2, "robotic dog")
-    # The confirmed dog is not queued again; the bag is
-    assert [t.box for t in r.queue] == [square_around(BAG, r.verify_context, r.min_verify_side, WIDTH, HEIGHT)]
+    # Reported without waiting on a fresh answer, but confirmation is never a reason to stop verifying it:
+    # the confirmed dog is queued again too (cooldown_s has long passed), same as the bag
+    assert sorted(t.box for t in r.queue) == sorted([
+        square_around(BAG, 0.0, r.verify_side, WIDTH, HEIGHT),
+        square_around(DOG, 0.0, r.verify_side, WIDTH, HEIGHT),
+    ])
+
+
+def test_a_confirmed_entry_that_starts_matching_the_wrong_thing_loses_trust():
+    # If confirmation meant "never queued again", a wrong match to a confirmed entry would be reported
+    # forever with no way to correct it. It keeps getting asked about instead, so a no still erodes it.
+    r = make_reranker()
+    verifier = Verifier(r)
+    for i in range(2):
+        r.decide(frame(i, objects=((DOG, GREEN),)), detections((DOG, 0.9)), now=i * 10)
+        verifier.answer_all(is_dog, now=i * 10)
+    assert len(r.selector.confirmed_good) == 1
+    # Something else now sits where the dog was, still CLIP-close enough to match the same confirmed entry,
+    # and the verifier correctly says no to it, well past the cooldown
+    for now in (20, 30):
+        result = r.decide(frame(6, objects=((DOG, GREEN),)), detections((DOG, 0.9)), now=now)
+        assert reported(result)[0] == DOG  # reported on the strength of the existing confirmation
+        verifier.answer_all(lambda tile: False, now=now)
+    assert not r.selector.confirmed_good  # two no's eroded it back below good_confirmations
 
 
 def test_require_verified_reports_nothing_until_the_verifier_confirms():
@@ -215,22 +268,22 @@ def test_a_veto_drops_the_queued_crops_it_settles():
     assert r.vetoing == 1 and len(r.queue) == 0
 
 
-def test_the_verifier_sees_a_larger_square_with_the_box_in_red():
-    r = make_reranker(verify_context=2.0, min_verify_side=96, max_verify_side=256)
+def test_the_verifier_sees_a_fixed_square_with_the_box_in_red():
+    r = make_reranker(verify_side=96)
     r.decide(frame(7), detections((DOG, 0.9)), now=0)
     (tile,) = r.queue
     out, rgb = read_frame(tile.payload)
     assert out.id == 7 and out.camera_id == 3
-    # 2 x 40 = 80, raised to 96, centered on the dog and shifted into the frame
+    # Always exactly 96, centered on the dog and shifted into the frame, regardless of its own 40px size
     assert tile.box == (12, 12, 108, 108) and rgb.shape == (96, 96, 3)
     x0, y0 = DOG[0] - 12, DOG[1] - 12
     assert tuple(rgb[y0, x0 + 10]) == (255, 0, 0)  # the box's top edge
     assert tuple(rgb[y0 + 20, x0 + 20]) == GREEN  # inside it, untouched
 
 
-def test_a_large_crop_is_scaled_down_to_max_verify_side():
-    r = make_reranker(max_verify_side=64)
-    big = (100, 50, 300, 250)
+def test_the_verifier_crop_never_scales_up_with_a_bigger_box():
+    r = make_reranker(verify_side=64)
+    big = (100, 50, 300, 250)  # 200 x 200, much bigger than verify_side
     r.decide(frame(0, objects=((big, GREEN),)), detections((big, 0.9)), now=0)
     (tile,) = r.queue
     assert read_frame(tile.payload)[1].shape == (64, 64, 3)
@@ -354,7 +407,7 @@ def test_args_are_defaulted_and_checked():
                                               "class": "robotic dog"}))
     assert args["classes"] == ["robotic dog"] and args["confidence"] == 0.5 and args["timeout"] == 1000
     for bad in ({"class": ""}, {"confidence": 1.5}, {"novelty": 0}, {"classes": "dog"},
-                {"min_verify_side": 300, "max_verify_side": 256}, {"max_candidates": 0}):
+                {"verify_side": 0}, {"max_candidates": 0}):
         with pytest.raises(main.ConfigError):
             main.parse_rerank_args(json.dumps({"prompt": "p", "detector": "yolo", "verifier": "v",
                                                "class": "robotic dog", **bad}))
@@ -456,8 +509,8 @@ def retargeting_reranker(**kwargs):
 
     def retarget(text, class_prompt=None):
         switched.append(text if class_prompt is None else (text, class_prompt))
-        return Selector(vectors[text], np.array([[1.0, 0.0, 0.0]]), learn=True, similarity=0.85, confirmations=2,
-                        good_similarity=0.9, good_confirmations=2), None
+        return Selector(vectors[text], np.array([[1.0, 0.0, 0.0]]), learn=True, similarity=0.85,
+                        good_confirmations=2), None
 
     r = make_reranker(retarget=retarget, **kwargs)
     return r, switched
@@ -595,56 +648,84 @@ def _answer_next(r, verifier, match, now):
     return tile
 
 
-def _veto_the_chair(r, verifier, score):
+def _veto_the_chair(r, verifier):
     """Two no's to the chair, a cooldown apart, so crops like it are vetoed."""
     for i, now in enumerate((0, 10)):
-        r.decide(frame(i), detections((CHAIR, score)), now=now)
+        r.decide(frame(i), detections((CHAIR, 0.9)), now=now)
         _answer_next(r, verifier, False, now)
     assert r.vetoing == 1
 
 
-def test_a_vetoed_crop_whose_score_jumps_is_asked_about():
-    r = make_reranker(score_jump=3.0)
-    verifier = Verifier(r)
-    _veto_the_chair(r, verifier, 0.1)
-    r.decide(frame(2), detections((CHAIR, 0.2)), now=20)
-    assert len(r.queue) == 0  # vetoed: twice the score is no jump
-    r.decide(frame(3), detections((CHAIR, 0.5)), now=30)
-    (tile,) = r.queue
-    assert tile.jumped and tile.frame_id == 3
-    # A no to another crop, which rescores the queue, doesn't drop it for the veto
-    r.queue.rescore(r._still_unverified)
-    assert len(r.queue) == 1
-
-
-def test_a_repeat_whose_score_jumps_is_asked_about_and_then_sets_the_bar():
-    r = make_reranker(score_jump=3.0)
-    verifier = Verifier(r)
-    r.decide(frame(0), detections((CHAIR, 0.1)), now=0)
-    _answer_next(r, verifier, None, 0)
-    r.decide(frame(1), detections((CHAIR, 0.1)), now=1)
-    assert len(r.queue) == 0  # a repeat within the cooldown
-    r.decide(frame(2), detections((CHAIR, 0.4)), now=2)
-    (tile,) = r.queue
-    assert tile.jumped and not tile.similar
-    _answer_next(r, verifier, None, 2)
-    r.decide(frame(3), detections((CHAIR, 0.5)), now=3)
-    assert len(r.queue) == 0  # 0.4 is the bar now
-
-
-def test_without_score_jump_a_vetoed_crop_stays_vetoed_whatever_its_score():
+def test_without_veto_jump_a_vetoed_crop_stays_vetoed_whatever_its_score():
     r = make_reranker()
     verifier = Verifier(r)
-    _veto_the_chair(r, verifier, 0.1)
+    _veto_the_chair(r, verifier)
     r.decide(frame(2), detections((CHAIR, 0.9)), now=20)
     assert len(r.queue) == 0
 
 
-def test_the_score_jump_floor_raises_the_bar_from_a_near_zero_score():
-    r = make_reranker(score_jump=3.0, score_jump_floor=0.2)
+def test_veto_jump_lets_a_higher_s_crop_through_a_veto():
+    # The chair's own s (CLIP relevance) is recorded on each no; a later crop matching the same vetoing
+    # entry is kept if its own s beats the highest one recorded
+    r = make_reranker(veto_jump=True)
     verifier = Verifier(r)
-    _veto_the_chair(r, verifier, 0.01)
-    r.decide(frame(2), detections((CHAIR, 0.5)), now=20)
-    assert len(r.queue) == 0  # 50 times 0.01, but under 3 x 0.2
-    r.decide(frame(3), detections((CHAIR, 0.7)), now=30)
+    _veto_the_chair(r, verifier)
+    # Still CHAIR's own colour: same s as what vetoed it, not above
+    r.decide(frame(2), detections((CHAIR, 0.9)), now=20)
+    assert len(r.queue) == 0
+    # A green (the prompt's own colour) object where the chair was: s is now well above the vetoing bar
+    r.decide(frame(3, objects=((CHAIR, GREEN),)), detections((CHAIR, 0.9)), now=30)
     assert len(r.queue) == 1
+
+
+def textured_frame(id, box, color, seed=1, mix=0.3, objects=((DOG, GREEN),)):
+    """As `frame`, plus a textured patch over `box` (a mix of `color` and random noise, so ORB actually
+    finds keypoints there: a flat color block, like `frame`'s, has no texture to match)."""
+    rng = np.random.default_rng(seed)
+    pixels = np.full((HEIGHT, WIDTH, 3), 10, dtype=np.uint8)
+    for (x0, y0, x1, y1), c in objects:
+        pixels[y0:y1, x0:x1] = c
+    x0, y0, x1, y1 = box
+    noise = rng.integers(0, 255, size=(y1 - y0, x1 - x0, 3), dtype=np.uint8)
+    patch = (noise.astype(np.float32) * mix + np.array(color, dtype=np.float32) * (1 - mix)).clip(0, 255)
+    pixels[y0:y1, x0:x1] = patch.astype(np.uint8)
+    return frame_pb2.RawFrame(data=pixels.tobytes(), h_res=WIDTH, v_res=HEIGHT, channels=3, id=id,
+                              camera_id=3).SerializeToString()
+
+
+def test_a_crop_beating_a_queued_repeat_replaces_it_instead_of_queuing_a_new_one():
+    # novelty=2.0: these two nearly-identical crops would otherwise fail the (separate, coarser) cooldown
+    # check on CLIP cosine alone -- the repeat check's own ORB matching is what's under test here
+    r = make_reranker(repeat_matches=5, repeat_window=30.0, novelty=2.0)
+    r.decide(textured_frame(0, CHAIR, BLUE, mix=0.3), detections((CHAIR, 0.9)), now=0)
+    (first,) = r.queue
+    assert first.frame_id == 0
+    # The same object (same noise seed, so ORB matches it), a moment later, more saturated (higher s):
+    # replaces the queued crop with the fresher view instead of adding a second
+    r.decide(textured_frame(1, CHAIR, BLUE, mix=0.2), detections((CHAIR, 0.9)), now=1)
+    assert len(r.queue) == 1
+    (only,) = r.queue
+    assert only.frame_id == 1 and only is first  # same Tile object, content replaced in place
+
+
+def test_a_crop_not_beating_a_queued_repeat_is_held_back():
+    r = make_reranker(repeat_matches=5, repeat_window=30.0)
+    r.decide(textured_frame(0, CHAIR, BLUE, mix=0.2), detections((CHAIR, 0.9)), now=0)
+    r.decide(textured_frame(1, CHAIR, BLUE, mix=0.3), detections((CHAIR, 0.9)), now=1)  # less saturated: held back
+    (only,) = r.queue
+    assert only.frame_id == 0
+
+
+def test_a_crop_beating_an_in_flight_repeat_queues_a_new_one():
+    r = make_reranker(repeat_matches=5, repeat_window=30.0, novelty=2.0)
+    r.decide(textured_frame(0, CHAIR, BLUE, mix=0.3), detections((CHAIR, 0.9)), now=0)
+    r.queue.next(input_id(1), now=0)  # in flight: can't be recalled
+    r.decide(textured_frame(1, CHAIR, BLUE, mix=0.2), detections((CHAIR, 0.9)), now=1)
+    assert len(r.queue) == 2
+
+
+def test_the_repeat_check_is_off_by_default():
+    r = make_reranker(novelty=2.0)  # isolates the repeat check from the separate novelty/cooldown gate
+    r.decide(textured_frame(0, CHAIR, BLUE, mix=0.3), detections((CHAIR, 0.9)), now=0)
+    r.decide(textured_frame(1, CHAIR, BLUE, mix=0.3), detections((CHAIR, 0.9)), now=0.01)
+    assert len(r.queue) == 2

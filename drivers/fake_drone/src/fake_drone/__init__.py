@@ -9,7 +9,7 @@ import grpc
 from steeleagle_protocol.v1.services.driver.control_pb2_grpc import add_ControlServiceServicer_to_server
 from steeleagle_protocol.v1.services.driver.stream_pb2_grpc import add_StreamServiceServicer_to_server
 
-from fake_drone.capture import DEFAULT_DECODER
+from fake_drone.capture import DEFAULT_DECODER, GstCapture
 from fake_drone.control import Control
 from fake_drone.images import ImageCapture
 from fake_drone.stream import Stream
@@ -68,6 +68,9 @@ def main():
         open_capture = lambda loop: ImageCapture(video_path, fps, loop=loop, max_width=max_width)  # noqa: E731
     else:
         video_path = find_video(video)
+        # Unset (the default): the file's own framerate, as before this arg existed
+        video_fps = float(args['fps']) if args.get('fps') else None
+        open_capture = lambda loop: GstCapture(video_path, decoder, loop=loop, fps=video_fps)  # noqa: E731
     pad_after = _flag(args.get('pad_after', False))
     if pad_after and loop:
         logger.warning('pad_after has no effect without no_loop: a looping video never ends')

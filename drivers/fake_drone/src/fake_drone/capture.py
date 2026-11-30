@@ -119,7 +119,7 @@ end, after which `ended` is set and reads fail. It reads like an OpenCV
     so a slow reader skips frames rather than falling behind, as with a live
     camera."""
 
-    def __init__(self, path, decoder, loop=True):
+    def __init__(self, path, decoder, loop=True, fps=None):
         description = (
             f'filesrc name=src ! qtdemux name=demux demux.video_0 '
             f'! h264parse ! {stream_caps(path)} ! {decoder} '
@@ -133,6 +133,13 @@ end, after which `ended` is set and reads fail. It reads like an OpenCV
         # Unless looping, the video stops at its end, and ended is set
         self._loop = loop
         self.ended = False
+        # With fps, read() skips decoded frames (rather than reconfiguring the
+        # GStreamer pipeline, which a hardware decoder's GBM memory makes
+        # risky to insert elements into) until one's pts clears this period's
+        # next deadline, so the file is replayed at fps rather than its own
+        self._period = 1.0 / fps if fps else None
+        self._next_pts = None
+        self._just_looped = False  # a restart's pts starts back near 0, below any stale deadline
         try:
             self._pipeline = Gst.parse_launch(description)
         except Exception as e:
@@ -166,7 +173,27 @@ end, after which `ended` is set and reads fail. It reads like an OpenCV
     def read(self):
         """(True, an RGB frame, its presentation time in seconds into the
         file, or None if it has none) once one is decoded, or (False, None,
-        None) if none is within READ_TIMEOUT, or the pipeline stopped."""
+        None) if none is within READ_TIMEOUT, or the pipeline stopped. With
+        `fps` set, frames decoded before the next period's deadline are
+        pulled and discarded, so the file plays back at fps instead of its
+        own framerate; never duplicated, only skipped, so fps above the
+        file's own rate has no effect."""
+        if self._period is None:
+            return self._read_one()
+        while True:
+            ok, frame, pts = self._read_one()
+            if self._just_looped:
+                self._just_looped = False
+                self._next_pts = None  # the file restarted at 0: any stale deadline is now in its future
+            if not ok or pts is None:
+                self._next_pts = None  # lost the clock (no pts, or the pipeline stopped): resync on the next frame
+                return ok, frame, pts
+            if self._next_pts is None or pts >= self._next_pts:
+                self._next_pts = (self._next_pts or pts) + self._period
+                return ok, frame, pts
+
+    def _read_one(self):
+        """One decoded frame, with no fps pacing; see read()."""
         if not self._opened:
             return False, None, None
         error = self._bus_error()
@@ -186,6 +213,7 @@ end, after which `ended` is set and reads fail. It reads like an OpenCV
                 self._opened = False
                 return False, None, None
             logger.info('looping the video back to its start')
+            self._just_looped = True
         elif error is not None:
             logger.warning(f'video decode failed: {error}')
             self._opened = False

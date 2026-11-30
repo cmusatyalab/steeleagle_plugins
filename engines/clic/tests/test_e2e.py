@@ -213,4 +213,5 @@ def test_the_verifiers_verdict_reaches_cliped_and_teaches_it(flow):
     verifier.answer = False
     send(make_frame(bright=(150, 0, 350, 200), id=7))
     assert wait_until(lambda: cliped.queue.confirmed == 1)
-    assert len(cliped.selector.backgrounds) == 1 and verifier.frame_ids == [7]
+    # One no: a candidate background, not yet vetoing (good_confirmations=2, the default)
+    assert cliped.selector.E == [-1] and verifier.frame_ids == [7]
