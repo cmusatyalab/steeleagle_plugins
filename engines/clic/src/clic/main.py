@@ -543,8 +543,8 @@ def build(args, verifier, *, image=None, tile_log=None):
 
         svm_factory = partial(RefitLinearSVM if args["svm_refit"] else OnlineLinearSVM, positive_weight=args["svm_positive_weight"],
                               negative_weight=args["svm_negative_weight"])
-        log.info("tile SVM: legacy=%s yes=%g no=%g; margin >= 0.5 after 4 verifier updates",
-                 args["learn"], args["svm_positive_weight"], args["svm_negative_weight"])
+        log.info("tile SVM: legacy=%s refit=%s yes=%g no=%g",
+                 args["learn"], args["svm_refit"], args["svm_positive_weight"], args["svm_negative_weight"])
     from clic.sent_log import ScoredLog, SentLog
 
     queue = SendQueue(max_size=args["max_queue"])
@@ -578,6 +578,12 @@ def build(args, verifier, *, image=None, tile_log=None):
             "ORB keypoints at %d px), is held back unless its own s beats that tile's; beating a queued (not "
             "in-flight) one replaces it with the fresher, better-scoring view instead of queuing a new tile",
             f"last {window:g} s" if window else "whole queue", args["repeat_matches"], args["repeat_side"])
+    explore_matcher = None
+    if svm_factory is not None and args["svm_veto"] and repeats is None:
+        from clic.similar import REPEAT_MATCHES, SentMemory
+
+        # Only its features()/matcher, for the exploration check's memory of tiles answered no or unsure
+        explore_matcher = SentMemory(REPEAT_MATCHES, side=args["repeat_side"])
     return Cliped(
         image_encoder,
         selector,
@@ -599,6 +605,12 @@ def build(args, verifier, *, image=None, tile_log=None):
         propagate_s=args["propagate_s"],
         repeats=repeats,
         svm_factory=svm_factory,
+        svm_min_feedback=args["svm_min_feedback"],
+        svm_veto=args["svm_veto_margin"] if args["svm_veto"] else None,
+        svm_explore=args["svm_explore"],
+        svm_explore_prob=args["svm_explore_prob"],
+        svm_explore_band=args["svm_explore_band"],
+        explore_matcher=explore_matcher,
     )
 
 
@@ -685,6 +697,13 @@ def build_rerank(args, detector, verifier, *, image=None, tile_log=None, lift_ve
             "ORB keypoints at %d px), is held back unless its own s beats that tile's; beating a queued (not "
             "in-flight) one replaces it with the fresher, better-scoring view instead of queuing a new tile",
             f"last {window:g} s" if window else "whole queue", args["repeat_matches"], args["repeat_side"])
+    explore_matcher = None
+    if svm_factory is not None and args["svm_veto"] and repeats is None:
+        from clic.similar import REPEAT_MATCHES, SentMemory
+
+        # clic_box_rerank (no repeat check): only its features()/matcher, for the exploration check's
+        # memory of crops answered no or unsure
+        explore_matcher = SentMemory(REPEAT_MATCHES, side=args["repeat_side"])
     return Reranker(
         image_encoder,
         selector,
@@ -738,6 +757,7 @@ def build_rerank(args, detector, verifier, *, image=None, tile_log=None, lift_ve
         svm_explore=args["svm_explore"],
         svm_explore_prob=args["svm_explore_prob"],
         svm_explore_band=args["svm_explore_band"],
+        explore_matcher=explore_matcher,
     )
 
 

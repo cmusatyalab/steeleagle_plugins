@@ -192,6 +192,8 @@ NO_MEMORY = 256
 # Strikes that stop exploration re-asking about an object: a no counts 2, an unsure 1
 EXPLORE_STRIKES = 2
 NO_STRIKES, UNSURE_STRIKES = 2, 1
+# A featureless crop (no keypoints) matches a remembered one by CLIP cosine at least this
+NO_MEMORY_COSINE = 0.95
 
 
 @dataclass
@@ -279,7 +281,7 @@ class Reranker:
                  prompt_filter=False, min_prompt_score=0.0,
                  queue_by=QUEUE_BY_CONFIDENCE, lift_vetoes=True, repeats=None, online_svm=None, svm_factory=None,
                  svm_min_feedback=SVM_MIN_FEEDBACK, svm_veto=None, svm_explore=0,
-                 svm_explore_prob=0.0, svm_explore_band=0.25,
+                 svm_explore_prob=0.0, svm_explore_band=0.25, explore_matcher=None,
                  clock=time.monotonic_ns, tile_log=None, candidate_log=None, answer_log=None,
                  summary_interval_ns=SUMMARY_INTERVAL_NS):
         self.encoder = encoder
@@ -319,6 +321,8 @@ class Reranker:
         self.svm_explore_band = svm_explore_band
         import random
         self._explore_rng = random.Random(0)
+        self._explore_turn_taken = False  # this frame's one exploration turn
+        self._svm_rescored = None  # the SVM's (feedback, refits) at the last re-rank of the queue
         if svm_factory is not None:
             logger.info("SVM gate: %s; min_prompt_score=%g after %d verifier answers, rescue margin >= %g, "
                         "veto margin < %s, explore every %s",
@@ -412,6 +416,9 @@ class Reranker:
         # sent) under repeat_window old, is held back unless its own s beats that tile's; beating a queued
         # (not in-flight) tile replaces its content with this one's instead of adding a new tile.
         self.repeats = repeats
+        # The matcher (features()/same()) of the exploration memory of crops answered no or unsure: the
+        # repeat check's, or without it (clic_box_rerank) a SentMemory of its own; None: no memory
+        self.explore_matcher = repeats or explore_matcher
         # The crops queued in the last propagate_s: (time.monotonic(), tile)
         self._recent = deque()
 
@@ -496,7 +503,7 @@ class Reranker:
             logger.info("verifier: unsure about the box of frame %d (score %.2f); not learned",
                         tile.frame_id, tile.score)
             # Not learned, but one strike towards exploration not re-asking about it
-            if self.online_svm is not None and tile.repeat_features is not None:
+            if self.online_svm is not None and tile.embedding is not None:
                 self._no_memory.append((tile.embedding, tile.repeat_features, UNSURE_STRIKES))
                 del self._no_memory[:-NO_MEMORY]
             return
@@ -532,7 +539,7 @@ class Reranker:
             self.gate.learn(tile.embedding, match)
         if self.online_svm is not None and counted:
             self.online_svm.learn(tile.embedding, match)
-            if not match and tile.repeat_features is not None and tile.embedding is not None:
+            if not match and tile.embedding is not None:
                 self._no_memory.append((tile.embedding, tile.repeat_features, NO_STRIKES))
                 del self._no_memory[:-NO_MEMORY]
             logger.info("SVM feedback %d: frame %d candidate %d s=%.6f answer=%s",
@@ -556,6 +563,30 @@ class Reranker:
             if n >= self.visual.min_matches:
                 like.append((other, n))
         return like
+
+    def _svm_rescore(self):
+        """When the SVM has learned more since the last call: ranks every waiting crop by its margin and
+        drops each one now under the veto, unless explored or a must-send, so stale background stops
+        holding up the crops the SVM thinks likeliest."""
+        svm = self.online_svm
+        version = (svm.feedback, getattr(svm, "refits", 0))
+        if version == self._svm_rescored:
+            return
+        self._svm_rescored = version
+        waiting = [t for t in self.queue if not t.in_flight and t.embedding is not None]
+        if not waiting:
+            return
+        margins = svm.margin(np.stack([t.embedding for t in waiting]))
+        dropped = 0
+        for t, m in zip(waiting, margins):
+            t.rank = float(m)
+            if (self.svm_veto is not None and m < self.svm_veto and not getattr(t, "svm_explored", False)
+                    and not t.must_send):
+                self.queue.discard(t)
+                dropped += 1
+        self._counts["svm dropped from the queue"] += dropped
+        logger.info("SVM rescored the queue: %d waiting, %d dropped under the veto (%d left)",
+                    len(waiting), dropped, len(self.queue))
 
     def on_prompt_event(self, event):
         """Takes an event of the verifier: switches to the prompt its
@@ -735,7 +766,14 @@ class Reranker:
         it (or without a prompt yet, when s means nothing), and always once
         confirmed. With the SVM, nonnegative s qualifies during warmup.
         After warmup, the prompt cutoff or the SVM margin can qualify it."""
-        if not (self.prompt_filter and self.has_prompt) or c.verdict == CONFIRMED_TARGET:
+        if c.verdict == CONFIRMED_TARGET:
+            return True
+        if not (self.prompt_filter and self.has_prompt):
+            # No prompt filter (clic_box_rerank): every candidate qualifies, but once the SVM has
+            # svm_min_feedback answers it vetoes one below svm_veto, as with the filter
+            if (self.online_svm is not None and self.has_prompt and self.svm_veto is not None
+                    and c.svm_ready and c.svm_margin < self.svm_veto):
+                return self._explore(c)
             return True
         if self.online_svm is not None:
             if not c.svm_ready:
@@ -744,20 +782,31 @@ class Reranker:
             if not (auto_pass or c.svm_margin >= SVM_RESCUE_MARGIN):
                 return False
             if self.svm_veto is not None and c.svm_margin < self.svm_veto:
-                # Decided once per candidate (pick and decide both ask)
-                explored = getattr(c, "svm_explored", None)
-                if explored is None:
-                    self._svm_vetoed += 1
-                    if self.svm_explore_prob > 0:
-                        explored = (c.svm_margin >= self.svm_veto - self.svm_explore_band
-                                    and self._explore_rng.random() < self.svm_explore_prob)
-                    else:
-                        explored = bool(self.svm_explore and self._svm_vetoed % self.svm_explore == 0)
-                    c.svm_explored = explored
-                    self._counts["svm explored" if explored else "svm vetoed"] += 1
-                return explored
+                return self._explore(c)
             return True
         return c.s > self.min_prompt_score
+
+    def _explore(self, c):
+        """Whether the SVM-vetoed candidate `c` is explored (queued and
+        reportable) anyway: every svm_explore-th veto, or with
+        svm_explore_prob a near miss by chance. Decided once per candidate
+        (pick and decide both ask)."""
+        explored = getattr(c, "svm_explored", None)
+        if explored is None:
+            explored = False
+            if not self._explore_turn_taken:
+                # Every svm_explore-th frame with a veto (or a near miss by chance), at its first vetoed
+                # candidate, however many of its candidates are vetoed
+                self._explore_turn_taken = True
+                self._svm_vetoed += 1
+                if self.svm_explore_prob > 0:
+                    explored = (c.svm_margin >= self.svm_veto - self.svm_explore_band
+                                and self._explore_rng.random() < self.svm_explore_prob)
+                else:
+                    explored = bool(self.svm_explore and self._svm_vetoed % self.svm_explore == 0)
+            c.svm_explored = explored
+            self._counts["svm explored" if explored else "svm vetoed"] += 1
+        return explored
 
     def pick(self, candidates):
         """The index of the candidate to report, or None. A confirmed one
@@ -815,7 +864,10 @@ class Reranker:
         frame, rgb = read_frame(data)
         self._time["read"] += time.perf_counter() - started
         height, width = rgb.shape[:2]
+        self._explore_turn_taken = False
         candidates = self.candidates(rgb, outcome)
+        if self.online_svm is not None and self.online_svm.feedback >= self.svm_min_feedback:
+            self._svm_rescore()
         mark = time.perf_counter()
         chosen = self.pick(candidates)
         queued = set()
@@ -825,13 +877,21 @@ class Reranker:
             if not self._relevant(c):
                 self._counts["off the prompt"] += 1
                 continue
-            if getattr(c, "svm_explored", False) and self._no_memory and self.repeats is not None:
+            if getattr(c, "svm_explored", False) and self._no_memory and self.explore_matcher is not None:
+                m = self.explore_matcher
                 x0, y0, x1, y1 = square_around(c.box, self._embed_scale, self._embed_min_side(c.box), width, height)
-                efeats = self.repeats.features(np.ascontiguousarray(rgb[y0:y1, x0:x1]))
-                hits = []
-                if efeats is not None and efeats[1] is not None:
-                    hits = [j for j, (ne, nf, _) in enumerate(self._no_memory)
-                            if self.repeats._filter.same(efeats, nf, c.embedding, ne) >= self.repeats.min_matches]
+                efeats = m.features(np.ascontiguousarray(rgb[y0:y1, x0:x1]))
+                keyed = efeats is not None and efeats[1] is not None
+                e = np.asarray(c.embedding, dtype=np.float64)
+                e = e / (np.linalg.norm(e) or 1.0)
+
+                def matches(nf, ne):
+                    if keyed and nf is not None and nf[1] is not None:
+                        return m._filter.same(efeats, nf, c.embedding, ne) >= m.min_matches
+                    ne = np.asarray(ne, dtype=np.float64)  # featureless on either side: CLIP alone
+                    return float(e @ ne) / (np.linalg.norm(ne) or 1.0) >= NO_MEMORY_COSINE
+
+                hits = [j for j, (ne, nf, _) in enumerate(self._no_memory) if matches(nf, ne)]
                 if hits:  # LRU: every matching entry is now the most recently used
                     moved = [self._no_memory[j] for j in hits]
                     for j in reversed(hits):
@@ -846,6 +906,10 @@ class Reranker:
             if not self._is_new(c.embedding, now):
                 continue
             rfeats = None
+            if self.repeats is None and self.explore_matcher is not None:
+                # No repeat check: the crop's features only for the exploration memory, if it's answered
+                x0, y0, x1, y1 = square_around(c.box, self._embed_scale, self._embed_min_side(c.box), width, height)
+                rfeats = self.explore_matcher.features(np.ascontiguousarray(rgb[y0:y1, x0:x1]))
             if self.repeats is not None:
                 x0, y0, x1, y1 = square_around(c.box, self._embed_scale, self._embed_min_side(c.box), width, height)
                 rfeats = self.repeats.features(np.ascontiguousarray(rgb[y0:y1, x0:x1]))
@@ -875,7 +939,9 @@ class Reranker:
                         embedding=c.embedding, must_send=i == chosen, generation=self.generation, s=c.s,
                         queued_at=now, repeat_features=rfeats,
                         # Without a prompt (yet) s means nothing: by confidence
-                        rank=c.s if self.queue_by == QUEUE_BY_PROMPT and self.has_prompt else None)
+                        rank=c.svm_margin if c.svm_ready else
+                        c.s if self.queue_by == QUEUE_BY_PROMPT and self.has_prompt else None)
+            tile.svm_explored = bool(getattr(c, "svm_explored", False))
             if self.visual is not None or self.similar is not None:
                 # The crop CLIP embedded, without the verifier's red box
                 x0, y0, x1, y1 = square_around(c.box, self._embed_scale, self._embed_min_side(c.box), width, height)

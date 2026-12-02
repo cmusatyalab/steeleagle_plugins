@@ -441,7 +441,7 @@ class Selector:
         s, verdict = self.score(v, unveto)
         return bool(verdict[0] != -1 and s[0] > 0), float(s[0]), bool(verdict[0] == 1)
 
-    def select(self, v, unveto=None, *, extra_relevant=None):
+    def select(self, v, unveto=None, *, extra_relevant=None, veto=None):
         """The indices of the tiles of one frame, with embeddings `v`, to send,
         best first; and the relevance s of every tile. `unveto` as in score,
         asked only about the relevant tiles vetoed."""
@@ -460,7 +460,18 @@ class Selector:
         # never send one that isn't
         send = relevant & (verdict != -1)
         indices = np.flatnonzero(send)
-        return indices[np.lexsort((-s[indices], -verdict[indices]))][: self.max_send], s
+        order = indices[np.lexsort((-s[indices], -verdict[indices]))]
+        if veto is None:
+            return order[: self.max_send], s
+        # `veto(i)` is asked best first, only until max_send tiles are kept: a vetoed tile gives its slot
+        # to the next relevant one
+        kept = []
+        for i in order:
+            if len(kept) >= self.max_send:
+                break
+            if not veto(int(i)):
+                kept.append(i)
+        return np.asarray(kept, dtype=order.dtype), s
 
     def learn(self, x, match, counted=True, features=None, s=None):
         """Learns the verifier's answer `match` about the tile with embedding `x`: +1 to the entry nearest it

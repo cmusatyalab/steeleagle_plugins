@@ -51,6 +51,7 @@ answers about tiles sent for an earlier prompt are not learned from. With
 ignore_new, it keeps its own prompt and doesn't subscribe.
 """
 import collections
+import random
 import json
 import logging
 import time
@@ -166,6 +167,16 @@ def tile_frame(frame, rgb, box):
     return out.SerializeToString()
 
 
+# The tile SVM (as rerank.py's): the rescue margin, and the exploration check's memory of tiles answered no
+# or unsure (least recently used dropped) and strikes (a no counts 2, an unsure 1; 2 stop exploration)
+SVM_MIN_FEEDBACK = 4
+SVM_RESCUE_MARGIN = 0.5
+NO_MEMORY = 256
+EXPLORE_STRIKES = 2
+NO_STRIKES, UNSURE_STRIKES = 2, 1
+# A featureless tile (no keypoints) matches a remembered one by CLIP cosine at least this
+NO_MEMORY_COSINE = 0.95
+
 class Cliped:
     """Turns inputs into the tiles to send. `encoder` embeds tiles, `selector`
     picks them (clip.Selector), and `queue` holds them until the verifier
@@ -173,11 +184,37 @@ class Cliped:
 
     def __init__(self, encoder, selector, queue, *, prompt, verifier, tile_size, stride, log_scores=False,
                  tile_log=None, sent_log=None, scored_log=None, similar=None, has_prompt=True, retarget=None,
-                 ignore_new=False, visual=None, visual_guard=False, propagate_s=0.0, repeats=None, svm_factory=None):
+                 ignore_new=False, visual=None, visual_guard=False, propagate_s=0.0, repeats=None, svm_factory=None,
+                 svm_min_feedback=SVM_MIN_FEEDBACK, svm_veto=None, svm_explore=0, svm_explore_prob=0.0,
+                 svm_explore_band=0.25, explore_matcher=None):
         self.encoder = encoder
         self.selector = selector
         self.svm_factory = svm_factory
         self.online_svm = svm_factory(selector.t, selector.b) if svm_factory and has_prompt else None
+        # The SVM counts once it has svm_min_feedback answers: it then rescues a tile at margin >= 0.5 and,
+        # with svm_veto (a margin; None for no veto), keeps a relevant tile below it from being sent, except
+        # every svm_explore-th one (0: never) or, with svm_explore_prob > 0, a near miss (within
+        # svm_explore_band of the veto) with that probability, so a wrong veto still gets an answer
+        self.svm_min_feedback = svm_min_feedback
+        self.svm_veto = svm_veto
+        self.svm_explore = svm_explore
+        self.svm_explore_prob = svm_explore_prob
+        self.svm_explore_band = svm_explore_band
+        self._explore_rng = random.Random(0)
+        self._svm_rescored = None  # the SVM's (feedback, refits) at the last re-rank
+        self._svm_vetoed = 0
+        self.svm_counts = collections.Counter()
+        # (embedding, features, strikes) of each sent tile answered no (NO_STRIKES) or unsure
+        # (UNSURE_STRIKES): an exploration matching EXPLORE_STRIKES of them is skipped. LRU, NO_MEMORY long.
+        # Matched with explore_matcher (a similar.SentMemory, for its features()/matcher), or the repeat
+        # check's when it is on
+        self._no_memory = []
+        self.explore_matcher = repeats if repeats is not None else explore_matcher
+        if svm_factory is not None:
+            logger.info("tile SVM: counts after %d answers; rescue margin >= %g; veto margin < %s; explore %s",
+                        svm_min_feedback, SVM_RESCUE_MARGIN, "off" if svm_veto is None else f"{svm_veto:g}",
+                        f"near misses (band {svm_explore_band:g}, p {svm_explore_prob:g})" if svm_explore_prob > 0
+                        else f"every {svm_explore}" if svm_explore else "never")
         self.queue = queue
         # The prompt: its text, or an image's file name ("" for none yet);
         # whether there is one at all (without one, every frame is dropped);
@@ -246,9 +283,13 @@ class Cliped:
         tile.answered = True
         if match == UNSURE:
             logger.info("verifier: unsure about the tile of frame %d; not learned", tile.frame_id)
+            # Not learned, but one strike towards exploration not re-asking about it
+            self._remember(tile, UNSURE_STRIKES)
             return
         if self.online_svm is not None:
             self.online_svm.learn(tile.embedding, match)
+            if not match:
+                self._remember(tile, NO_STRIKES)
             logger.info("SVM feedback %d: frame %d tile %d s=%.6f answer=%s",
                         self.online_svm.feedback, tile.frame_id, tile.index, tile.s, "yes" if match else "no")
         if not self.selector.learning:
@@ -271,6 +312,63 @@ class Cliped:
             message += "; rescored the queue, dropping %d (%d left)"
             args += [len(dropped), len(self.queue)]
         logger.info(message, *args)
+
+    def _remember(self, tile, strikes):
+        """Remembers the sent `tile`, answered no or unsure, for the exploration check."""
+        if self.online_svm is None or self.svm_veto is None or tile.embedding is None:
+            return
+        self._no_memory.append((tile.embedding, tile.repeat_features, strikes))
+        del self._no_memory[:-NO_MEMORY]
+
+    def _explore_strikes(self, embedding, crop):
+        """The strikes of the remembered tiles the tile `crop` (embedding `embedding`) matches; every one
+        it matches becomes the most recently used."""
+        if not self._no_memory or self.explore_matcher is None:
+            return 0
+        feats = self.explore_matcher.features(np.ascontiguousarray(crop))
+        keyed = feats is not None and feats[1] is not None
+        same = self.explore_matcher._filter.same
+        e = np.asarray(embedding, dtype=np.float64)
+        e = e / (np.linalg.norm(e) or 1.0)
+
+        def matches(nf, ne):
+            if keyed and nf is not None and nf[1] is not None:
+                return same(feats, nf, embedding, ne) >= self.explore_matcher.min_matches
+            # Featureless on either side: keypoints can't tell, so CLIP alone
+            ne = np.asarray(ne, dtype=np.float64)
+            return float(e @ ne) / (np.linalg.norm(ne) or 1.0) >= NO_MEMORY_COSINE
+
+        hits = [j for j, (ne, nf, _) in enumerate(self._no_memory) if matches(nf, ne)]
+        moved = [self._no_memory[j] for j in hits]
+        for j in reversed(hits):
+            del self._no_memory[j]
+        self._no_memory.extend(moved)
+        return sum(entry[2] for entry in moved)
+
+    def _svm_rescore(self):
+        """When the SVM has learned more since the last call: ranks every waiting tile by its margin
+        (higher goes first, within the queue's new-before-similar order), and drops each one now under
+        the veto, unless explored or a confirmed target, so stale background (padding, a scene answered no)
+        stops holding up the tiles the SVM thinks likeliest."""
+        svm = self.online_svm
+        version = (svm.feedback, getattr(svm, "refits", 0))
+        if version == self._svm_rescored:
+            return
+        self._svm_rescored = version
+        waiting = [t for t in self.queue if not t.in_flight and t.embedding is not None]
+        if not waiting:
+            return
+        margins = svm.margin(np.stack([t.embedding for t in waiting]))
+        dropped = 0
+        for t, m in zip(waiting, margins):
+            t.rank = float(m)
+            if (self.svm_veto is not None and m < self.svm_veto and not getattr(t, "svm_explored", False)
+                    and not t.must_send):
+                self.queue.discard(t)
+                dropped += 1
+        self.svm_counts["dropped from the queue"] += dropped
+        logger.info("SVM rescored the queue: %d waiting, %d dropped under the veto (%d left)",
+                    len(waiting), dropped, len(self.queue))
 
     def _learn_one(self, tile, match, counted=True):
         """Learns the answer `match` for `tile`. `counted` is off for an
@@ -350,6 +448,8 @@ class Cliped:
         self.selector = self.retarget(text)
         if self.svm_factory is not None:
             self.online_svm = self.svm_factory(self.selector.t, self.selector.b)
+        self._no_memory = []
+        self._svm_vetoed = 0
         self.prompt, self.has_prompt = text, True
         self.generation += 1
         dropped = self.queue.rescore(lambda tile: (False, tile.score, False))
@@ -415,9 +515,50 @@ class Cliped:
 
         unveto = (lambda i, fl: self._lifts(features(i), fl)) if self.visual_guard else None
         svm_eligible = None
-        if self.online_svm is not None and self.online_svm.feedback >= 4:
-            svm_eligible = self.online_svm.margin(v) >= 0.5
-        picked, s = self.selector.select(v, unveto, extra_relevant=svm_eligible)
+        veto = None
+        explored = set()
+        margins = None
+        if self.online_svm is not None and self.online_svm.feedback >= self.svm_min_feedback:
+            margins = self.online_svm.margin(v)
+            svm_eligible = margins >= SVM_RESCUE_MARGIN
+            self._svm_rescore()
+            if self.svm_veto is not None:
+                decided = []  # this frame's one exploration turn, taken at its first (best) vetoed tile
+
+                def veto(i):
+                    """Whether the relevant tile `i` is kept from being sent (asked once, best first)."""
+                    m = float(margins[i])
+                    if m >= self.svm_veto or self.selector.score(v[i:i + 1])[1][0] == 1:
+                        return False  # above the veto line, or a confirmed target
+                    explore = False
+                    if not decided:
+                        # Every svm_explore-th frame with a veto (or a near miss by chance), however many
+                        # of its tiles are vetoed
+                        decided.append(i)
+                        self._svm_vetoed += 1
+                        if self.svm_explore_prob > 0:
+                            explore = (m >= self.svm_veto - self.svm_explore_band
+                                       and self._explore_rng.random() < self.svm_explore_prob)
+                        else:
+                            explore = bool(self.svm_explore and self._svm_vetoed % self.svm_explore == 0)
+                    if not explore:
+                        self.svm_counts["vetoed"] += 1
+                        logger.info("frame %d: tile %d SVM-vetoed (margin %.3f; %d vetoed so far)",
+                                    frame.id, i, m, self.svm_counts["vetoed"])
+                        return True
+                    x0, y0, x1, y1 = boxes[i]
+                    strikes = self._explore_strikes(v[i], rgb[y0:y1, x0:x1])
+                    if strikes >= EXPLORE_STRIKES:
+                        self.svm_counts["explore skipped"] += 1
+                        logger.info("frame %d: tile %d picked for SVM exploration matches tiles answered no or "
+                                    "unsure (%d strikes); skipped", frame.id, i, strikes)
+                        return True
+                    self.svm_counts["explored"] += 1
+                    explored.add(i)
+                    logger.info("frame %d: tile %d SVM-vetoed (margin %.3f) but explored", frame.id, i, m)
+                    return False
+
+        picked, s = self.selector.select(v, unveto, extra_relevant=svm_eligible, veto=veto)
         must_send = self.selector.score(v[picked])[1] == 1 if len(picked) else []
         self.frames += 1
 
@@ -425,6 +566,9 @@ class Cliped:
         for i, must in zip(picked, must_send):
             x0, y0, x1, y1 = boxes[i]
             rfeats = None
+            if self.repeats is None and self.explore_matcher is not None and self.svm_veto is not None:
+                # Kept with the tile so an answer of no or unsure can be remembered for exploration
+                rfeats = self.explore_matcher.features(np.ascontiguousarray(rgb[y0:y1, x0:x1]))
             if self.repeats is not None:
                 rfeats = self.repeats.features(np.ascontiguousarray(rgb[y0:y1, x0:x1]))
                 match, in_flight = self.queue.match(self.repeats, v[i], rfeats, now)
@@ -448,7 +592,9 @@ class Cliped:
                                 "queuing a new one", frame.id, i, s[i], match.frame_id, match.s)
             tile = Tile(score=float(s[i]), payload=tile_frame(frame, rgb, boxes[i]), frame_id=frame.id,
                        box=boxes[i], index=int(i), embedding=v[i], must_send=bool(must), generation=self.generation,
-                       s=float(s[i]), queued_at=now, repeat_features=rfeats)
+                       s=float(s[i]), queued_at=now, repeat_features=rfeats,
+                       rank=float(margins[i]) if margins is not None else None)
+            tile.svm_explored = int(i) in explored
             if self.visual is not None:
                 tile.features = features(tile.index)
                 if self.propagate_s:
