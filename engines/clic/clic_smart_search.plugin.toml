@@ -76,6 +76,12 @@ description = "What orders the crops waiting for the verifier: \"confidence\", t
 default = "confidence"
 
 [[args]]
+name = "max_box_side"
+type = "number"
+description = "Proposals whose longer side is above this many frame pixels are dropped before they are embedded or verified; they still take their place among the top max_candidates, so nothing ranked below them replaces them (0: no limit)"
+default = 0
+
+[[args]]
 name = "dedupe_overlap"
 type = "number"
 description = "Drop a detector box when at least this fraction of the smaller of it and a better-scoring box of the same frame lies inside the other, and the larger is at most dedupe_max_area_ratio times the smaller's area: a part of an object, or the same object framed a little differently. Applied before max_candidates, so a duplicate frees its place. A much larger box (a scene around small objects) never removes a small one, nor the other way round. e.g. 0.8; 0 turns it off"
@@ -128,6 +134,18 @@ name = "verify_side"
 type = "number"
 description = "Side of the square crop the verifier sees, the box drawn in red, in pixels of the frame: always exactly this, regardless of the box's own size"
 default = 128
+
+[[args]]
+name = "verify_round"
+type = "number"
+description = "If > 0, the verifier crop side is verify_context times the box's longer side, rounded up to a multiple of this, centred on the box, instead of a fixed verify_side; verify_side then caps it (larger crops are shrunk to it)"
+default = 0
+
+[[args]]
+name = "verify_context"
+type = "number"
+description = "With verify_round > 0: the crop side is this times the box's longer side, before rounding up"
+default = 1.25
 
 [[args]]
 name = "novelty"

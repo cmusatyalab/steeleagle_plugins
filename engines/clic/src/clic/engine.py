@@ -173,9 +173,11 @@ class Cliped:
 
     def __init__(self, encoder, selector, queue, *, prompt, verifier, tile_size, stride, log_scores=False,
                  tile_log=None, sent_log=None, scored_log=None, similar=None, has_prompt=True, retarget=None,
-                 ignore_new=False, visual=None, visual_guard=False, propagate_s=0.0, repeats=None):
+                 ignore_new=False, visual=None, visual_guard=False, propagate_s=0.0, repeats=None, svm_factory=None):
         self.encoder = encoder
         self.selector = selector
+        self.svm_factory = svm_factory
+        self.online_svm = svm_factory(selector.t, selector.b) if svm_factory and has_prompt else None
         self.queue = queue
         # The prompt: its text, or an image's file name ("" for none yet);
         # whether there is one at all (without one, every frame is dropped);
@@ -228,7 +230,7 @@ class Cliped:
     def on_event(self, event):
         """Takes an event about a reintegration input, at any engine."""
         tile = self.queue.on_event(event, self.verifier)
-        if tile is not None and self.selector.learning:
+        if tile is not None and (self.selector.learning or self.online_svm is not None):
             self.learn(tile, event)
 
     def learn(self, tile, event):
@@ -244,6 +246,12 @@ class Cliped:
         tile.answered = True
         if match == UNSURE:
             logger.info("verifier: unsure about the tile of frame %d; not learned", tile.frame_id)
+            return
+        if self.online_svm is not None:
+            self.online_svm.learn(tile.embedding, match)
+            logger.info("SVM feedback %d: frame %d tile %d s=%.6f answer=%s",
+                        self.online_svm.feedback, tile.frame_id, tile.index, tile.s, "yes" if match else "no")
+        if not self.selector.learning:
             return
         outcome = self._learn_one(tile, match)
         changed = outcome in (CONFIRMED_GOOD, CONFIRMED, DROPPED_GOOD)
@@ -340,6 +348,8 @@ class Cliped:
             return False
         old = self.prompt if self.has_prompt else None
         self.selector = self.retarget(text)
+        if self.svm_factory is not None:
+            self.online_svm = self.svm_factory(self.selector.t, self.selector.b)
         self.prompt, self.has_prompt = text, True
         self.generation += 1
         dropped = self.queue.rescore(lambda tile: (False, tile.score, False))
@@ -404,7 +414,10 @@ class Cliped:
             return feats[i]
 
         unveto = (lambda i, fl: self._lifts(features(i), fl)) if self.visual_guard else None
-        picked, s = self.selector.select(v, unveto)
+        svm_eligible = None
+        if self.online_svm is not None and self.online_svm.feedback >= 4:
+            svm_eligible = self.online_svm.margin(v) >= 0.5
+        picked, s = self.selector.select(v, unveto, extra_relevant=svm_eligible)
         must_send = self.selector.score(v[picked])[1] == 1 if len(picked) else []
         self.frames += 1
 

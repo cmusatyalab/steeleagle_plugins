@@ -13,6 +13,7 @@ background and puts tiles like a confirmed target first, but a tile that
 fails the relevance test is never sent, however much it looks like a target.
 """
 import os
+import threading
 import time
 from pathlib import Path
 
@@ -175,6 +176,95 @@ def image_vector(image_encoder, rgb):
     t = image_encoder.encode_tiles([tile])[0].astype(np.float64)
     return t / np.linalg.norm(t)
 
+class OnlineLinearSVM:
+    def __init__(self, positive, negatives, positive_weight=8., negative_weight=.25, *, prompt_weight=8.):
+        self.w=np.zeros_like(positive,dtype=float); self.bias=0.; self.n=self.feedback=0; self.p,self.q=positive_weight,negative_weight
+        self._fit(positive, 1, prompt_weight)
+        for x in negatives: self._fit(x,-1,1.)
+    def _fit(self,x,y,weight):
+        x=np.asarray(x,dtype=float); x=x/np.linalg.norm(x); eta=.15/np.sqrt(1+self.n); self.w*=1-.01*eta
+        if y*(self.w@x+self.bias)<1: self.w+=eta*weight*y*x; self.bias+=eta*weight*y
+        self.n+=1
+    def learn(self,x,match): self._fit(x,1 if match else -1,self.p if match else self.q); self.feedback+=1
+    def margin(self,x): return np.asarray(x)@self.w+self.bias
+
+
+class RefitLinearSVM:
+    """A linear SVM refit from scratch on every stored verifier answer, so a late answer counts as much as an
+    early one (OnlineLinearSVM takes one shrinking step per answer). The answers' classes are balanced (each
+    holds half their total weight, times positive_weight or negative_weight); the prompt is an anchor positive
+    worth prompt_weight answers and each background an anchor negative worth one. Refits run in a background
+    thread, newest answers coalesced, so learn() never blocks the caller; margin() uses the latest fit.
+    Same interface as OnlineLinearSVM (learn, margin, feedback)."""
+
+    LAMBDA = 1e-3
+    PASSES = 300
+
+    def __init__(self, positive, negatives, positive_weight=1., negative_weight=1., *, prompt_weight=2.):
+        self.p, self.q, self.prompt_weight = positive_weight, negative_weight, prompt_weight
+        t = np.asarray(positive, dtype=np.float64)
+        self.t = t / np.linalg.norm(t)
+        b = np.asarray(negatives, dtype=np.float64).reshape(-1, len(t))
+        self.b = b / np.linalg.norm(b, axis=1, keepdims=True)
+        self.X, self.y = [], []
+        self.feedback = 0
+        self.refits = 0
+        self._lock = threading.Lock()
+        self._wake = threading.Event()
+        self._thread = None
+        self.w, self.bias = self._fit([], [])
+
+    def _fit(self, X, y):
+        n = len(y)
+        A = np.vstack([self.t[None], self.b] + ([np.asarray(X)] if n else []))
+        Y = np.concatenate([[1.0], -np.ones(len(self.b)), np.asarray(y, dtype=np.float64)])
+        ny = max(1, sum(1 for v in y if v > 0))
+        nn = max(1, sum(1 for v in y if v < 0))
+        wa = [n / (2 * ny) * self.p if v > 0 else n / (2 * nn) * self.q for v in y]
+        cw = np.concatenate([[self.prompt_weight], np.ones(len(self.b)), np.asarray(wa, dtype=np.float64)])
+        total = cw.sum()
+        w = np.zeros(A.shape[1])
+        bias = 0.0
+        for k in range(1, self.PASSES + 1):
+            m = Y * (A @ w + bias) < 1
+            g = self.LAMBDA * w - (cw[m] * Y[m]) @ A[m] / total
+            gb = -(cw[m] * Y[m]).sum() / total
+            eta = 1.0 / (self.LAMBDA * k + 10)
+            w = w - eta * g
+            bias -= eta * gb
+        return w, bias
+
+    def _run(self):
+        import logging
+        log = logging.getLogger("clic.clip")
+        while True:
+            self._wake.wait()
+            self._wake.clear()
+            with self._lock:
+                X, y = list(self.X), list(self.y)
+            started = time.perf_counter()
+            w, bias = self._fit(X, y)
+            self.w, self.bias = w, bias
+            self.refits += 1
+            ms = (time.perf_counter() - started) * 1000
+            log.info("SVM refit %d on %d answers (%d yes, %d no) in %.1f ms", self.refits, len(y),
+                     sum(1 for v in y if v > 0), sum(1 for v in y if v < 0), ms)
+
+    def learn(self, x, match):
+        x = np.asarray(x, dtype=np.float64)
+        with self._lock:
+            self.X.append(x / np.linalg.norm(x))
+            self.y.append(1.0 if match else -1.0)
+        self.feedback += 1
+        if self._thread is None:
+            self._thread = threading.Thread(target=self._run, name="svm-refit", daemon=True)
+            self._thread.start()
+        self._wake.set()
+
+    def margin(self, x):
+        w, bias = self.w, self.bias
+        return np.asarray(x) @ w + bias
+
 
 def tile_boxes(width, height, tile, stride):
     """Overlapping square tiles (x0, y0, x1, y1), with an edge-aligned last row
@@ -309,7 +399,7 @@ class Selector:
         v = np.atleast_2d(v)
         s = v @ self.t - (v @ self.b.T).max(axis=1)
         verdict = np.zeros(len(v), dtype=int)
-        if not self.entries:
+        if not self.learning or not self.entries:
             return s, verdict
         E = np.asarray(self.E, dtype=np.float64)
         sims = v @ np.asarray(self.entries).T
@@ -351,7 +441,7 @@ class Selector:
         s, verdict = self.score(v, unveto)
         return bool(verdict[0] != -1 and s[0] > 0), float(s[0]), bool(verdict[0] == 1)
 
-    def select(self, v, unveto=None):
+    def select(self, v, unveto=None, *, extra_relevant=None):
         """The indices of the tiles of one frame, with embeddings `v`, to send,
         best first; and the relevance s of every tile. `unveto` as in score,
         asked only about the relevant tiles vetoed."""
@@ -360,6 +450,8 @@ class Selector:
         kth = float(np.partition(s, -k)[-k])
         self.thr = kth if self.thr is None else self.ema * self.thr + (1 - self.ema) * kth
         relevant = s > max(0.0, self.thr + self.margin * s.std())
+        if extra_relevant is not None:
+            relevant |= extra_relevant
         if unveto is not None:
             for i in np.flatnonzero(relevant & (verdict == -1)):
                 if self.lifted(v[i], i, unveto):
@@ -381,6 +473,8 @@ class Selector:
         Returns ADDED_GOOD or ADDED_BACKGROUND if a new entry was added; CONFIRMED_GOOD if a yes took an entry
         above good_confirmations; CONFIRMED if a no took one below 0; DROPPED_GOOD if a no took a forcing
         entry back to or below good_confirmations; KNOWN if nothing crossed a threshold."""
+        if not self.learning:
+            return KNOWN
         x = np.asarray(x, dtype=np.float64)
         x = x / np.linalg.norm(x)
         delta = 1.0 if match else -1.0

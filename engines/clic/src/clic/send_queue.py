@@ -139,7 +139,7 @@ class SendQueue:
         waiting = [tile for tile in self._tiles if not tile.in_flight]
         return max(waiting, key=lambda t: t.priority, default=None)
 
-    def match(self, repeats, embedding, feats, now):
+    def match(self, repeats, embedding, feats, now, *, limit_in_flight=False):
         """The queued tile that `embedding`/`feats` visually match, by `repeats`' matcher (a similar.SentMemory,
         used only for its features()/matcher, never its own pool), and whether it is in flight: the one
         in-flight tile if it matches, else the best-scoring (by s) queued, not-in-flight tile under
@@ -152,6 +152,8 @@ class SendQueue:
         best = None
         for tile in self._tiles:
             if tile.repeat_features is None:
+                continue
+            if limit_in_flight and tile.in_flight and repeats.window_s and now - tile.sent_at >= repeats.window_s:
                 continue
             if repeats._filter.same(feats, tile.repeat_features, embedding, tile.embedding) < repeats.min_matches:
                 continue

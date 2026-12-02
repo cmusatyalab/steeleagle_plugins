@@ -49,6 +49,16 @@ DEFAULTS = {
     "log_scores": False,
     "log_tiles": False,
     "learn": True,
+    "online_svm": False,
+    "svm_refit": False,
+    "svm_min_feedback": 4,
+    "svm_veto": False,
+    "svm_veto_margin": 0.0,
+    "svm_explore": 0,
+    "svm_explore_prob": 0.0,
+    "svm_explore_band": 0.25,
+    "svm_positive_weight": 8.0,
+    "svm_negative_weight": 0.25,
     "good_similarity": 0.85,
     "good_confirmations": 2,
     "max_learned": 32,
@@ -96,6 +106,7 @@ RERANK_DEFAULTS = {
     "require_verified": False,
     "max_candidates": 8,
     "input_confidence": 0.0,
+    "max_box_side": 0,
     "dedupe_overlap": 0.0,
     "dedupe_max_area_ratio": 4.0,
     "embed_mode": "dynamic",
@@ -121,6 +132,17 @@ RERANK_DEFAULTS = {
     "good_confirmations": 2,
     "max_learned": 32,
     "log_tiles": False,
+    "learn": True,
+    "online_svm": False,
+    "svm_refit": False,
+    "svm_min_feedback": 4,
+    "svm_veto": False,
+    "svm_veto_margin": 0.0,
+    "svm_explore": 0,
+    "svm_explore_prob": 0.0,
+    "svm_explore_band": 0.25,
+    "svm_positive_weight": 8.0,
+    "svm_negative_weight": 0.25,
     "log_candidates": "",
     "log_answers": "",
     "prompt_filter": False,
@@ -128,6 +150,8 @@ RERANK_DEFAULTS = {
     "queue_by": "confidence",
     "repeat_matches": 0,
     "repeat_window": 0.0,
+    "verify_round": 0,
+    "verify_context": 1.25,
     "repeat_side": 96,
     "defer_similar": False,
     "defer_similar_matches": 40,
@@ -137,8 +161,8 @@ RERANK_DEFAULTS = {
 }
 # The args of clic_smart_search.plugin.toml only: picking among class-agnostic proposals. clic_box_rerank runs
 # with them as these defaults (off) and refuses them
-SMART_ONLY = ("input_confidence", "dedupe_overlap", "dedupe_max_area_ratio",
-              "prompt_filter", "min_prompt_score", "queue_by", "repeat_matches", "repeat_window", "repeat_side")
+SMART_ONLY = ("input_confidence", "max_box_side", "dedupe_overlap", "dedupe_max_area_ratio",
+              "prompt_filter", "min_prompt_score", "queue_by", "repeat_matches", "repeat_window", "repeat_side", "verify_round", "verify_context")
 # Defaults of the args of clic_smart_search.plugin.toml: YOLOE-26X-pf objectness proposals, the top 5 of each
 # frame, a fixed 128px crop to the verifier, the repeat check, the prompt filter and dedupe
 SMART_SEARCH_DEFAULTS = {
@@ -225,9 +249,16 @@ def parse_args(content):
         raise ConfigError("backgrounds must be a non-empty list of prompts")
     args["backgrounds"] = [bg.strip() for bg in backgrounds]
     for name in ("quantized", "npu", "log_scores", "log_tiles", "learn", "defer_similar", "ignore_new",
-                 "visual_guard", "veto_jump"):
+                 "visual_guard", "veto_jump", "online_svm", "svm_refit", "svm_veto"):
         if not isinstance(args[name], bool):
             raise ConfigError(f"{name} must be true or false")
+    for name in ("svm_positive_weight", "svm_negative_weight"):
+        _number(args, name, 0, 100, low_open=True)
+    _number(args, "svm_veto_margin", -100, 100)
+    _positive_int(args, "svm_min_feedback", 0)
+    _positive_int(args, "svm_explore", 0)
+    _number(args, "svm_explore_prob", 0, 1)
+    _number(args, "svm_explore_band", 0, 100)
     propagate = args["propagate_s"]
     if isinstance(propagate, bool) or not isinstance(propagate, (int, float)) or propagate < 0:
         raise ConfigError(f"propagate_s must be a number of seconds of at least 0, not {propagate!r}")
@@ -303,11 +334,14 @@ def parse_rerank_args(content, smart=False):
                  "timeout"):
         _positive_int(args, name)
     _positive_int(args, "verify_side", 1)
+    _positive_int(args, "verify_round", 0)
+    _number(args, "verify_context", 1, 4)
     _positive_int(args, "min_embed_side", 0)
     _positive_int(args, "embed_split", 0)
     _positive_int(args, "embed_small_side", 0)
     _number(args, "confidence", 0, 1)
     _number(args, "input_confidence", 0, 1e9)
+    _positive_int(args, "max_box_side", 0)
     _number(args, "dedupe_overlap", 0, 1)
     _number(args, "dedupe_max_area_ratio", 1, 1e6)
     _number(args, "context", 0, 10)  # 0: ignore box size, always min_embed_side
@@ -323,9 +357,16 @@ def parse_rerank_args(content, smart=False):
         _number(args, name, 0, 1, low_open=True)
     _backgrounds(args)
     _booleans(args, "require_verified", "quantized", "npu", "log_tiles", "gate", "ignore_new", "defer_similar",
-              "visual_guard", "veto_jump")
+              "visual_guard", "veto_jump", "learn", "online_svm", "svm_refit", "svm_veto")
     _positive_int(args, "defer_similar_matches")
     _number(args, "propagate_s", 0, 3600)
+    _number(args, "svm_positive_weight", 0, 100, low_open=True)
+    _number(args, "svm_negative_weight", 0, 100, low_open=True)
+    _number(args, "svm_veto_margin", -100, 100)
+    _positive_int(args, "svm_min_feedback", 0)
+    _positive_int(args, "svm_explore", 0)
+    _number(args, "svm_explore_prob", 0, 1)
+    _number(args, "svm_explore_band", 0, 100)
     _booleans(args, "prompt_filter")
     _number(args, "min_prompt_score", -2, 2)
     if args["queue_by"] not in ("confidence", "prompt"):
@@ -495,6 +536,15 @@ def build(args, verifier, *, image=None, tile_log=None):
         return selector_for(text_vectors(text_encoder, text, args["backgrounds"])[0])
 
     selector = selector_for(t)
+    svm_factory = None
+    if args["online_svm"]:
+        from functools import partial
+        from clic.clip import OnlineLinearSVM, RefitLinearSVM
+
+        svm_factory = partial(RefitLinearSVM if args["svm_refit"] else OnlineLinearSVM, positive_weight=args["svm_positive_weight"],
+                              negative_weight=args["svm_negative_weight"])
+        log.info("tile SVM: legacy=%s yes=%g no=%g; margin >= 0.5 after 4 verifier updates",
+                 args["learn"], args["svm_positive_weight"], args["svm_negative_weight"])
     from clic.sent_log import ScoredLog, SentLog
 
     queue = SendQueue(max_size=args["max_queue"])
@@ -548,6 +598,7 @@ def build(args, verifier, *, image=None, tile_log=None):
         visual_guard=args["visual_guard"],
         propagate_s=args["propagate_s"],
         repeats=repeats,
+        svm_factory=svm_factory,
     )
 
 
@@ -570,7 +621,7 @@ def build_rerank(args, detector, verifier, *, image=None, tile_log=None, lift_ve
         t = np.zeros(b.shape[1])  # no prompt yet: s is unused
 
     def selector_for(t):
-        return Selector(t, b, learn=True, similarity=args["good_similarity"], max_learned=args["max_learned"],
+        return Selector(t, b, learn=args["learn"], similarity=args["good_similarity"], max_learned=args["max_learned"],
                         good_confirmations=args["good_confirmations"], veto_jump=args["veto_jump"])
 
     def gate_for(t, c=None):
@@ -589,14 +640,29 @@ def build_rerank(args, detector, verifier, *, image=None, tile_log=None, lift_ve
         logging.getLogger("clic").info("gate: learning a cutoff on likeness to %r over %r",
                                          args["prompt"] or "the verifier's prompt", args["class_prompt"])
     selector = selector_for(t)
+    from functools import partial
+
+    from clic.clip import OnlineLinearSVM, RefitLinearSVM
+
+    svm_factory = None
+    if args["online_svm"]:
+        svm_factory = partial(RefitLinearSVM if args["svm_refit"] else OnlineLinearSVM, positive_weight=args["svm_positive_weight"],
+                              negative_weight=args["svm_negative_weight"])
+    online_svm = svm_factory(t, b) if svm_factory is not None and has_prompt else None
+    logging.getLogger("clic").info(
+        "reranker learning: legacy=%s online_svm=%s dedup_cooldown=%.1fs repeat_window=%.1fs "
+        "svm_positive_weight=%g svm_negative_weight=%g",
+        args["learn"], args["online_svm"], args["cooldown"], args["repeat_window"],
+        args["svm_positive_weight"], args["svm_negative_weight"])
+    legacy_visual = args["learn"] and (args["visual_guard"] or args["propagate_s"] > 0)
     similar = visual = None
-    if args["defer_similar"] or args["visual_guard"] or args["propagate_s"] > 0:
+    if args["defer_similar"] or legacy_visual:
         from clic.similar import SimilarFilter
 
         visual = similar = SimilarFilter(args["defer_similar_matches"])
         if not args["defer_similar"]:
             similar = None
-        if not (args["visual_guard"] or args["propagate_s"] > 0):
+        if not legacy_visual:
             visual = None
         logging.getLogger("clic").info(
             "learning: %s; %s; %s", "a confirmed background vetoes a crop only if visually its own"
@@ -630,6 +696,7 @@ def build_rerank(args, detector, verifier, *, image=None, tile_log=None, lift_ve
         confidence=args["confidence"],
         max_candidates=args["max_candidates"],
         input_confidence=args["input_confidence"],
+        max_box_side=args["max_box_side"],
         dedupe_overlap=args["dedupe_overlap"],
         prompt_filter=args["prompt_filter"],
         min_prompt_score=args["min_prompt_score"],
@@ -641,6 +708,8 @@ def build_rerank(args, detector, verifier, *, image=None, tile_log=None, lift_ve
         embed_split=args["embed_split"],
         embed_small_side=args["embed_small_side"],
         verify_side=args["verify_side"],
+        verify_round=args["verify_round"],
+        verify_context=args["verify_context"],
         novelty=args["novelty"],
         cooldown_s=args["cooldown"],
         require_verified=args["require_verified"],
@@ -662,6 +731,13 @@ def build_rerank(args, detector, verifier, *, image=None, tile_log=None, lift_ve
         tile_log=tile_log,
         candidate_log=CandidateLog(args["log_candidates"]) if args["log_candidates"] else None,
         answer_log=AnswerLog(args["log_answers"]) if args["log_answers"] else None,
+        online_svm=online_svm,
+        svm_factory=svm_factory,
+        svm_min_feedback=args["svm_min_feedback"],
+        svm_veto=args["svm_veto_margin"] if args["svm_veto"] else None,
+        svm_explore=args["svm_explore"],
+        svm_explore_prob=args["svm_explore_prob"],
+        svm_explore_band=args["svm_explore_band"],
     )
 
 
