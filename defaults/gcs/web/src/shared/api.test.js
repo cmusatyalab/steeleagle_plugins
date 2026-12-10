@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { get, post, put, request, wsUrl } from './api.js';
+import { get, post, postBlob, put, request, wsUrl } from './api.js';
 
 afterEach(() => {
     vi.unstubAllGlobals();
@@ -54,6 +54,38 @@ describe('request', () => {
     it('keeps the data of a failed answer, for routes with more to say', async () => {
         stubFetch(reply(409, { detail: 'changed', conflict: true }));
         expect(await post('/x', {})).toEqual({ ok: false, status: 409, data: { detail: 'changed', conflict: true }, error: 'changed' });
+    });
+});
+
+describe('aborting', () => {
+    it('resolves an aborted call as aborted, with no error to show', async () => {
+        stubFetch(async (_, init) => {
+            expect(init.signal.aborted).toBe(true);
+            throw Object.assign(new Error('aborted'), { name: 'AbortError' });
+        });
+        const controller = new AbortController();
+        controller.abort();
+        expect(await request('POST', '/x', { body: {}, signal: controller.signal }))
+            .toEqual({ ok: false, status: 0, data: null, error: null, aborted: true });
+    });
+});
+
+describe('postBlob', () => {
+    it('resolves to the answer as a Blob', async () => {
+        const blob = new Blob(['ELF']);
+        const fetch = stubFetch(async () => ({ status: 200, blob: async () => blob }));
+        expect(await postBlob('/api/build', { a: 1 })).toEqual({ ok: true, status: 200, data: blob, error: null });
+        expect(fetch.mock.calls[0][1]).toMatchObject({ method: 'POST', body: '{"a":1}' });
+    });
+
+    it('resolves, not rejects, when the download breaks off', async () => {
+        stubFetch(async () => ({ status: 200, blob: async () => { throw new TypeError('network error'); } }));
+        expect(await postBlob('/api/build', {})).toEqual({ ok: false, status: 200, data: null, error: 'Request failed: network error' });
+    });
+
+    it("gives the server's reason on failure", async () => {
+        stubFetch(reply(400, { detail: 'no start state' }));
+        expect(await postBlob('/api/build', {})).toEqual({ ok: false, status: 400, data: null, error: 'no start state' });
     });
 });
 

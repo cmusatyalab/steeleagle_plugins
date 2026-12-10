@@ -16,7 +16,7 @@ import {
     engineLocation, findDaemon, findTemplateEngine, findVehicle, hostLabel, isEngineProducer, orchestrator, resolveNode,
     serviceName, shortType, splitTemplateName, templateName,
 } from './flowCatalog.js';
-import { daemonRequest, describeFailure } from './daemonApi.js';
+import { post } from './shared/api.js';
 import { daemonOf, displayName } from './vehicleNames.js';
 
 export const SCHEMA_VERSION = 3;
@@ -743,8 +743,7 @@ export function fromFlowConfig(config, catalog, vehicle) {
 // the server's reason (unknown keys, the old format, parse errors), or why a
 // node name isn't one a flow config gives it (flowName).
 export async function importFlowToml(text, catalog, vehicle) {
-    const result = await daemonRequest('POST', '/api/flows/from_toml', { toml: text });
-    const failure = describeFailure(result);
-    if (failure) throw new Error(failure);
-    return fromTemplate(fromFlowConfig(result.body, catalog, vehicle), catalog, vehicle);
+    const { data, error } = await post('/api/flows/from_toml', { toml: text });
+    if (error) throw new Error(error);
+    return fromTemplate(fromFlowConfig(data, catalog, vehicle), catalog, vehicle);
 }

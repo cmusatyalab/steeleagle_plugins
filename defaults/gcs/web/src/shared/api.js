@@ -6,6 +6,10 @@
 //   data    the parsed JSON body, or null when there was none
 //   error   one line for the operator saying why the call failed, else null
 //
+// A call given an AbortSignal that is aborted resolves to
+// { ok: false, status: 0, data: null, error: null, aborted: true }: nothing
+// to show, since the caller asked for it.
+//
 // A feature wraps the routes it uses in its own api.js (see
 // features/orchestrate/api.js), whose functions resolve to { data, error }.
 
@@ -31,27 +35,57 @@ function errorText(status, data) {
     return `Request rejected (HTTP ${status}).`;
 }
 
-export async function request(method, path, { body, query } = {}) {
-    let response;
+const ABORTED = { ok: false, status: 0, data: null, error: null, aborted: true };
+
+// Sends the request; resolves to { response }, or to { failed }, the call's
+// result, when no answer came.
+async function send(method, path, { body, query, signal }) {
     try {
-        response = await fetch(withQuery(path, query), {
+        const response = await fetch(withQuery(path, query), {
             method,
             headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
             body: body === undefined ? undefined : JSON.stringify(body),
+            signal,
         });
+        return { response };
     } catch (err) {
-        return { ok: false, status: 0, data: null, error: `Request failed: ${err.message}` };
+        if (signal?.aborted) return { failed: ABORTED };
+        return { failed: { ok: false, status: 0, data: null, error: `Request failed: ${err.message}` } };
     }
+}
+
+export async function request(method, path, { body, query, signal } = {}) {
+    const { response, failed } = await send(method, path, { body, query, signal });
+    if (failed) return failed;
     const { status } = response;
     if (status === 204) return { ok: true, status, data: null, error: null };
     let data;
     try {
         data = await response.json();
     } catch {
+        if (signal?.aborted) return ABORTED;
         return { ok: false, status, data: null, error: `Server returned a non-JSON response (status ${status}).` };
     }
     if (status >= 400) return { ok: false, status, data, error: errorText(status, data) };
     return { ok: true, status, data, error: null };
+}
+
+// POSTs JSON and resolves to the answer as a Blob (a file to download), or,
+// on failure, to the server's reason as request does.
+export async function postBlob(path, body) {
+    const { response, failed } = await send('POST', path, { body });
+    if (failed) return failed;
+    const { status } = response;
+    if (status >= 400) {
+        const data = await response.json().catch(() => null);
+        return { ok: false, status, data: null, error: errorText(status, data) };
+    }
+    try {
+        return { ok: true, status, data: await response.blob(), error: null };
+    } catch (err) {
+        // The answer broke off partway through the file
+        return { ok: false, status, data: null, error: `Request failed: ${err.message}` };
+    }
 }
 
 export const get = (path, query) => request('GET', path, { query });

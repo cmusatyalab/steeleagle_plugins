@@ -3,18 +3,17 @@
 // remote.detection), from GET /api/flows/default. Each version of the file
 // is loaded once, replacing the Flow Builder's flow, so edits to it are kept
 // until the file changes.
-import { daemonRequest, describeFailure } from './daemonApi.js';
-import { displayName } from './vehicleNames.js';
+import { fetchDefaultFlow as getDefaultFlow } from '../api.js';
+import { displayName } from '../../../vehicleNames.js';
 
 const VERSION_KEY = 'steeleagle-flow-default-version';
 
 // Resolves to {configured, name, vehicle, toml, version}, or {configured:
 // false, error} when it can't be had; never rejects.
 export async function fetchDefaultFlow() {
-    const result = await daemonRequest('GET', '/api/flows/default');
-    const error = describeFailure(result);
+    const { data, error } = await getDefaultFlow();
     if (error) return { configured: false, error };
-    return result.body;
+    return data;
 }
 
 // The full name of the vehicle the default flow is for, among the catalog's

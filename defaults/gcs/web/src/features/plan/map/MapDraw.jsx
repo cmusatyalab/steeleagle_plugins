@@ -2,14 +2,15 @@ import { useState, useRef, useEffect, useMemo } from 'react';
 import mapboxgl from 'mapbox-gl';
 import MapboxDraw from '@mapbox/mapbox-gl-draw';
 import 'mapbox-gl/dist/mapbox-gl.css';
-import MapUnavailable from './MapUnavailable.jsx';
-import { hasMapboxToken } from './mapboxToken.js';
+import MapUnavailable from '../../../MapUnavailable.jsx';
+import { hasMapboxToken } from '../../../mapboxToken.js';
 import '@mapbox/mapbox-gl-draw/dist/mapbox-gl-draw.css';
 import { Button } from 'primereact/button';
 import { Dropdown } from 'primereact/dropdown';
-import { defaultFeatureName, featuresToGeoJson, featuresToKml, parseImportFile, bboxFromFeature } from './mapUtils.js';
-import { STYLE_URLS, STYLE_OPTIONS, applyBasemapConfig, applySatelliteLayerVisibility } from './mapStyles.js';
+import { defaultFeatureName, featuresToGeoJson, featuresToKml, parseImportFile, bboxFromFeature } from '../../../mapUtils.js';
+import { STYLE_URLS, STYLE_OPTIONS, applyBasemapConfig, applySatelliteLayerVisibility } from '../../../mapStyles.js';
 import FeatureList from './FeatureList.jsx';
+import { useToast } from '../../../shared/toast.jsx';
 
 const DRAW_STYLES = [
     {
@@ -75,7 +76,8 @@ const DRAW_STYLES = [
     },
 ];
 
-function MapDrawMap({ features, setFeatures, toast }) {
+function MapDrawMap({ features, setFeatures }) {
+    const show = useToast();
     const mapRef = useRef();
     const mapContainerRef = useRef();
     const draw = useRef();
@@ -233,7 +235,7 @@ function MapDrawMap({ features, setFeatures, toast }) {
             numFeaturesRef.current = fc.features.length;
             setFeatures(JSON.stringify(draw.current.getAll()));
         } catch (e) {
-            toast.current.show({ severity: 'error', summary: 'Import failed', detail: e.message });
+            show({ severity: 'error', summary: 'Import failed', detail: e.message });
         } finally {
             if (importFileRef.current) importFileRef.current.value = '';
         }

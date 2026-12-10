@@ -3,26 +3,27 @@ import { ReactFlow, ReactFlowProvider, Background, Controls, MiniMap, Panel, app
 import { Button } from 'primereact/button';
 import { InputText } from 'primereact/inputtext';
 import { ConfirmDialog, confirmDialog } from 'primereact/confirmdialog';
-import { createCatalogLoader } from './flowCatalog.js';
+import { createCatalogLoader } from '../../../flowCatalog.js';
 import { defaultFlowLoaded, defaultFlowVehicle, fetchDefaultFlow, markDefaultFlowLoaded } from './defaultFlow.js';
-import { displayName } from './vehicleNames.js';
+import { displayName } from '../../../vehicleNames.js';
 import {
     addEdge, addEngine, addEngineProducer, addProducer, availableStreams, canConnect, emptyFlow, fileBaseName,
     importFlowToml, parseFlowJson, removeEdge, removeNode, serializeFlow, toFlowToml, updateEdge, updateNode, validateFlow,
-} from './flowModel.js';
+} from '../../../flowModel.js';
 import {
     ERROR_COLOR, FLOW_DRAG_TYPE, WARNING_COLOR,
     applyFlowEdgeChanges, applyFlowNodeChanges, connectionKind, legendEntries, mergeNodes, toReactFlow,
-} from './flowView.js';
+} from '../../../flowView.js';
 import ProducerNode from './ProducerNode.jsx';
 import EngineNode from './EngineNode.jsx';
 import CallbackEdge from './CallbackEdge.jsx';
 import FlowPalette from './FlowPalette.jsx';
 import FlowPanel from './FlowPanel.jsx';
-import CanvasContextMenu from './CanvasContextMenu.jsx';
-import VehiclePicker from './VehiclePicker.jsx';
+import CanvasContextMenu from '../CanvasContextMenu.jsx';
+import VehiclePicker from '../VehiclePicker.jsx';
 import { pushButtonState, pushFlow } from './flowPush.js';
-import { flowCanvasThemeVars } from './canvasTheme.js';
+import { flowCanvasThemeVars } from '../../../canvasTheme.js';
+import { useToast } from '../../../shared/toast.jsx';
 import '@xyflow/react/dist/style.css';
 
 const nodeTypes = { producer: ProducerNode, engine: EngineNode };
@@ -45,7 +46,8 @@ function download(filename, text, type) {
 // page that stays open, and its daemons with other engines
 const DEFAULT_FLOW_POLL_MS = 10000;
 
-function FlowBuilderInner({ theme, toast, active = true, flow, setFlow, catalog, setCatalog }) {
+function FlowBuilderInner({ theme, active = true, flow, setFlow, catalog, setCatalog }) {
+    const show = useToast();
     const { screenToFlowPosition, fitView } = useReactFlow();
     const [importCount, setImportCount] = useState(0);
     const [selection, setSelection] = useState(null);
@@ -57,8 +59,8 @@ function FlowBuilderInner({ theme, toast, active = true, flow, setFlow, catalog,
     const tomlInputRef = useRef(null);
 
     const notify = useCallback((severity, summary, detail) => {
-        toast?.current?.show({ severity, summary, detail });
-    }, [toast]);
+        show({ severity, summary, detail });
+    }, [show]);
 
     const loader = useMemo(() => createCatalogLoader((c) => { setCatalog(c); setLoadingCatalog(false); }), [setCatalog]);
     const refreshCatalog = useCallback(() => {

@@ -1,5 +1,5 @@
 import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath } from '@xyflow/react';
-import { CALLBACK_COLOR, ERROR_COLOR } from './flowView.js';
+import { CALLBACK_COLOR, ERROR_COLOR } from '../../../flowView.js';
 
 // A callback: an engine signalling an event to another node. Dashed and
 // colored apart from output edges, labeled with the event name. Callbacks

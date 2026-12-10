@@ -25,7 +25,7 @@ describe('fetchCatalog', () => {
             unavailable: [{ ip: LAB.ip, hostname: 'lab', reason: 'timeout' }],
         }));
         const result = await fetchCatalog();
-        expect(fetch.mock.calls[0][0]).toBe('http://gcs:8000/api/flows/catalog');
+        expect(fetch.mock.calls[0][0]).toBe('/api/flows/catalog');
         expect(result).toEqual({
             daemons: [{ ip: GCS.ip, vehicles: [], engines: [] }],
             unavailable: [{ ip: LAB.ip, hostname: 'lab', reason: 'timeout' }],

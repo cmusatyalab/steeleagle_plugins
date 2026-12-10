@@ -1,9 +1,9 @@
 import { Button } from 'primereact/button';
-import { daemonLabel, engineLocation, templateName, vehicleLabel, vehicleOptions } from './flowCatalog.js';
-import { availableStreams, engineProducerProblem, isEnginePlaced, isEngineProducerPlaced } from './flowModel.js';
-import { FLOW_DRAG_TYPE, paletteTitle } from './flowView.js';
-import { shortType } from './flowCatalog.js';
-import { displayName } from './vehicleNames.js';
+import { daemonLabel, engineLocation, templateName, vehicleLabel, vehicleOptions } from '../../../flowCatalog.js';
+import { availableStreams, engineProducerProblem, isEnginePlaced, isEngineProducerPlaced } from '../../../flowModel.js';
+import { FLOW_DRAG_TYPE, paletteTitle } from '../../../flowView.js';
+import { shortType } from '../../../flowCatalog.js';
+import { displayName } from '../../../vehicleNames.js';
 
 const sectionHeader = {
     fontSize: 12, color: 'var(--palette-header)', textTransform: 'uppercase', letterSpacing: 1,

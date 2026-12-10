@@ -1,8 +1,8 @@
 // The Flow Builder's push of its flow to its vehicle (POST /api/flows/push),
 // to test the flow without deploying a mission.
-import { daemonRequest, describeFailure } from './daemonApi.js';
-import { toTemplate } from './flowModel.js';
-import { displayName } from './vehicleNames.js';
+import { pushFlowTemplate } from '../api.js';
+import { toTemplate } from '../../../flowModel.js';
+import { displayName } from '../../../vehicleNames.js';
 
 // The push button's {label, disabled, tooltip} for the flow, given the
 // catalog (null until loaded) and the flow's validation.
@@ -25,7 +25,6 @@ export async function pushFlow(flow, catalog) {
     } catch (e) {
         return e.message;
     }
-    const result = await daemonRequest('POST', '/api/flows/push', { flow: template });
-    if (result.status >= 400 && typeof result.body?.detail === 'string') return result.body.detail;
-    return describeFailure(result);
+    const { error } = await pushFlowTemplate(template);
+    return error;
 }

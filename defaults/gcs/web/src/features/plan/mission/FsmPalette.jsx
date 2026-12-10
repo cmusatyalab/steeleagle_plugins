@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getApiUrl } from './urls.js';
+import { fetchSchema } from '../api.js';
 
 const TYPE_ICONS = {
     TakeOff: '🛫', Land: '🛬', ReturnToHome: '🏠',
@@ -21,20 +21,15 @@ function FsmPalette({ vehicle, onSchemaLoaded }) {
 
     useEffect(() => {
         const controller = new AbortController();
-        const query = vehicle ? `?vehicle=${encodeURIComponent(vehicle)}` : '';
-        fetch(getApiUrl(`/api/schema${query}`), { signal: controller.signal })
-            .then(async r => {
-                const data = await r.json();
-                if (!r.ok) throw new Error(data.detail || `HTTP error! status: ${r.status}`);
-                return data;
-            })
-            .then(data => {
-                setLoaded({ vehicle, schema: data, error: null });
-                onSchemaLoaded(data);
-            })
-            .catch(e => {
-                if (e.name !== 'AbortError') setLoaded({ vehicle, schema: { actions: {}, events: {} }, error: e.message });
-            });
+        fetchSchema(vehicle, controller.signal).then(({ data, error, aborted }) => {
+            if (aborted) return;
+            if (error) {
+                setLoaded({ vehicle, schema: { actions: {}, events: {} }, error });
+                return;
+            }
+            setLoaded({ vehicle, schema: data, error: null });
+            onSchemaLoaded(data);
+        });
         return () => controller.abort();
     }, [vehicle]);
 

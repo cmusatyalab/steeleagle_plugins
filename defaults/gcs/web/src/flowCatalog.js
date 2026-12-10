@@ -4,17 +4,15 @@
 // orchestrator, where remote engines run; `unavailable` lists daemons the
 // GCS knows of but couldn't list. Names are full service names
 // ("100.64.0.2.charlie"): vehicleNames.js splits them for display.
-import { daemonRequest, describeFailure } from './daemonApi.js';
+import { get } from './shared/api.js';
 import { daemonOf, displayName, isIP } from './vehicleNames.js';
 
 // Resolves to {daemons, unavailable, error}; never rejects. `error` is the
 // server's reason (no daemon connection, a failed listing) or null.
 export async function fetchCatalog() {
-    const result = await daemonRequest('GET', '/api/flows/catalog');
-    const detail = result.status >= 400 && typeof result.body?.detail === 'string' ? result.body.detail : null;
-    const error = detail ?? describeFailure(result);
+    const { data, error } = await get('/api/flows/catalog');
     if (error) return { daemons: [], unavailable: [], error };
-    return { daemons: result.body.daemons ?? [], unavailable: result.body.unavailable ?? [], error: null };
+    return { daemons: data?.daemons ?? [], unavailable: data?.unavailable ?? [], error: null };
 }
 
 // Refreshes can overlap (a Refresh click while a load is still running);

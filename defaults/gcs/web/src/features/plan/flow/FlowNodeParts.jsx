@@ -1,4 +1,4 @@
-import { SELECTED_COLOR, ERROR_COLOR, nodeBorderColor, statusText } from './flowView.js';
+import { SELECTED_COLOR, ERROR_COLOR, nodeBorderColor, statusText } from '../../../flowView.js';
 
 // The frame both flow node types share: border colored by validation state,
 // kind and label header, children, and a status line (output type, or why

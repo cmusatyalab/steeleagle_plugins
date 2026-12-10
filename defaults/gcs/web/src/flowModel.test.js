@@ -785,7 +785,7 @@ describe('importFlowToml', () => {
             edges: [{ from: 'vehicle.frames', to: 'local.ghost', timeout: '1s' }],
         });
         const flow = await importFlowToml('x', catalog, HARPY);
-        expect(fetch.mock.calls[0][0]).toBe('http://gcs:8000/api/flows/from_toml');
+        expect(fetch.mock.calls[0][0]).toBe('/api/flows/from_toml');
         expect(flow.nodes.some((n) => n.engine === 'swap.ghost')).toBe(true);
         expect(validateFlow(flow, catalog).errors.some((e) => e.message.includes('ghost'))).toBe(true);
     });

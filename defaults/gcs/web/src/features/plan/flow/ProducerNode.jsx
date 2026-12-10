@@ -1,6 +1,6 @@
 import { Handle, Position } from '@xyflow/react';
 import { NodeShell } from './FlowNodeParts.jsx';
-import { CALLBACK_COLOR } from './flowView.js';
+import { CALLBACK_COLOR } from '../../../flowView.js';
 
 // One stream of the flow's vehicle, or a producer an engine advertises. The
 // left handle only takes callbacks (output edges never end at a producer);

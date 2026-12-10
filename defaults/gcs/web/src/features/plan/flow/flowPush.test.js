@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { catalogFixture, flowB, HARPY } from './flowFixtures.js';
-import { emptyFlow, toTemplate, validateFlow } from './flowModel.js';
+import { catalogFixture, flowB, HARPY } from '../../../flowFixtures.js';
+import { emptyFlow, toTemplate, validateFlow } from '../../../flowModel.js';
 import { pushButtonState, pushFlow } from './flowPush.js';
 
 afterEach(() => {
@@ -48,7 +48,7 @@ describe('pushFlow', () => {
         const fetch = stubFetch(200, { vehicle: HARPY });
         expect(await pushFlow(flowB(), catalog)).toBeNull();
         const [url, init] = fetch.mock.calls[0];
-        expect(url).toBe('http://gcs:8002/api/flows/push');
+        expect(url).toBe('/api/flows/push');
         expect(init.method).toBe('POST');
         expect(JSON.parse(init.body)).toEqual({ flow: toTemplate(flowB(), catalog) });
     });

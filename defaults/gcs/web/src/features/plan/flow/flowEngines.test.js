@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { engineChoices, engineTypeOf } from './flowEngines.js';
-import { GCS, SWAP, HARPY, catalogFixture } from './flowFixtures.js';
-import { emptyFlow } from './flowModel.js';
+import { GCS, SWAP, HARPY, catalogFixture } from '../../../flowFixtures.js';
+import { emptyFlow } from '../../../flowModel.js';
 
 const flow = () => ({
     ...emptyFlow(),

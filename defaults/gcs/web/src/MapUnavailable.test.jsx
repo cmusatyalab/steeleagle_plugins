@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import mapboxgl from 'mapbox-gl';
 import Mapbox from './Mapbox.jsx';
-import MapDraw from './MapDraw.jsx';
+import MapDraw from './features/plan/map/MapDraw.jsx';
+
+vi.mock('./shared/toast.jsx', () => ({ useToast: () => vi.fn() }));
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -29,7 +31,7 @@ describe('maps without a Mapbox token', () => {
 
     it('draws a placeholder instead of the Plan map', async () => {
         mapboxgl.accessToken = '';
-        const div = await render(<MapDraw features="" setFeatures={() => {}} toast={{ current: null }} />);
+        const div = await render(<MapDraw features="" setFeatures={() => {}} />);
         expect(div.textContent).toContain('Map unavailable');
     });
 });

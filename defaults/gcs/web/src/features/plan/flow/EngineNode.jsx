@@ -1,6 +1,6 @@
 import { Handle, Position } from '@xyflow/react';
 import { NodeShell } from './FlowNodeParts.jsx';
-import { CALLBACK_COLOR } from './flowView.js';
+import { CALLBACK_COLOR } from '../../../flowView.js';
 
 const LOCATION_COLORS = { local: '#a3e8a0', remote: '#7ecfff' };
 
