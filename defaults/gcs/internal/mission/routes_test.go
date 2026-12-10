@@ -17,6 +17,7 @@ import (
 	"github.com/cmusatyalab/steeleagle/config"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/fleet"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/flows"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 	"github.com/rs/zerolog"
 )
 
@@ -121,7 +122,7 @@ func decodeMap(t testing.TB, rec *httptest.ResponseRecorder) map[string]any {
 
 func TestSchemaIsTranslatedAndListsImports(t *testing.T) {
 	s := newService(t, newFake(t))
-	rec := do(s.ServeSchema, "GET", "/api/schema", nil)
+	rec := do(s.serveSchema, "GET", "/api/schema", nil)
 	if rec.Code != 200 {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
@@ -142,7 +143,7 @@ func TestSchemaIsTranslatedAndListsImports(t *testing.T) {
 func TestSchemaRefreshReloads(t *testing.T) {
 	f := newFake(t)
 	s := newService(t, f)
-	if rec := do(s.ServeSchema, "GET", "/api/schema?refresh=1", nil); rec.Code != 200 {
+	if rec := do(s.serveSchema, "GET", "/api/schema?refresh=1", nil); rec.Code != 200 {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
 	if f.registryN != 2 {
@@ -163,7 +164,7 @@ func TestSchemaForVehicleLoadsWithItsPluginOnce(t *testing.T) {
 	f := newFake(t)
 	s := newVehicleService(t, f, harpy)
 	for range 2 {
-		if rec := do(s.ServeSchema, "GET", "/api/schema?vehicle=100.64.0.2.harpy", nil); rec.Code != 200 {
+		if rec := do(s.serveSchema, "GET", "/api/schema?vehicle=100.64.0.2.harpy", nil); rec.Code != 200 {
 			t.Fatalf("status %d: %s", rec.Code, rec.Body)
 		}
 	}
@@ -176,7 +177,7 @@ func TestSchemaRefreshDropsVehicleSchemas(t *testing.T) {
 	f := newFake(t)
 	s := newVehicleService(t, f, harpy)
 	for _, url := range []string{"/api/schema?vehicle=100.64.0.2.harpy", "/api/schema?refresh=1&vehicle=100.64.0.2.harpy"} {
-		if rec := do(s.ServeSchema, "GET", url, nil); rec.Code != 200 {
+		if rec := do(s.serveSchema, "GET", url, nil); rec.Code != 200 {
 			t.Fatalf("%s: status %d: %s", url, rec.Code, rec.Body)
 		}
 	}
@@ -201,7 +202,7 @@ func TestSchemaForVehicleErrors(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			rec := do(tt.s(newFake(t)).ServeSchema, "GET", "/api/schema?vehicle="+tt.vehicle, nil)
+			rec := do(tt.s(newFake(t)).serveSchema, "GET", "/api/schema?vehicle="+tt.vehicle, nil)
 			if rec.Code != tt.code {
 				t.Fatalf("status %d, want %d: %s", rec.Code, tt.code, rec.Body)
 			}
@@ -216,10 +217,10 @@ func TestCompileAndBuildUseTheVehiclesPlugin(t *testing.T) {
 	f := newFake(t)
 	s := newVehicleService(t, f, harpy)
 	setVehicle := func(m map[string]any) { m["vehicle"] = harpy.Name; m["arch"] = "arm64" }
-	if rec := do(s.ServeCompile, "POST", "/api/compile", graphBody(t, setVehicle)); rec.Code != 200 {
+	if rec := do(s.serveCompile, "POST", "/api/compile", graphBody(t, setVehicle)); rec.Code != 200 {
 		t.Fatalf("compile status %d: %s", rec.Code, rec.Body)
 	}
-	if rec := do(s.ServeBuild, "POST", "/api/build", graphBody(t, setVehicle)); rec.Code != 200 {
+	if rec := do(s.serveBuild, "POST", "/api/build", graphBody(t, setVehicle)); rec.Code != 200 {
 		t.Fatalf("build status %d: %s", rec.Code, rec.Body)
 	}
 	if len(f.builds) != 2 {
@@ -236,7 +237,7 @@ func TestSetupFailureIs503(t *testing.T) {
 	f := newFake(t)
 	f.registryErr = errors.New("building eaglec needs the go toolchain on PATH")
 	s := newService(t, f)
-	rec := do(s.ServeSchema, "GET", "/api/schema", nil)
+	rec := do(s.serveSchema, "GET", "/api/schema", nil)
 	if rec.Code != 503 {
 		t.Fatalf("status %d", rec.Code)
 	}
@@ -244,7 +245,7 @@ func TestSetupFailureIs503(t *testing.T) {
 	if got := decodeMap(t, rec)["detail"]; got != want {
 		t.Errorf("detail = %v, want %v", got, want)
 	}
-	if rec := do(s.ServeCompile, "POST", "/api/compile", graphBody(t, nil)); rec.Code != 503 {
+	if rec := do(s.serveCompile, "POST", "/api/compile", graphBody(t, nil)); rec.Code != 503 {
 		t.Errorf("compile status %d", rec.Code)
 	}
 }
@@ -252,7 +253,7 @@ func TestSetupFailureIs503(t *testing.T) {
 func TestCompileOkCompilesAmd64WithoutGeoJSON(t *testing.T) {
 	f := newFake(t)
 	s := newService(t, f)
-	rec := do(s.ServeCompile, "POST", "/api/compile", graphBody(t, nil))
+	rec := do(s.serveCompile, "POST", "/api/compile", graphBody(t, nil))
 	if rec.Code != 200 || !reflect.DeepEqual(decodeMap(t, rec), map[string]any{"ok": true}) {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
@@ -273,7 +274,7 @@ func TestCompilePassesDrawnFeatures(t *testing.T) {
 	f := newFake(t)
 	s := newService(t, f)
 	body := graphBody(t, func(m map[string]any) { m["geojson"] = exPolyGeoJSON })
-	if rec := do(s.ServeCompile, "POST", "/api/compile", body); rec.Code != 200 {
+	if rec := do(s.serveCompile, "POST", "/api/compile", body); rec.Code != 200 {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
 	if got := string(f.builds[0].GeoJSON); got != exPolyGeoJSON {
@@ -284,7 +285,7 @@ func TestCompilePassesDrawnFeatures(t *testing.T) {
 func TestCompileIgnoresUnknownFields(t *testing.T) {
 	s := newService(t, newFake(t))
 	body := graphBody(t, func(m map[string]any) { m["frontend_extra"] = 1 })
-	if rec := do(s.ServeCompile, "POST", "/api/compile", body); rec.Code != 200 {
+	if rec := do(s.serveCompile, "POST", "/api/compile", body); rec.Code != 200 {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
 }
@@ -293,7 +294,7 @@ func TestCompileStructuralErrorsSkipCompiler(t *testing.T) {
 	f := newFake(t)
 	s := newService(t, f)
 	body := graphBody(t, func(m map[string]any) { m["start_id"] = nil })
-	rec := do(s.ServeCompile, "POST", "/api/compile", body)
+	rec := do(s.serveCompile, "POST", "/api/compile", body)
 	want := `{"errors":[{"node_id":null,"event_id":null,"message":"No start state: right-click a node and set it as the start state"}]}`
 	if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != want {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
@@ -307,7 +308,7 @@ func TestCompileFeatureNameErrorsSkipCompiler(t *testing.T) {
 	f := newFake(t)
 	s := newService(t, f)
 	bad := strings.Replace(exPolyGeoJSON, `"Poly"`, `"Area B"`, 1)
-	rec := do(s.ServeCompile, "POST", "/api/compile", graphBody(t, func(m map[string]any) { m["geojson"] = bad }))
+	rec := do(s.serveCompile, "POST", "/api/compile", graphBody(t, func(m map[string]any) { m["geojson"] = bad }))
 	want := `{"errors":[{"node_id":null,"event_id":null,"message":"Map feature 'Area B' can only contain letters, digits and underscores"}]}`
 	if strings.TrimSpace(rec.Body.String()) != want {
 		t.Fatalf("body %s", rec.Body)
@@ -327,7 +328,7 @@ func TestCompileErrorsMapDeclsToNodesAndEvents(t *testing.T) {
 		}}
 	}
 	s := newService(t, f)
-	rec := do(s.ServeCompile, "POST", "/api/compile", graphBody(t, nil))
+	rec := do(s.serveCompile, "POST", "/api/compile", graphBody(t, nil))
 	want := `{"errors":[{"node_id":"patrol","event_id":null,"message":"no field Altitud"},` +
 		`{"node_id":null,"event_id":"low","message":"bad comparator"},` +
 		`{"node_id":null,"event_id":null,"message":"go build failed"}]}`
@@ -340,7 +341,7 @@ func TestCompilerFailureIs500(t *testing.T) {
 	f := newFake(t)
 	f.buildErr = func(BuildRequest) error { return errors.New("eaglec exited with status 2\nusage: ...") }
 	s := newService(t, f)
-	rec := do(s.ServeCompile, "POST", "/api/compile", graphBody(t, nil))
+	rec := do(s.serveCompile, "POST", "/api/compile", graphBody(t, nil))
 	if rec.Code != 500 {
 		t.Fatalf("status %d", rec.Code)
 	}
@@ -357,7 +358,7 @@ func TestCompileRejectsNonIdentifierNamesAndReservedDone(t *testing.T) {
 		m["nodes"].([]any)[0].(map[string]any)["instance_id"] = "land here"
 		m["events"].([]any)[0].(map[string]any)["instance_id"] = "done"
 	})
-	rec := do(s.ServeCompile, "POST", "/api/compile", body)
+	rec := do(s.serveCompile, "POST", "/api/compile", body)
 	out := rec.Body.String()
 	for _, want := range []string{
 		`"node_id":"land here","event_id":null,"message":"Node name 'land here' can only contain letters, digits and underscores, and can't start with a digit"`,
@@ -374,7 +375,7 @@ func TestCompileRejectsNonIdentifierNamesAndReservedDone(t *testing.T) {
 
 func TestRenderDSL(t *testing.T) {
 	s := newService(t, newFake(t))
-	rec := do(s.ServeRenderDSL, "POST", "/api/render_dsl", graphBody(t, nil))
+	rec := do(s.serveRenderDSL, "POST", "/api/render_dsl", graphBody(t, nil))
 	if rec.Code != 200 {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
@@ -394,7 +395,7 @@ func TestRenderDSL(t *testing.T) {
 
 func TestRenderDSLWithoutStart(t *testing.T) {
 	s := newService(t, newFake(t))
-	rec := do(s.ServeRenderDSL, "POST", "/api/render_dsl", graphBody(t, func(m map[string]any) { m["start_id"] = nil }))
+	rec := do(s.serveRenderDSL, "POST", "/api/render_dsl", graphBody(t, func(m map[string]any) { m["start_id"] = nil }))
 	if rec.Code != 200 {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
@@ -407,7 +408,7 @@ func TestParseDSLReturnsGraphAndWarnsAboutExtraImports(t *testing.T) {
 	s := newService(t, newFake(t))
 	dsl := strings.Replace(exDSL, "Actions:\n", "    \"example.com/x/actions\"\n\nActions:\n", 1)
 	body, _ := json.Marshal(map[string]string{"dsl": dsl})
-	rec := do(s.ServeParseDSL, "POST", "/api/parse_dsl", body)
+	rec := do(s.serveParseDSL, "POST", "/api/parse_dsl", body)
 	if rec.Code != 200 {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
@@ -431,7 +432,7 @@ func TestParseDSLUpgradesTheLegacyImportHeader(t *testing.T) {
 		t.Fatal(err)
 	}
 	body, _ := json.Marshal(map[string]string{"dsl": string(legacy)})
-	rec := do(s.ServeParseDSL, "POST", "/api/parse_dsl", body)
+	rec := do(s.serveParseDSL, "POST", "/api/parse_dsl", body)
 	if rec.Code != 200 {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
@@ -444,7 +445,7 @@ func TestParseDSLUpgradesTheLegacyImportHeader(t *testing.T) {
 func TestParseDSLSyntaxErrorIs422(t *testing.T) {
 	s := newService(t, newFake(t))
 	body, _ := json.Marshal(map[string]string{"dsl": "Actions:\n  x"})
-	rec := do(s.ServeParseDSL, "POST", "/api/parse_dsl", body)
+	rec := do(s.serveParseDSL, "POST", "/api/parse_dsl", body)
 	if rec.Code != 422 {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
@@ -457,7 +458,7 @@ func TestBuildReturnsTheBinary(t *testing.T) {
 	f := newFake(t)
 	f.binaries = map[string][]byte{"arm64": []byte("\x7fELF-arm")}
 	s := newService(t, f)
-	rec := do(s.ServeBuild, "POST", "/api/build", graphBody(t, func(m map[string]any) { m["arch"] = "arm64" }))
+	rec := do(s.serveBuild, "POST", "/api/build", graphBody(t, func(m map[string]any) { m["arch"] = "arm64" }))
 	if rec.Code != 200 || rec.Body.String() != "\x7fELF-arm" {
 		t.Fatalf("status %d: %q", rec.Code, rec.Body)
 	}
@@ -478,7 +479,7 @@ func TestBuildCompileErrorsAre422(t *testing.T) {
 		return &CompileErrors{Errors: []DeclError{{Decl: "patrol", Message: "bad area"}}}
 	}
 	s := newService(t, f)
-	rec := do(s.ServeBuild, "POST", "/api/build", graphBody(t, func(m map[string]any) { m["arch"] = "amd64" }))
+	rec := do(s.serveBuild, "POST", "/api/build", graphBody(t, func(m map[string]any) { m["arch"] = "amd64" }))
 	if rec.Code != 422 {
 		t.Fatalf("status %d", rec.Code)
 	}
@@ -489,7 +490,7 @@ func TestBuildCompileErrorsAre422(t *testing.T) {
 
 func TestBuildRejectsUnknownArch(t *testing.T) {
 	s := newService(t, newFake(t))
-	rec := do(s.ServeBuild, "POST", "/api/build", graphBody(t, func(m map[string]any) { m["arch"] = "riscv" }))
+	rec := do(s.serveBuild, "POST", "/api/build", graphBody(t, func(m map[string]any) { m["arch"] = "riscv" }))
 	if rec.Code != 422 {
 		t.Fatalf("status %d", rec.Code)
 	}
@@ -570,7 +571,7 @@ func TestCompileGraphCompilerFailureIsAnError(t *testing.T) {
 func TestCompileWithFlow(t *testing.T) {
 	f := engineFake(t)
 	s := newFlowService(t, f, flowCatalog("100.64.0.1", "100.64.0.2"))
-	rec := do(s.ServeCompile, "POST", "/api/compile", trackBody(t, "100.64.0.1.yolo", localYolo(), nil))
+	rec := do(s.serveCompile, "POST", "/api/compile", trackBody(t, "100.64.0.1.yolo", localYolo(), nil))
 	if rec.Code != 200 || !reflect.DeepEqual(decodeMap(t, rec), map[string]any{"ok": true}) {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
@@ -597,7 +598,7 @@ func TestCompileFlowUnknownVehicleResolvesOnOrchestrator(t *testing.T) {
 	tpl.Producers = append(tpl.Producers, flows.TemplateProducer{Name: testGCSIP + ".front"})
 	tpl.Edges = append(tpl.Edges, flows.TemplateEdge{From: testGCSIP + ".front", To: testGCSIP + ".yolo", Timeout: "1s"})
 	s := newFlowService(t, f, flowCatalog("100.64.0.1"))
-	rec := do(s.ServeCompile, "POST", "/api/compile", trackBody(t, "100.64.0.1.yolo", tpl, nil))
+	rec := do(s.serveCompile, "POST", "/api/compile", trackBody(t, "100.64.0.1.yolo", tpl, nil))
 	if rec.Code != 200 || len(f.builds) != 1 {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
@@ -610,7 +611,7 @@ func TestCompileFlowUnknownVehicleResolvesOnOrchestrator(t *testing.T) {
 func TestCompileFlowDesignedForNamedHost(t *testing.T) {
 	f := engineFake(t)
 	s := newFlowService(t, f, flowCatalog("100.64.0.1", "100.64.0.2"))
-	rec := do(s.ServeCompile, "POST", "/api/compile", trackBody(t, "swap03.yolo", charlieYolo("swap03"), nil))
+	rec := do(s.serveCompile, "POST", "/api/compile", trackBody(t, "swap03.yolo", charlieYolo("swap03"), nil))
 	if rec.Code != 200 || !reflect.DeepEqual(decodeMap(t, rec), map[string]any{"ok": true}) {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
@@ -620,7 +621,7 @@ func TestCompileFlowDesignedForNamedHost(t *testing.T) {
 func TestCompileFlowCheckFailure(t *testing.T) {
 	f := engineFake(t)
 	s := newFlowService(t, f, flowCatalog())
-	rec := do(s.ServeCompile, "POST", "/api/compile", trackBody(t, "100.64.0.1.det", remoteDet(), nil))
+	rec := do(s.serveCompile, "POST", "/api/compile", trackBody(t, "100.64.0.1.det", remoteDet(), nil))
 	want := `{"errors":[{"node_id":null,"event_id":null,"message":"flow engine 100.64.0.1.det is not on 100.64.0.1"}]}`
 	if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != want {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
@@ -633,7 +634,7 @@ func TestCompileFlowCheckFailure(t *testing.T) {
 func TestCompileFlowWithoutDaemonIs503(t *testing.T) {
 	f := engineFake(t)
 	s := newService(t, f)
-	rec := do(s.ServeCompile, "POST", "/api/compile", trackBody(t, "100.64.0.1.yolo", localYolo(), nil))
+	rec := do(s.serveCompile, "POST", "/api/compile", trackBody(t, "100.64.0.1.yolo", localYolo(), nil))
 	if rec.Code != 503 || decodeMap(t, rec)["detail"] != "the GCS has no connection to the daemon" {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
@@ -642,7 +643,7 @@ func TestCompileFlowWithoutDaemonIs503(t *testing.T) {
 func TestCompileEngineReferenceWithoutFlow(t *testing.T) {
 	f := engineFake(t)
 	s := newService(t, f)
-	rec := do(s.ServeCompile, "POST", "/api/compile", trackBody(t, "yolo", nil, nil))
+	rec := do(s.serveCompile, "POST", "/api/compile", trackBody(t, "yolo", nil, nil))
 	want := `{"errors":[{"node_id":null,"event_id":null,"message":"mission uses engine yolo in trk.Engine, but the flow has no such engine"}]}`
 	if rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != want {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
@@ -656,7 +657,7 @@ func TestBuildEngineReferenceWithoutFlow(t *testing.T) {
 	f := engineFake(t)
 	s := newService(t, f)
 	body := trackBody(t, "yolo", nil, func(m map[string]any) { m["arch"] = "arm64" })
-	rec := do(s.ServeBuild, "POST", "/api/build", body)
+	rec := do(s.serveBuild, "POST", "/api/build", body)
 	want := "Build failed for arm64: mission uses engine yolo in trk.Engine, but the flow has no such engine"
 	if rec.Code != 422 || decodeMap(t, rec)["detail"] != want {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
@@ -668,7 +669,7 @@ func TestBuildEngineReferenceWithoutFlow(t *testing.T) {
 
 func TestRenderWithoutFlowKeepsEngineNamesVerbatim(t *testing.T) {
 	s := newService(t, engineFake(t))
-	rec := do(s.ServeRenderDSL, "POST", "/api/render_dsl", trackBody(t, "yolo", nil, nil))
+	rec := do(s.serveRenderDSL, "POST", "/api/render_dsl", trackBody(t, "yolo", nil, nil))
 	if rec.Code != 200 || !strings.Contains(decodeMap(t, rec)["dsl"].(string), "yolo") {
 		t.Fatalf("render status %d: %s", rec.Code, rec.Body)
 	}
@@ -696,7 +697,7 @@ func TestRenderAndParseDSLWithFlow(t *testing.T) {
 		"swap03.yolo": "DetectionEngine_local_yolo",
 		"local.yolo":  "DetectionEngine_remote_yolo",
 	} {
-		rec := do(s.ServeRenderDSL, "POST", "/api/render_dsl", trackBody(t, engine, tpl, nil))
+		rec := do(s.serveRenderDSL, "POST", "/api/render_dsl", trackBody(t, engine, tpl, nil))
 		if rec.Code != 200 {
 			t.Fatalf("render %s: status %d: %s", engine, rec.Code, rec.Body)
 		}
@@ -706,7 +707,7 @@ func TestRenderAndParseDSLWithFlow(t *testing.T) {
 		}
 		for _, input := range []string{dsl, strings.Replace(dsl, ident, strconv.Quote(engine), 1)} {
 			body, _ := json.Marshal(map[string]any{"dsl": input, "flow": tpl})
-			rec = do(s.ServeParseDSL, "POST", "/api/parse_dsl", body)
+			rec = do(s.serveParseDSL, "POST", "/api/parse_dsl", body)
 			if rec.Code != 200 {
 				t.Fatalf("parse %s: status %d: %s", engine, rec.Code, rec.Body)
 			}
@@ -719,7 +720,7 @@ func TestRenderAndParseDSLWithFlow(t *testing.T) {
 
 func TestRenderDSLFlowThatDoesNotResolveIs422(t *testing.T) {
 	s := newFlowService(t, engineFake(t), flowCatalog())
-	rec := do(s.ServeRenderDSL, "POST", "/api/render_dsl", trackBody(t, "100.64.0.1.det", remoteDet(), nil))
+	rec := do(s.serveRenderDSL, "POST", "/api/render_dsl", trackBody(t, "100.64.0.1.det", remoteDet(), nil))
 	if rec.Code != 422 || decodeMap(t, rec)["detail"] != "flow engine 100.64.0.1.det is not on 100.64.0.1" {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
@@ -727,10 +728,10 @@ func TestRenderDSLFlowThatDoesNotResolveIs422(t *testing.T) {
 
 func TestParseDSLWarnsOfEngineNotInFlow(t *testing.T) {
 	s := newFlowService(t, engineFake(t), flowCatalog("100.64.0.1"))
-	rec := do(s.ServeRenderDSL, "POST", "/api/render_dsl", trackBody(t, "100.64.0.1.yolo", localYolo(), nil))
+	rec := do(s.serveRenderDSL, "POST", "/api/render_dsl", trackBody(t, "100.64.0.1.yolo", localYolo(), nil))
 	dsl := strings.ReplaceAll(decodeMap(t, rec)["dsl"].(string), "local_yolo", "local_ghost")
 	body, _ := json.Marshal(map[string]any{"dsl": dsl, "flow": localYolo()})
-	rec = do(s.ServeParseDSL, "POST", "/api/parse_dsl", body)
+	rec = do(s.serveParseDSL, "POST", "/api/parse_dsl", body)
 	if rec.Code != 200 {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
@@ -743,7 +744,7 @@ func TestBuildWithFlow(t *testing.T) {
 	f := engineFake(t)
 	s := newFlowService(t, f, flowCatalog("100.64.0.1", "100.64.0.2"))
 	body := trackBody(t, "100.64.0.1.yolo", localYolo(), func(m map[string]any) { m["arch"] = "arm64" })
-	if rec := do(s.ServeBuild, "POST", "/api/build", body); rec.Code != 200 {
+	if rec := do(s.serveBuild, "POST", "/api/build", body); rec.Code != 200 {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
 	b := f.builds[0]
@@ -760,11 +761,62 @@ func TestBuildFlowCheckFailureIs422(t *testing.T) {
 	f := engineFake(t)
 	s := newFlowService(t, f, flowCatalog())
 	body := trackBody(t, "100.64.0.1.det", remoteDet(), func(m map[string]any) { m["arch"] = "amd64" })
-	rec := do(s.ServeBuild, "POST", "/api/build", body)
+	rec := do(s.serveBuild, "POST", "/api/build", body)
 	if rec.Code != 422 || decodeMap(t, rec)["detail"] != "Build failed for amd64: flow engine 100.64.0.1.det is not on 100.64.0.1" {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
 	if len(f.builds) != 0 {
 		t.Error("compiler was called")
+	}
+}
+
+// TestRoutes checks the mission routes: the Service's, which need no daemon,
+// and the Uploads', which a zero Uploads lists for answering them with 503
+// when the GCS has no daemon.
+func TestRoutes(t *testing.T) {
+	patterns := func(routes []httpapi.Route) []string {
+		var out []string
+		for _, r := range routes {
+			out = append(out, r.Pattern)
+		}
+		return out
+	}
+	s := newService(t, newFake(t))
+	want := []string{"GET /api/schema", "POST /api/compile", "POST /api/render_dsl", "POST /api/parse_dsl", "POST /api/build"}
+	if got := patterns(s.Routes()); !reflect.DeepEqual(got, want) {
+		t.Errorf("Service.Routes() = %v, want %v", got, want)
+	}
+	want = []string{"POST /api/upload", "POST /api/deploy"}
+	if got := patterns((&Uploads{}).Routes()); !reflect.DeepEqual(got, want) {
+		t.Errorf("Uploads.Routes() = %v, want %v", got, want)
+	}
+}
+
+// TestMissionBodyKeepsNumbers checks that an integer param reaches the DSL
+// as it was written, not rounded through a float64 (9007199254740993 is
+// 2^53+1, which a float64 can't hold): the mission routes decode with
+// UseNumber.
+func TestMissionBodyKeepsNumbers(t *testing.T) {
+	s := newService(t, newFake(t))
+	body := bytes.Replace(graphBody(t, nil), []byte(`"Threshold":15`), []byte(`"Threshold":9007199254740993`), 1)
+	if !bytes.Contains(body, []byte("9007199254740993")) {
+		t.Fatalf("the Battery event's Threshold isn't in the body: %s", body)
+	}
+	rec := do(s.serveRenderDSL, "POST", "/api/render_dsl", body)
+	if rec.Code != 200 {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	}
+	if dsl := decodeMap(t, rec)["dsl"].(string); !strings.Contains(dsl, "Threshold=9007199254740993") {
+		t.Errorf("dsl lost the Threshold's digits:\n%s", dsl)
+	}
+}
+
+// TestMalformedMissionBodyIs422 checks that a body that isn't JSON is a 422,
+// as the Plan page expects of the mission routes.
+func TestMalformedMissionBodyIs422(t *testing.T) {
+	s := newService(t, newFake(t))
+	rec := do(s.serveCompile, "POST", "/api/compile", []byte("{"))
+	if rec.Code != 422 || !strings.HasPrefix(decodeMap(t, rec)["detail"].(string), "invalid request: ") {
+		t.Errorf("got %d %s, want 422 and an invalid request detail", rec.Code, rec.Body)
 	}
 }

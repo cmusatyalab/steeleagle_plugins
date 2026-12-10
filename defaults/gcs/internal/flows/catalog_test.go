@@ -109,9 +109,9 @@ func (f fakeLister) ListServices(context.Context, *daemonpb.ListServicesRequest,
 }
 
 func TestServeCatalog(t *testing.T) {
-	h := &CatalogHandler{daemon: fakeLister{resp: listResponse()}, gcsIP: "100.64.0.1"}
+	h := &Handler{daemon: fakeLister{resp: listResponse()}, gcsIP: "100.64.0.1"}
 	w := httptest.NewRecorder()
-	h.ServeCatalog(w, httptest.NewRequest(http.MethodGet, "/api/flows/catalog", nil))
+	h.serveCatalog(w, httptest.NewRequest(http.MethodGet, "/api/flows/catalog", nil))
 	if w.Code != 200 {
 		t.Fatalf("code %d", w.Code)
 	}
@@ -136,9 +136,9 @@ func TestServeCatalog(t *testing.T) {
 }
 
 func TestServeCatalogListFailure(t *testing.T) {
-	h := &CatalogHandler{daemon: fakeLister{err: errors.New("boom")}}
+	h := &Handler{daemon: fakeLister{err: errors.New("boom")}}
 	w := httptest.NewRecorder()
-	h.ServeCatalog(w, httptest.NewRequest(http.MethodGet, "/", nil))
+	h.serveCatalog(w, httptest.NewRequest(http.MethodGet, "/", nil))
 	if w.Code != http.StatusBadGateway || w.Body.String() != "{\"detail\":\"boom\"}\n" {
 		t.Errorf("got %d %q, want 502 and the detail", w.Code, w.Body)
 	}

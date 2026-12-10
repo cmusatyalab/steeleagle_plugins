@@ -2,7 +2,6 @@ package flows
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"sort"
 	"strings"
@@ -10,7 +9,7 @@ import (
 
 	daemonpb "github.com/cmusatyalab/steeleagle/api/go/steeleagle_protocol/v1/services/daemon"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/fleet"
-	"github.com/rs/zerolog"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 	"google.golang.org/grpc"
 )
 
@@ -148,41 +147,21 @@ func buildEngine(name, bare string, conf []byte) Engine {
 	return e
 }
 
-// lister is the part of the daemon client the catalog needs.
-type lister interface {
+// serviceLister is the part of the daemon client the catalog needs.
+type serviceLister interface {
 	ListServices(ctx context.Context, in *daemonpb.ListServicesRequest, opts ...grpc.CallOption) (*daemonpb.ListServicesResponse, error)
 }
 
-// CatalogHandler serves the catalog.
-type CatalogHandler struct {
-	daemon      lister
-	gcsIP       string
-	gcsHostname string
-	log         zerolog.Logger
-}
-
-// NewCatalogHandler returns a handler that lists the catalog from the daemon.
-// gcsIP and gcsHostname are the IP and hostname of the GCS's own daemon.
-func NewCatalogHandler(c daemonpb.DaemonServiceClient, gcsIP, gcsHostname string) *CatalogHandler {
-	return &CatalogHandler{daemon: c, gcsIP: gcsIP, gcsHostname: gcsHostname, log: zerolog.Nop()}
-}
-
-// ServeCatalog writes the catalog as JSON. It responds 502 with a detail if
-// the daemon can't be listed.
-func (h *CatalogHandler) ServeCatalog(w http.ResponseWriter, r *http.Request) {
+// serveCatalog serves GET /api/flows/catalog: the catalog as JSON. It
+// responds 502 with a detail if the daemon can't be listed.
+func (h *Handler) serveCatalog(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), listTimeout)
 	defer cancel()
 	resp, err := h.daemon.ListServices(ctx, &daemonpb.ListServicesRequest{})
 	if err != nil {
 		h.log.Warn().Err(err).Msg("list services for the flow catalog")
-		writeJSON(w, http.StatusBadGateway, map[string]string{"detail": err.Error()})
+		httpapi.Error(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, BuildCatalog(resp, h.gcsIP, h.gcsHostname))
-}
-
-func writeJSON(w http.ResponseWriter, code int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(v)
+	httpapi.JSON(w, http.StatusOK, BuildCatalog(resp, h.gcsIP, h.gcsHostname))
 }

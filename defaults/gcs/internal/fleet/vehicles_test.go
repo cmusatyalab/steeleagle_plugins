@@ -228,9 +228,9 @@ func TestToVehicleJSONSetpointNotGlobal(t *testing.T) {
 
 // vehiclesFixture is a fake daemon with two vehicles whose telemetry the GCS
 // received, and a Vehicles handler for it.
-func vehiclesFixture(t *testing.T) (*fakeDaemon, *Flows, *Vehicles) {
+func vehiclesFixture(t *testing.T) (*fakeDaemon, *Tracker, *Vehicles) {
 	t.Helper()
-	d, f, _ := flowsFixture(t)
+	d, f, _ := trackerFixture(t)
 	f.ReceivedTelemetry(v1, testTelemetry(time.Now(), 10, 0))
 	f.ReceivedTelemetry(v2, testTelemetry(time.Now(), 20, 0))
 	return d, f, NewVehicles(daemonpb.NewDaemonServiceClient(d.conn()), f, zerolog.Nop())
@@ -239,7 +239,7 @@ func vehiclesFixture(t *testing.T) (*fakeDaemon, *Flows, *Vehicles) {
 func getVehicles(t *testing.T, h *Vehicles) (int, []VehicleJSON, string) {
 	t.Helper()
 	w := httptest.NewRecorder()
-	h.ServeVehicles(w, httptest.NewRequest(http.MethodGet, "/api/remote/vehicles", nil))
+	h.serveVehicles(w, httptest.NewRequest(http.MethodGet, "/api/remote/vehicles", nil))
 	var out []VehicleJSON
 	if w.Code == http.StatusOK {
 		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
@@ -270,8 +270,8 @@ func TestVehiclesEndpoint(t *testing.T) {
 // TestVehiclesNoTelemetry checks that a vehicle whose telemetry the GCS
 // never received is listed as stale, without asking the daemon for it.
 func TestVehiclesNoTelemetry(t *testing.T) {
-	d, _, _ := flowsFixture(t)
-	f := NewFlows(d.conn(), FlowSpec{Engine: gcs}, zerolog.Nop())
+	d, _, _ := trackerFixture(t)
+	f := NewTracker(d.conn(), FlowSpec{Engine: gcs}, zerolog.Nop())
 	f.ReceivedTelemetry(v1, testTelemetry(time.Now(), 10, 0))
 	code, out, _ := getVehicles(t, NewVehicles(daemonpb.NewDaemonServiceClient(d.conn()), f, zerolog.Nop()))
 	f.Wait()
@@ -299,7 +299,7 @@ func TestVehiclesEmpty(t *testing.T) {
 	d, _, h := vehiclesFixture(t)
 	d.services = []*daemonpb.Service{}
 	w := httptest.NewRecorder()
-	h.ServeVehicles(w, httptest.NewRequest(http.MethodGet, "/", nil))
+	h.serveVehicles(w, httptest.NewRequest(http.MethodGet, "/", nil))
 	if w.Code != 200 || w.Body.String() != "[]\n" {
 		t.Errorf("code %d body %q", w.Code, w.Body)
 	}
@@ -465,5 +465,27 @@ func TestToVehicleJSONModeMotionAlerts(t *testing.T) {
 	b, _ := json.Marshal(ToVehicleJSON(Vehicle{Name: v1}, quiet, "ok", time.Now()))
 	if !strings.Contains(string(b), `"alerts":{}`) || !strings.Contains(string(b), `"mode":""`) {
 		t.Errorf("unset mode and alerts JSON = %s", b)
+	}
+}
+
+// TestVehiclesRoutes checks the vehicle list's route; a zero Vehicles lists
+// it, for answering it with 503 when the GCS has no daemon.
+func TestVehiclesRoutes(t *testing.T) {
+	var got []string
+	for _, r := range (&Vehicles{}).Routes() {
+		got = append(got, r.Pattern)
+	}
+	if want := []string{"GET /api/remote/vehicles"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("Routes() = %v, want %v", got, want)
+	}
+}
+
+func TestCameraNames(t *testing.T) {
+	if got := (Vehicle{}).CameraNames(); got == nil || len(got) != 0 {
+		t.Errorf("no driver: CameraNames() = %#v, want an empty, non-nil slice", got)
+	}
+	v := Vehicle{Driver: &config.DriverCap{Cameras: []config.DriverCamera{{Name: "front"}, {Name: "down"}}}}
+	if got, want := v.CameraNames(), []string{"front", "down"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("CameraNames() = %v, want %v", got, want)
 	}
 }

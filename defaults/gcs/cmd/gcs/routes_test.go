@@ -41,7 +41,7 @@ func TestRouteTable(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	missions := testMissions()
-	ai, inference := registerAI(ctx, "100.64.0.1.gcs", aiconfig.Defaults(), missions.svc, hub, zerolog.Nop())
+	ai, inference := registerAI(ctx, "100.64.0.1.gcs", aiconfig.Defaults(), missions, hub, zerolog.Nop())
 	if inference == nil {
 		t.Fatal("Inferred Mission couldn't start, so its routes can't be listed")
 	}
@@ -49,7 +49,7 @@ func TestRouteTable(t *testing.T) {
 
 	stub := http.NotFoundHandler()
 	rec := httpapi.NewRecorder(http.NewServeMux())
-	registerAPI(rec, hub, testControl(), stub, missions, testDaemons(),
+	registerAPI(rec, hub, testControl(), testVehicles(), testPlan(missions), testDaemons(),
 		newMetricsRoutes(prometheus.NewRegistry(), stub, stub), pins.NewStore(), uiConfig{}, zerolog.Nop(), ai)
 	got := routeTable(rec.Patterns())
 

@@ -12,6 +12,9 @@ import (
 // SplitTemplateName splits a template name {host}.{name} at its last dot,
 // since hosts (IPs and FQDNs) contain dots and names don't. ok is false if
 // there is no dot or either side is empty.
+//
+// It is not fleet.SplitName, which splits a service name the daemon reports
+// at its longest IP prefix, and never at a hostname.
 func SplitTemplateName(name string) (host, bare string, ok bool) {
 	i := strings.LastIndex(name, ".")
 	if i <= 0 || i == len(name)-1 {

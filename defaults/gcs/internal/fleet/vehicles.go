@@ -1,7 +1,6 @@
 package fleet
 
 import (
-	"encoding/json"
 	"math"
 	"net/http"
 	"sort"
@@ -13,6 +12,7 @@ import (
 	telemetrypb "github.com/cmusatyalab/steeleagle/api/go/steeleagle_protocol/v1/messages/telemetry"
 	daemonpb "github.com/cmusatyalab/steeleagle/api/go/steeleagle_protocol/v1/services/daemon"
 	"github.com/cmusatyalab/steeleagle/config"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 	"github.com/rs/zerolog"
 )
 
@@ -221,9 +221,9 @@ func globalSetpoint(pos *telemetrypb.PositionInfo) *Location {
 
 // Vehicles serves the vehicle list.
 type Vehicles struct {
-	daemon daemonpb.DaemonServiceClient
-	flows  *Flows
-	log    zerolog.Logger
+	daemon  daemonpb.DaemonServiceClient
+	tracker *Tracker
+	log     zerolog.Logger
 
 	mu sync.Mutex
 	// known are the vehicles last listed, by name: those of a daemon that
@@ -234,54 +234,62 @@ type Vehicles struct {
 	unavailable map[string]Unavailable
 }
 
-// NewVehicles returns a handler that lists vehicles from daemon. flows may
-// be nil, in which case no dataflows are managed, gcs_flow is empty, and no
+// NewVehicles returns a handler that lists vehicles from daemon. tracker
+// may be nil, in which case no dataflows are managed, gcs_flow is empty, and no
 // vehicle has telemetry.
-func NewVehicles(daemon daemonpb.DaemonServiceClient, flows *Flows, log zerolog.Logger) *Vehicles {
+func NewVehicles(daemon daemonpb.DaemonServiceClient, tracker *Tracker, log zerolog.Logger) *Vehicles {
 	return &Vehicles{
 		daemon:      daemon,
-		flows:       flows,
+		tracker:     tracker,
 		log:         log,
 		known:       map[string]Vehicle{},
 		unavailable: map[string]Unavailable{},
 	}
 }
 
-// ServeVehicles writes the running vehicles, sorted by name, as a JSON array.
+// Routes returns the vehicle list's route. It reads nothing of h, so a zero
+// Vehicles lists it, e.g. for httpapi.Unavailable.
+func (h *Vehicles) Routes() []httpapi.Route {
+	return []httpapi.Route{
+		{Pattern: "GET /api/remote/vehicles", Handler: h.serveVehicles},
+	}
+}
+
+// serveVehicles serves GET /api/remote/vehicles: the running vehicles, sorted by name, as a JSON array.
 // Each vehicle's telemetry is the last the GCS received over its flow; the
 // daemon is not asked for it. A vehicle whose telemetry the GCS never
 // received is listed as stale, as is a vehicle last listed on a
 // remote daemon that is now unavailable, which is still listed, with the
 // reason in gcs_flow, until its daemon is no longer listed as unavailable. It
 // responds 502 if the daemon can't be listed.
-func (h *Vehicles) ServeVehicles(w http.ResponseWriter, r *http.Request) {
+func (h *Vehicles) serveVehicles(w http.ResponseWriter, r *http.Request) {
 	snap, err := List(r.Context(), h.daemon)
 	if err != nil {
 		h.log.Warn().Err(err).Msg("list vehicles")
-		writeJSON(w, http.StatusBadGateway, map[string]string{"detail": err.Error()})
+		httpapi.Error(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	if h.flows != nil {
-		h.flows.Observe(snap)
+	if h.tracker != nil {
+		h.tracker.Observe(snap)
 	}
 	tels := make([]*telemetrypb.Telemetry, len(snap.Vehicles))
-	if h.flows != nil {
+	if h.tracker != nil {
 		for i, v := range snap.Vehicles {
-			tels[i] = h.flows.Telemetry(v.Name)
+			tels[i] = h.tracker.Telemetry(v.Name)
 		}
 	}
 	now := time.Now()
 	out := make([]VehicleJSON, len(snap.Vehicles))
 	for i, v := range snap.Vehicles {
 		var status string
-		if h.flows != nil {
-			status = h.flows.Status(v.Name)
+		if h.tracker != nil {
+			status = h.tracker.Status(v.Name)
 		}
 		out[i] = ToVehicleJSON(v, tels[i], status, now)
 		out[i].Reachable = true
-		if h.flows != nil {
-			out[i].Track, out[i].TrackStart = h.flows.Track(v.Name)
-			out[i].Auto = h.flows.Auto(v.Name)
+		if h.tracker != nil {
+			out[i].Track, out[i].TrackStart = h.tracker.Track(v.Name)
+			out[i].Auto = h.tracker.Auto(v.Name)
 		}
 	}
 	for _, s := range h.remember(snap) {
@@ -289,7 +297,7 @@ func (h *Vehicles) ServeVehicles(w http.ResponseWriter, r *http.Request) {
 			"error: daemon "+s.daemon.IP+" unavailable: "+s.daemon.Reason, now))
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
-	writeJSON(w, http.StatusOK, out)
+	httpapi.JSON(w, http.StatusOK, out)
 }
 
 // staleVehicle is a vehicle last listed on a daemon now unavailable.
@@ -337,10 +345,4 @@ func (h *Vehicles) remember(snap Snapshot) []staleVehicle {
 		}
 	}
 	return stale
-}
-
-func writeJSON(w http.ResponseWriter, code int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(v)
 }

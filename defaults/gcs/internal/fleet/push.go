@@ -1,22 +1,22 @@
 package fleet
 
+// This file is the Tracker's half that keeps the GCS flow (BuildFlow) on
+// each vehicle: it checks connecting and held vehicles, and pushes the flow
+// to those whose data isn't arriving.
+
 import (
 	"context"
 	"fmt"
 	"maps"
 	"slices"
-	"sync"
 	"time"
 
-	telemetrypb "github.com/cmusatyalab/steeleagle/api/go/steeleagle_protocol/v1/messages/telemetry"
 	"github.com/cmusatyalab/steeleagle/config"
 
-	"github.com/rs/zerolog"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
-	daemonpb "github.com/cmusatyalab/steeleagle/api/go/steeleagle_protocol/v1/services/daemon"
 	vehiclepb "github.com/cmusatyalab/steeleagle/api/go/steeleagle_protocol/v1/services/vehicle"
 )
 
@@ -36,108 +36,6 @@ const (
 	retryMax = 30 * time.Second
 )
 
-// vehicleState is what Flows tracks about a vehicle. Flows.mu guards it.
-type vehicleState struct {
-	inFlight bool   // a push is running
-	again    bool   // push once more when the running push is done
-	status   string // see Flows.Status
-	checking bool   // a check is running
-	// present is whether the vehicle was in the last snapshot.
-	present bool
-	// armed is whether the vehicle is checked until its data arrives: from
-	// when it connects, or is held, until its data arrives or a mission
-	// starts on it.
-	armed bool
-	// attempts is how many checks have run since the vehicle was armed;
-	// nextCheck is when the next may run.
-	attempts  int
-	nextCheck time.Time
-	// lastTelemetry and lastFrame are when the GCS last received the
-	// vehicle's telemetry and frames, and telemetry is the last it received.
-	lastTelemetry, lastFrame time.Time
-	telemetry                *telemetrypb.Telemetry
-	// track is where the vehicle has been, from its telemetry.
-	track track
-	// auto is whether a mission this GCS started runs on the vehicle.
-	auto bool
-}
-
-// Flows pushes the GCS dataflow to vehicles, and tracks how each push went.
-type Flows struct {
-	daemon  daemonpb.DaemonServiceClient
-	data    vehiclepb.DataServiceClient
-	spec    FlowSpec
-	log     zerolog.Logger
-	pending sync.WaitGroup
-	now     func() time.Time // the clock, replaced by tests
-
-	mu       sync.Mutex
-	snap     Snapshot
-	hasSnap  bool
-	vehicles map[string]*vehicleState
-}
-
-// NewFlows returns a Flows that talks to the daemon over conn.
-func NewFlows(conn grpc.ClientConnInterface, spec FlowSpec, log zerolog.Logger) *Flows {
-	return &Flows{
-		daemon:   daemonpb.NewDaemonServiceClient(conn),
-		data:     vehiclepb.NewDataServiceClient(conn),
-		spec:     spec,
-		log:      log,
-		now:      time.Now,
-		vehicles: map[string]*vehicleState{},
-	}
-}
-
-// state returns the vehicle's state, creating it. The caller holds f.mu.
-func (f *Flows) state(name string) *vehicleState {
-	st := f.vehicles[name]
-	if st == nil {
-		st = &vehicleState{}
-		f.vehicles[name] = st
-	}
-	return st
-}
-
-// ReceivedTelemetry records telemetry of the vehicle that the GCS received.
-func (f *Flows) ReceivedTelemetry(vehicle string, t *telemetrypb.Telemetry) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	st := f.state(vehicle)
-	st.lastTelemetry, st.telemetry = f.now(), t
-	st.track.add(t)
-}
-
-// ReceivedFrame records that the GCS received a frame of the vehicle.
-func (f *Flows) ReceivedFrame(vehicle string) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.state(vehicle).lastFrame = f.now()
-}
-
-// Telemetry returns the last telemetry of the vehicle the GCS received, or nil
-// if it received none.
-func (f *Flows) Telemetry(vehicle string) *telemetrypb.Telemetry {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if st := f.vehicles[vehicle]; st != nil {
-		return st.telemetry
-	}
-	return nil
-}
-
-// Track returns where the vehicle has been, as [long, lat, alt], oldest
-// first, or nil if the GCS received no position of it, and how far over the
-// ground it had flown before the first of those points (see track.start).
-func (f *Flows) Track(vehicle string) (points [][3]float64, start float64) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if st := f.vehicles[vehicle]; st != nil {
-		return st.track.points(), st.track.start
-	}
-	return nil, 0
-}
-
 // Observe records the latest snapshot, and checks in the background each
 // armed vehicle whose data isn't arriving: its telemetry, and its frames if
 // its GCS flow carries video. A vehicle is armed when it connects (appears in
@@ -148,7 +46,7 @@ func (f *Flows) Track(vehicle string) (points [][3]float64, start float64) {
 // unavailable keeps its vehicles and encoder from the last snapshot, so that
 // they aren't taken as reconnecting when it comes back; they aren't checked
 // until it does.
-func (f *Flows) Observe(snap Snapshot) {
+func (f *Tracker) Observe(snap Snapshot) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	snap, away := carryUnavailable(f.snap, snap)
@@ -228,27 +126,9 @@ func (st *vehicleState) arm() {
 	st.armed, st.attempts, st.nextCheck = true, 0, time.Time{}
 }
 
-// SetAuto records whether a mission this GCS started runs on each vehicle:
-// true once it starts, false once it is stopped or held.
-func (f *Flows) SetAuto(vehicles []string, auto bool) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	for _, name := range vehicles {
-		f.state(name).auto = auto
-	}
-}
-
-// Auto is whether a mission this GCS started runs on the vehicle.
-func (f *Flows) Auto(vehicle string) bool {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	st := f.vehicles[vehicle]
-	return st != nil && st.auto
-}
-
 // MissionStarted disarms each vehicle, so that its mission's flow isn't
 // replaced.
-func (f *Flows) MissionStarted(vehicles []string) {
+func (f *Tracker) MissionStarted(vehicles []string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, name := range vehicles {
@@ -264,7 +144,7 @@ func arriving(st *vehicleState, video bool, now time.Time) bool {
 }
 
 // check pushes the GCS flow to the vehicle, unless it runs another flow.
-func (f *Flows) check(v Vehicle, snap Snapshot, attempt int) {
+func (f *Tracker) check(v Vehicle, snap Snapshot, attempt int) {
 	defer f.pending.Done()
 	defer func() {
 		f.mu.Lock()
@@ -303,7 +183,7 @@ func (f *Flows) check(v Vehicle, snap Snapshot, attempt int) {
 // otherFlow says why toml is not a GCS flow, or returns "" if it is: if it is
 // empty, or its engines are only the GCS engine and the encoder on the
 // vehicle's daemon. Any other flow is a mission's, which a check leaves alone.
-func (f *Flows) otherFlow(toml []byte, v Vehicle, snap Snapshot) string {
+func (f *Tracker) otherFlow(toml []byte, v Vehicle, snap Snapshot) string {
 	if len(toml) == 0 {
 		return ""
 	}
@@ -326,7 +206,7 @@ func (f *Flows) otherFlow(toml []byte, v Vehicle, snap Snapshot) string {
 // returns immediately, and arms it to be checked until its data arrives. If a
 // push to a vehicle is already running, it runs once more when it is done,
 // instead of in parallel.
-func (f *Flows) PushAfterHold(vehicles []string) {
+func (f *Tracker) PushAfterHold(vehicles []string) {
 	f.mu.Lock()
 	now := f.now()
 	for _, name := range vehicles {
@@ -342,7 +222,7 @@ func (f *Flows) PushAfterHold(vehicles []string) {
 }
 
 // push starts a push to the vehicle, or asks the running one to repeat.
-func (f *Flows) push(name string) {
+func (f *Tracker) push(name string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	st := f.state(name)
@@ -356,7 +236,7 @@ func (f *Flows) push(name string) {
 }
 
 // pushLoop pushes to the vehicle until no one has asked for another push.
-func (f *Flows) pushLoop(name string) {
+func (f *Tracker) pushLoop(name string) {
 	defer f.pending.Done()
 	for {
 		result := f.pushOnce(name)
@@ -375,7 +255,7 @@ func (f *Flows) pushLoop(name string) {
 
 // pushOnce builds and sets the vehicle's flow, and returns the resulting
 // status.
-func (f *Flows) pushOnce(name string) string {
+func (f *Tracker) pushOnce(name string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), pushTimeout)
 	defer cancel()
 
@@ -425,7 +305,7 @@ func (f *Flows) pushOnce(name string) string {
 // disarms the vehicle like MissionStarted, so that the GCS flow doesn't
 // replace it until the vehicle is held or reconnects. A GCS push still
 // running is not repeated.
-func (f *Flows) SetFlow(ctx context.Context, name string, toml []byte) error {
+func (f *Tracker) SetFlow(ctx context.Context, name string, toml []byte) error {
 	f.mu.Lock()
 	st := f.state(name)
 	st.armed, st.again = false, false
@@ -451,7 +331,7 @@ func (f *Flows) SetFlow(ctx context.Context, name string, toml []byte) error {
 // Status says how the last push to the vehicle went: "" if unknown or still
 // pending, "ok" if it set a flow with video, "no video: <reason>" if it set
 // a telemetry-only flow, or "error: <message>" if it failed.
-func (f *Flows) Status(vehicle string) string {
+func (f *Tracker) Status(vehicle string) string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if st := f.vehicles[vehicle]; st != nil {
@@ -461,7 +341,7 @@ func (f *Flows) Status(vehicle string) string {
 }
 
 // Wait waits for every background check and push to finish. It is for tests.
-func (f *Flows) Wait() { f.pending.Wait() }
+func (f *Tracker) Wait() { f.pending.Wait() }
 
 // GetFlow reads the TOML of the flow vehicle runs, empty if it runs none,
 // from the daemon at conn, which routes the call to the vehicle's daemon.

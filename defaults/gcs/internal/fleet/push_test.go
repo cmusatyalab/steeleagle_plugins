@@ -21,9 +21,9 @@ const (
 	gcs = "100.64.1.5.gcs"
 )
 
-// flowsFixture is a fake daemon with two vehicles with cameras, and Flows
+// trackerFixture is a fake daemon with two vehicles with cameras, and Tracker
 // connected to it.
-func flowsFixture(t *testing.T) (*fakeDaemon, *Flows, Snapshot) {
+func trackerFixture(t *testing.T) (*fakeDaemon, *Tracker, Snapshot) {
 	t.Helper()
 	d := newFakeDaemon(t)
 	d.services = []*daemonpb.Service{
@@ -38,7 +38,7 @@ func flowsFixture(t *testing.T) (*fakeDaemon, *Flows, Snapshot) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := NewFlows(d.conn(), FlowSpec{Engine: gcs}, zerolog.Nop())
+	f := NewTracker(d.conn(), FlowSpec{Engine: gcs}, zerolog.Nop())
 	return d, f, snap
 }
 
@@ -88,14 +88,14 @@ func (d *fakeDaemon) setCount(vehicle string) int {
 }
 
 // fakeClock returns a clock for f, and a function that advances it.
-func fakeClock(f *Flows) func(time.Duration) {
+func fakeClock(f *Tracker) func(time.Duration) {
 	now := time.Unix(1000, 0)
 	f.now = func() time.Time { return now }
 	return func(d time.Duration) { now = now.Add(d) }
 }
 
 func TestObservePushesWhenEmpty(t *testing.T) {
-	d, f, snap := flowsFixture(t)
+	d, f, snap := trackerFixture(t)
 	d.flows[v2] = []byte("x")
 	f.Observe(snap)
 	f.Wait()
@@ -114,7 +114,7 @@ func TestObservePushesWhenEmpty(t *testing.T) {
 }
 
 func TestObserveOnce(t *testing.T) {
-	d, f, snap := flowsFixture(t)
+	d, f, snap := trackerFixture(t)
 	fakeClock(f)
 	f.Observe(snap)
 	f.Observe(snap)
@@ -125,7 +125,7 @@ func TestObserveOnce(t *testing.T) {
 }
 
 func TestObserveChecksAgainAfterReturn(t *testing.T) {
-	d, f, snap := flowsFixture(t)
+	d, f, snap := trackerFixture(t)
 	fakeClock(f)
 	f.Observe(snap)
 	f.Wait()
@@ -138,7 +138,7 @@ func TestObserveChecksAgainAfterReturn(t *testing.T) {
 }
 
 func TestObserveRetriesFailedCheck(t *testing.T) {
-	d, f, snap := flowsFixture(t)
+	d, f, snap := trackerFixture(t)
 	advance := fakeClock(f)
 	d.getFail[v1] = 1
 	f.Observe(snap)
@@ -166,7 +166,7 @@ func TestObserveRetriesFailedCheck(t *testing.T) {
 // TestObserveRetriesUntilData checks that the flow is pushed again, with
 // backoff, until the vehicle's telemetry and frames arrive, and not after.
 func TestObserveRetriesUntilData(t *testing.T) {
-	d, f, snap := flowsFixture(t)
+	d, f, snap := trackerFixture(t)
 	advance := fakeClock(f)
 	f.Observe(snap)
 	f.Wait()
@@ -229,7 +229,7 @@ func TestObserveRetriesUntilData(t *testing.T) {
 // TestObserveTelemetryEnoughWithoutVideo checks that a vehicle whose flow
 // can't carry video only needs its telemetry to arrive.
 func TestObserveTelemetryEnoughWithoutVideo(t *testing.T) {
-	d, f, snap := flowsFixture(t)
+	d, f, snap := trackerFixture(t)
 	advance := fakeClock(f)
 	snap.Encoders = map[string]string{}
 	f.ReceivedTelemetry(v1, testTelemetry(time.Now(), 10, 0))
@@ -250,7 +250,7 @@ func TestObserveTelemetryEnoughWithoutVideo(t *testing.T) {
 // TestHoldRearms checks that a hold pushes the flow, and keeps pushing it
 // until the vehicle's data arrives again.
 func TestHoldRearms(t *testing.T) {
-	d, f, snap := flowsFixture(t)
+	d, f, snap := trackerFixture(t)
 	advance := fakeClock(f)
 	f.ReceivedTelemetry(v1, testTelemetry(time.Now(), 10, 0))
 	f.ReceivedFrame(v1)
@@ -289,7 +289,7 @@ func TestHoldRearms(t *testing.T) {
 // TestMissionStartedStopsRetries checks that once a vehicle's mission starts,
 // its flow is no longer pushed, even if its data never arrived.
 func TestMissionStartedStopsRetries(t *testing.T) {
-	d, f, snap := flowsFixture(t)
+	d, f, snap := trackerFixture(t)
 	advance := fakeClock(f)
 	f.Observe(snap)
 	f.Wait()
@@ -310,7 +310,7 @@ func TestMissionStartedStopsRetries(t *testing.T) {
 // TestObserveLeavesMissionFlow checks that a flow with engines other than the
 // GCS and the encoder, a mission's, is never replaced.
 func TestObserveLeavesMissionFlow(t *testing.T) {
-	d, f, snap := flowsFixture(t)
+	d, f, snap := trackerFixture(t)
 	advance := fakeClock(f)
 	mission := []byte(`[[producers]]
 name = "vehicle.telemetry"
@@ -344,7 +344,7 @@ timeout = "2s"
 // TestObserveReplacesTelemetryOnlyFlow checks that a GCS flow without video,
 // pushed before the encoder was found, is replaced by one with video.
 func TestObserveReplacesTelemetryOnlyFlow(t *testing.T) {
-	d, f, snap := flowsFixture(t)
+	d, f, snap := trackerFixture(t)
 	fakeClock(f)
 	noEnc := snap
 	noEnc.Encoders = map[string]string{}
@@ -362,7 +362,7 @@ func TestObserveReplacesTelemetryOnlyFlow(t *testing.T) {
 }
 
 func TestPushAfterHoldOverwrites(t *testing.T) {
-	d, f, snap := flowsFixture(t)
+	d, f, snap := trackerFixture(t)
 	d.flows[v1] = []byte("mission")
 	f.Observe(snap)
 	f.Wait()
@@ -377,7 +377,7 @@ func TestPushAfterHoldOverwrites(t *testing.T) {
 }
 
 func TestPushListsWhenNoSnapshot(t *testing.T) {
-	d, f, snap := flowsFixture(t)
+	d, f, snap := trackerFixture(t)
 	f.PushAfterHold([]string{v1})
 	f.Wait()
 	if !sameFlow(t, d.flows[v1], wantFlow(t, snap, v1)) {
@@ -386,7 +386,7 @@ func TestPushListsWhenNoSnapshot(t *testing.T) {
 }
 
 func TestPushStatusError(t *testing.T) {
-	d, f, snap := flowsFixture(t)
+	d, f, snap := trackerFixture(t)
 	d.setErr = status.Error(codes.InvalidArgument, "bad flow")
 	f.Observe(snap)
 	f.Wait()
@@ -396,7 +396,7 @@ func TestPushStatusError(t *testing.T) {
 }
 
 func TestPushNoVideoStatus(t *testing.T) {
-	d, f, _ := flowsFixture(t)
+	d, f, _ := trackerFixture(t)
 	d.services = []*daemonpb.Service{
 		service(v1, daemonpb.ServiceCategory_SERVICE_CATEGORY_VEHICLE, "quadcopter", "[plugin]\nname = \"quadcopter\"\ntype = \"driver\"\n\n[driver]\ntype = \"copter\"\n", true),
 	}
@@ -408,7 +408,7 @@ func TestPushNoVideoStatus(t *testing.T) {
 }
 
 func TestPushCoalesces(t *testing.T) {
-	d, f, _ := flowsFixture(t)
+	d, f, _ := trackerFixture(t)
 	d.setGate = make(chan struct{})
 	f.PushAfterHold([]string{v1})
 	f.PushAfterHold([]string{v1})
@@ -424,7 +424,7 @@ func TestPushCoalesces(t *testing.T) {
 // briefly listed as unavailable is not taken as reconnecting when it comes
 // back: it keeps its backoff, and isn't checked while its daemon is away.
 func TestObserveRidesOutUnavailableDaemon(t *testing.T) {
-	d, f, snap := flowsFixture(t)
+	d, f, snap := trackerFixture(t)
 	advance := fakeClock(f)
 	away := Snapshot{
 		Engines: map[string]bool{}, Encoders: map[string]string{},
@@ -473,7 +473,7 @@ timeout = "2s"
 // TestSetFlowStopsChecks checks that a flow set from the Flow Builder isn't
 // replaced by the GCS flow while the vehicle's data isn't arriving.
 func TestSetFlowStopsChecks(t *testing.T) {
-	d, f, snap := flowsFixture(t)
+	d, f, snap := trackerFixture(t)
 	advance := fakeClock(f)
 	f.Observe(snap)
 	f.Wait()
@@ -496,7 +496,7 @@ func TestSetFlowStopsChecks(t *testing.T) {
 // TestSetFlowDiffersEachTime checks that setting the same flow twice sends
 // different bytes, since the daemon ignores the flow it already runs.
 func TestSetFlowDiffersEachTime(t *testing.T) {
-	d, f, _ := flowsFixture(t)
+	d, f, _ := trackerFixture(t)
 	advance := fakeClock(f)
 	if err := f.SetFlow(context.Background(), v1, []byte(testFlow)); err != nil {
 		t.Fatal(err)
@@ -515,7 +515,7 @@ func TestSetFlowDiffersEachTime(t *testing.T) {
 }
 
 func TestSetFlowError(t *testing.T) {
-	d, f, _ := flowsFixture(t)
+	d, f, _ := trackerFixture(t)
 	d.setErr = status.Error(codes.InvalidArgument, "bad flow")
 	err := f.SetFlow(context.Background(), v1, []byte(testFlow))
 	if err == nil || !strings.Contains(err.Error(), "bad flow") {
@@ -525,7 +525,7 @@ func TestSetFlowError(t *testing.T) {
 
 // TestHoldAfterSetFlow checks that a hold puts the GCS flow back.
 func TestHoldAfterSetFlow(t *testing.T) {
-	d, f, snap := flowsFixture(t)
+	d, f, snap := trackerFixture(t)
 	if err := f.SetFlow(context.Background(), v1, []byte(testFlow)); err != nil {
 		t.Fatal(err)
 	}

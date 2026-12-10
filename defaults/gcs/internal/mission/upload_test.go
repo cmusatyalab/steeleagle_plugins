@@ -73,12 +73,12 @@ func vehicle(name, arch string) fleet.Vehicle {
 	return fleet.Vehicle{Name: name, DaemonIP: ip, Arch: arch}
 }
 
-func lister(vs ...fleet.Vehicle) Lister {
+func lister(vs ...fleet.Vehicle) flows.Lister {
 	return catalogLister(flows.Catalog{}, vs...)
 }
 
 // catalogLister lists vs, and cat as the flow catalog.
-func catalogLister(cat flows.Catalog, vs ...fleet.Vehicle) Lister {
+func catalogLister(cat flows.Catalog, vs ...fleet.Vehicle) flows.Lister {
 	return func(context.Context) ([]fleet.Vehicle, flows.Catalog, error) { return vs, cat, nil }
 }
 
@@ -110,7 +110,7 @@ func multipartReq(t testing.TB, files []uploadFile, vehicles []string, name stri
 	return req
 }
 
-func newUploads(t testing.TB, l Lister, s VehicleSender, f *fakeCompiler) *Uploads {
+func newUploads(t testing.TB, l flows.Lister, s VehicleSender, f *fakeCompiler) *Uploads {
 	t.Helper()
 	if f == nil {
 		f = newFake(t)
@@ -119,7 +119,7 @@ func newUploads(t testing.TB, l Lister, s VehicleSender, f *fakeCompiler) *Uploa
 }
 
 // newFlowUploads is newUploads whose Service lists the catalog l lists.
-func newFlowUploads(t testing.TB, l Lister, s VehicleSender, f *fakeCompiler) *Uploads {
+func newFlowUploads(t testing.TB, l flows.Lister, s VehicleSender, f *fakeCompiler) *Uploads {
 	t.Helper()
 	_, cat, _ := l(context.Background())
 	return NewUploads(l, s, newFlowService(t, f, cat), zerolog.Nop())
@@ -182,7 +182,7 @@ func TestUploadRejects(t *testing.T) {
 			s := &fakeSender{}
 			u := newUploads(t, lister(vehicle("100.64.0.1.v", "amd64")), s, nil)
 			rec := httptest.NewRecorder()
-			u.ServeUpload(rec, multipartReq(t, tc.files, tc.vehicles, tc.mname))
+			u.serveUpload(rec, multipartReq(t, tc.files, tc.vehicles, tc.mname))
 			if rec.Code != 400 || !strings.Contains(detail(t, rec), tc.want) {
 				t.Fatalf("got %d %s, want 400 containing %q", rec.Code, rec.Body, tc.want)
 			}
@@ -198,7 +198,7 @@ func TestUploadRejectsBadName(t *testing.T) {
 	u := newUploads(t, lister(vehicle("100.64.0.1.v", "amd64")), s, nil)
 	for _, n := range []string{"has space", "a/b", strings.Repeat("a", 65)} {
 		rec := httptest.NewRecorder()
-		u.ServeUpload(rec, multipartReq(t, []uploadFile{{"a", amdBin}}, []string{"100.64.0.1.v"}, n))
+		u.serveUpload(rec, multipartReq(t, []uploadFile{{"a", amdBin}}, []string{"100.64.0.1.v"}, n))
 		if rec.Code != 400 {
 			t.Errorf("name %q: got %d", n, rec.Code)
 		}
@@ -212,7 +212,7 @@ func TestUploadRejectsOversize(t *testing.T) {
 	u := newUploads(t, lister(), &fakeSender{}, nil)
 	u.maxSize = 1 << 20
 	rec := httptest.NewRecorder()
-	u.ServeUpload(rec, multipartReq(t, []uploadFile{{"huge.bin", append(amdBin, make([]byte, 1<<20)...)}}, []string{"v"}, "m"))
+	u.serveUpload(rec, multipartReq(t, []uploadFile{{"huge.bin", append(amdBin, make([]byte, 1<<20)...)}}, []string{"v"}, "m"))
 	if rec.Code != 400 || !strings.Contains(detail(t, rec), "huge.bin is larger than the 1 MiB limit") {
 		t.Fatalf("got %d %s", rec.Code, rec.Body)
 	}
@@ -223,7 +223,7 @@ func TestUploadMapsFilesByElfNotFilename(t *testing.T) {
 	u := newUploads(t, lister(vehicle("100.64.0.1.a", "arm64"), vehicle("100.64.0.1.b", "amd64")), s, nil)
 	rec := httptest.NewRecorder()
 	// File names are swapped relative to their contents.
-	u.ServeUpload(rec, multipartReq(t, []uploadFile{{"mission-amd64", armBin}, {"mission-arm64", amdBin}},
+	u.serveUpload(rec, multipartReq(t, []uploadFile{{"mission-amd64", armBin}, {"mission-arm64", amdBin}},
 		[]string{"100.64.0.1.a", "100.64.0.1.b"}, "m"))
 	if rec.Code != 200 {
 		t.Fatal(rec.Code, rec.Body)
@@ -237,7 +237,7 @@ func TestUploadMatchesFilesToVehicleArch(t *testing.T) {
 	s := &fakeSender{}
 	u := newUploads(t, lister(vehicle("100.64.0.1.a", "arm64"), vehicle("100.64.0.1.b", "amd64"), vehicle("100.64.0.1.c", "arm64")), s, nil)
 	rec := httptest.NewRecorder()
-	u.ServeUpload(rec, multipartReq(t, []uploadFile{{"x", amdBin}}, []string{"100.64.0.1.a", "100.64.0.1.b", "100.64.0.1.c"}, "m"))
+	u.serveUpload(rec, multipartReq(t, []uploadFile{{"x", amdBin}}, []string{"100.64.0.1.a", "100.64.0.1.b", "100.64.0.1.c"}, "m"))
 	res := results(events(t, rec))
 	if res["100.64.0.1.b"]["success"] != true {
 		t.Fatal(res)
@@ -256,7 +256,7 @@ func TestUploadUnknownArch(t *testing.T) {
 	s := &fakeSender{}
 	u := newUploads(t, lister(vehicle("100.64.0.2.v", "")), s, nil)
 	rec := httptest.NewRecorder()
-	u.ServeUpload(rec, multipartReq(t, []uploadFile{{"x", amdBin}}, []string{"100.64.0.2.v"}, "m"))
+	u.serveUpload(rec, multipartReq(t, []uploadFile{{"x", amdBin}}, []string{"100.64.0.2.v"}, "m"))
 	r := results(events(t, rec))["100.64.0.2.v"]
 	if r["success"] != false || r["details"] != "daemon 100.64.0.2 didn't report its architecture" {
 		t.Fatal(r)
@@ -270,7 +270,7 @@ func TestUploadDedupesAndReportsMissingVehicles(t *testing.T) {
 	s := &fakeSender{}
 	u := newUploads(t, lister(vehicle("100.64.0.1.a", "amd64")), s, nil)
 	rec := httptest.NewRecorder()
-	u.ServeUpload(rec, multipartReq(t, []uploadFile{{"x", amdBin}},
+	u.serveUpload(rec, multipartReq(t, []uploadFile{{"x", amdBin}},
 		[]string{"100.64.0.1.a", "ghost", "100.64.0.1.a", "ghost"}, "m"))
 	evs := events(t, rec)
 	if len(s.called()) != 1 {
@@ -299,7 +299,7 @@ func TestUploadRepeatedVehicleFields(t *testing.T) {
 	s := &fakeSender{}
 	u := newUploads(t, lister(vehicle("100.64.0.1.a", "amd64"), vehicle("100.64.0.1.b", "amd64")), s, nil)
 	rec := httptest.NewRecorder()
-	u.ServeUpload(rec, multipartReq(t, []uploadFile{{"x", amdBin}}, []string{"100.64.0.1.a", "100.64.0.1.b"}, "m"))
+	u.serveUpload(rec, multipartReq(t, []uploadFile{{"x", amdBin}}, []string{"100.64.0.1.a", "100.64.0.1.b"}, "m"))
 	if len(s.called()) != 2 {
 		t.Fatal(s.called())
 	}
@@ -311,7 +311,7 @@ func TestUploadListFailureIs503(t *testing.T) {
 	}
 	u := newUploads(t, l, &fakeSender{}, nil)
 	rec := httptest.NewRecorder()
-	u.ServeUpload(rec, multipartReq(t, []uploadFile{{"x", amdBin}}, []string{"v"}, "m"))
+	u.serveUpload(rec, multipartReq(t, []uploadFile{{"x", amdBin}}, []string{"v"}, "m"))
 	if rec.Code != 503 {
 		t.Fatal(rec.Code, rec.Body)
 	}
@@ -326,7 +326,7 @@ func TestUploadOneVehicleFailsOthersSucceed(t *testing.T) {
 	}}
 	u := newUploads(t, lister(vehicle("100.64.0.1.a", "amd64"), vehicle("100.64.0.1.b", "amd64")), s, nil)
 	rec := httptest.NewRecorder()
-	u.ServeUpload(rec, multipartReq(t, []uploadFile{{"x", amdBin}}, []string{"100.64.0.1.a", "100.64.0.1.b"}, "m"))
+	u.serveUpload(rec, multipartReq(t, []uploadFile{{"x", amdBin}}, []string{"100.64.0.1.a", "100.64.0.1.b"}, "m"))
 	res := results(events(t, rec))
 	if res["100.64.0.1.a"]["success"] != true || res["100.64.0.1.a"]["details"] != DetailsAlreadyLoaded {
 		t.Fatal(res)
@@ -351,7 +351,7 @@ func TestUploadClientDisconnectCancels(t *testing.T) {
 	req := multipartReq(t, []uploadFile{{"x", amdBin}}, []string{"100.64.0.1.a"}, "m").WithContext(ctx)
 	done := make(chan struct{})
 	go func() {
-		u.ServeUpload(httptest.NewRecorder(), req)
+		u.serveUpload(httptest.NewRecorder(), req)
 		close(done)
 	}()
 	<-started
@@ -370,7 +370,7 @@ func TestStreamEventOrder(t *testing.T) {
 	s := &fakeSender{}
 	u := newUploads(t, lister(vehicle("100.64.0.1.a", "amd64")), s, nil)
 	rec := httptest.NewRecorder()
-	u.ServeUpload(rec, multipartReq(t, []uploadFile{{"x", amdBin}}, []string{"100.64.0.1.a"}, "m"))
+	u.serveUpload(rec, multipartReq(t, []uploadFile{{"x", amdBin}}, []string{"100.64.0.1.a"}, "m"))
 	if ct := rec.Header().Get("Content-Type"); ct != "application/x-ndjson" {
 		t.Fatal(ct)
 	}
@@ -411,12 +411,12 @@ func TestDeployRejects(t *testing.T) {
 	s := &fakeSender{}
 	u := newUploads(t, lister(), s, nil)
 	rec := httptest.NewRecorder()
-	u.ServeDeploy(rec, deployReq(t, nil, "m"))
+	u.serveDeploy(rec, deployReq(t, nil, "m"))
 	if rec.Code != 400 || detail(t, rec) != "Select at least one vehicle" {
 		t.Fatal(rec.Code, rec.Body)
 	}
 	rec = httptest.NewRecorder()
-	u.ServeDeploy(rec, deployReq(t, []string{"v"}, "bad name"))
+	u.serveDeploy(rec, deployReq(t, []string{"v"}, "bad name"))
 	if rec.Code != 400 || !strings.Contains(detail(t, rec), "mission name must be") {
 		t.Fatal(rec.Code, rec.Body)
 	}
@@ -427,7 +427,7 @@ func TestDeploySetupFailureIs503(t *testing.T) {
 	f.registryErr = errors.New("no go")
 	u := newUploads(t, lister(), &fakeSender{}, f)
 	rec := httptest.NewRecorder()
-	u.ServeDeploy(rec, deployReq(t, []string{"v"}, "m"))
+	u.serveDeploy(rec, deployReq(t, []string{"v"}, "m"))
 	if rec.Code != 503 || !strings.Contains(detail(t, rec), "FSM compiler unavailable") {
 		t.Fatal(rec.Code, rec.Body)
 	}
@@ -443,7 +443,7 @@ func TestDeployGroupsByArchAndConfig(t *testing.T) {
 		cfgVehicle("100.64.0.2.charlie", "amd64", "A"),
 	), s, f)
 	rec := httptest.NewRecorder()
-	u.ServeDeploy(rec, deployReq(t, []string{"100.64.0.1.alpha", "100.64.0.1.bravo", "100.64.0.2.charlie"}, "m"))
+	u.serveDeploy(rec, deployReq(t, []string{"100.64.0.1.alpha", "100.64.0.1.bravo", "100.64.0.2.charlie"}, "m"))
 	if rec.Code != 200 {
 		t.Fatal(rec.Code, rec.Body)
 	}
@@ -468,7 +468,7 @@ func TestDeploySameArchDifferentConfigBuildsTwice(t *testing.T) {
 	f := newFake(t)
 	u := newUploads(t, lister(cfgVehicle("100.64.0.1.a", "arm64", "A"), cfgVehicle("100.64.0.1.b", "arm64", "B")), &fakeSender{}, f)
 	rec := httptest.NewRecorder()
-	u.ServeDeploy(rec, deployReq(t, []string{"100.64.0.1.a", "100.64.0.1.b"}, "m"))
+	u.serveDeploy(rec, deployReq(t, []string{"100.64.0.1.a", "100.64.0.1.b"}, "m"))
 	if len(f.builds) != 2 {
 		t.Fatalf("builds %d", len(f.builds))
 	}
@@ -478,7 +478,7 @@ func TestDeployBuildsThenUploads(t *testing.T) {
 	s := &fakeSender{}
 	u := newUploads(t, lister(cfgVehicle("100.64.0.1.a", "amd64", "")), s, nil)
 	rec := httptest.NewRecorder()
-	u.ServeDeploy(rec, deployReq(t, []string{"100.64.0.1.a"}, "m"))
+	u.serveDeploy(rec, deployReq(t, []string{"100.64.0.1.a"}, "m"))
 	var types []string
 	for _, e := range events(t, rec) {
 		if e["type"] == "stage" {
@@ -499,7 +499,7 @@ func TestDeployDriverErrFailsOnlyThatVehicle(t *testing.T) {
 	s := &fakeSender{}
 	u := newUploads(t, lister(bad, cfgVehicle("100.64.0.1.ok", "amd64", "A")), s, nil)
 	rec := httptest.NewRecorder()
-	u.ServeDeploy(rec, deployReq(t, []string{"100.64.0.1.bad", "100.64.0.1.ok"}, "m"))
+	u.serveDeploy(rec, deployReq(t, []string{"100.64.0.1.bad", "100.64.0.1.ok"}, "m"))
 	res := results(events(t, rec))
 	if res["100.64.0.1.bad"]["details"] != "driver config: plugin config has no driver cap" || res["100.64.0.1.bad"]["success"] != false {
 		t.Fatal(res)
@@ -515,7 +515,7 @@ func TestDeployDriverErrFailsOnlyThatVehicle(t *testing.T) {
 func TestDeployAllFailResolutionSkipsStages(t *testing.T) {
 	u := newUploads(t, lister(), &fakeSender{}, nil)
 	rec := httptest.NewRecorder()
-	u.ServeDeploy(rec, deployReq(t, []string{"ghost"}, "m"))
+	u.serveDeploy(rec, deployReq(t, []string{"ghost"}, "m"))
 	evs := events(t, rec)
 	if len(evs) != 1 || evs[0]["type"] != "result" || evs[0]["details"] != "not found" {
 		t.Fatal(evs)
@@ -533,7 +533,7 @@ func TestDeployCompileErrorsStopBeforeUpload(t *testing.T) {
 		m["name"] = "m"
 		m["start_id"] = nil
 	})
-	u.ServeDeploy(rec, httptest.NewRequest(http.MethodPost, "/api/deploy", bytes.NewReader(body)))
+	u.serveDeploy(rec, httptest.NewRequest(http.MethodPost, "/api/deploy", bytes.NewReader(body)))
 	evs := events(t, rec)
 	last := evs[len(evs)-1]
 	if last["type"] != "error" || !strings.HasPrefix(last["detail"].(string), "Build failed: ") || len(last["errors"].([]any)) == 0 {
@@ -554,7 +554,7 @@ func TestDeployStructuralErrorsComeFirst(t *testing.T) {
 		m["name"] = "m"
 		m["start_id"] = nil
 	})
-	u.ServeDeploy(rec, httptest.NewRequest(http.MethodPost, "/api/deploy", bytes.NewReader(body)))
+	u.serveDeploy(rec, httptest.NewRequest(http.MethodPost, "/api/deploy", bytes.NewReader(body)))
 	evs := events(t, rec)
 	if len(evs) != 1 || evs[0]["type"] != "error" || !strings.HasPrefix(evs[0]["detail"].(string), "Build failed: ") || len(evs[0]["errors"].([]any)) == 0 {
 		t.Fatal(evs)
@@ -575,7 +575,7 @@ func TestDeployGroupFailureUploadsNothing(t *testing.T) {
 	s := &fakeSender{}
 	u := newUploads(t, lister(cfgVehicle("100.64.0.1.a", "arm64", "A"), cfgVehicle("100.64.0.1.b", "amd64", "A")), s, f)
 	rec := httptest.NewRecorder()
-	u.ServeDeploy(rec, deployReq(t, []string{"100.64.0.1.a", "100.64.0.1.b"}, "m"))
+	u.serveDeploy(rec, deployReq(t, []string{"100.64.0.1.a", "100.64.0.1.b"}, "m"))
 	evs := events(t, rec)
 	last := evs[len(evs)-1]
 	if last["type"] != "error" {
@@ -596,7 +596,7 @@ func TestDeployCompilerFailureIsTerminalError(t *testing.T) {
 	s := &fakeSender{}
 	u := newUploads(t, lister(cfgVehicle("100.64.0.1.a", "amd64", "")), s, f)
 	rec := httptest.NewRecorder()
-	u.ServeDeploy(rec, deployReq(t, []string{"100.64.0.1.a"}, "m"))
+	u.serveDeploy(rec, deployReq(t, []string{"100.64.0.1.a"}, "m"))
 	evs := events(t, rec)
 	last := evs[len(evs)-1]
 	if last["type"] != "error" || last["detail"] != "Build failed: go build exploded" {
@@ -738,7 +738,7 @@ func TestDeployFlowLocalPerTarget(t *testing.T) {
 	s := &fakeSender{}
 	u := newFlowUploads(t, catalogLister(flowCatalog("100.64.0.1", "100.64.0.2"), flowFleet()...), s, f)
 	rec := httptest.NewRecorder()
-	u.ServeDeploy(rec, trackDeployReq(t, "100.64.0.2.yolo", charlieYolo("100.64.0.2"), "100.64.0.1.alpha", "100.64.0.1.bravo", "100.64.0.2.charlie"))
+	u.serveDeploy(rec, trackDeployReq(t, "100.64.0.2.yolo", charlieYolo("100.64.0.2"), "100.64.0.1.alpha", "100.64.0.1.bravo", "100.64.0.2.charlie"))
 	res := results(events(t, rec))
 	if c := res["100.64.0.2.charlie"]; c["success"] != true {
 		t.Fatalf("charlie %v", c)
@@ -769,7 +769,7 @@ func TestDeployFlowEngineOnOtherDaemonFailsTarget(t *testing.T) {
 	u := newFlowUploads(t, catalogLister(flowCatalog("100.64.0.1", "100.64.0.2"), flowFleet()...), s, f)
 	tpl := &flows.Template{Engines: []flows.TemplateEngine{{Name: "100.64.0.2.yolo"}}}
 	rec := httptest.NewRecorder()
-	u.ServeDeploy(rec, trackDeployReq(t, "100.64.0.2.yolo", tpl, "100.64.0.1.alpha", "100.64.0.2.charlie"))
+	u.serveDeploy(rec, trackDeployReq(t, "100.64.0.2.yolo", tpl, "100.64.0.1.alpha", "100.64.0.2.charlie"))
 	res := results(events(t, rec))
 	if a := res["100.64.0.1.alpha"]; a["success"] != false || a["details"] != "flow engine 100.64.0.2.yolo is neither on this vehicle's daemon nor on the orchestrator" {
 		t.Errorf("alpha %v", a)
@@ -788,7 +788,7 @@ func TestDeployFlowOrchestratorEngineEverywhere(t *testing.T) {
 	u := newFlowUploads(t, catalogLister(flowCatalog("100.64.0.1", "100.64.0.2"), flowFleet()...), s, f)
 	tpl := &flows.Template{Engines: []flows.TemplateEngine{{Name: "100.64.0.1.yolo"}}}
 	rec := httptest.NewRecorder()
-	u.ServeDeploy(rec, trackDeployReq(t, "100.64.0.1.yolo", tpl, "100.64.0.1.alpha", "100.64.0.2.charlie"))
+	u.serveDeploy(rec, trackDeployReq(t, "100.64.0.1.yolo", tpl, "100.64.0.1.alpha", "100.64.0.2.charlie"))
 	res := results(events(t, rec))
 	for _, v := range []string{"100.64.0.1.alpha", "100.64.0.2.charlie"} {
 		if res[v]["success"] != true {
@@ -829,7 +829,7 @@ func TestDeployFlowUnknownHostFailsDeploy(t *testing.T) {
 	u := newFlowUploads(t, catalogLister(flowCatalog("100.64.0.1"), flowFleet()...), s, f)
 	tpl := &flows.Template{Engines: []flows.TemplateEngine{{Name: "heisenberg.yolo"}}}
 	rec := httptest.NewRecorder()
-	u.ServeDeploy(rec, trackDeployReq(t, "heisenberg.yolo", tpl, "100.64.0.1.alpha"))
+	u.serveDeploy(rec, trackDeployReq(t, "heisenberg.yolo", tpl, "100.64.0.1.alpha"))
 	evs := events(t, rec)
 	if len(evs) != 1 || evs[0]["type"] != "error" || !strings.Contains(evs[0]["detail"].(string), "flow host heisenberg is not a known daemon") {
 		t.Fatal(evs)
@@ -848,7 +848,7 @@ func TestDeployFlowProducerRehomesToTarget(t *testing.T) {
 	tpl.Engines = []flows.TemplateEngine{{Name: "100.64.0.1.yolo"}}
 	tpl.Edges = []flows.TemplateEdge{{From: "100.64.0.2.telemetry", To: "100.64.0.1.yolo", Timeout: "1s"}}
 	rec := httptest.NewRecorder()
-	u.ServeDeploy(rec, trackDeployReq(t, "100.64.0.1.yolo", tpl, "100.64.0.1.alpha", "100.64.0.2.charlie"))
+	u.serveDeploy(rec, trackDeployReq(t, "100.64.0.1.yolo", tpl, "100.64.0.1.alpha", "100.64.0.2.charlie"))
 	res := results(events(t, rec))
 	for _, v := range []string{"100.64.0.1.alpha", "100.64.0.2.charlie"} {
 		if res[v]["success"] != true {
@@ -867,7 +867,7 @@ func TestDeployEngineReferenceWithoutFlow(t *testing.T) {
 	s := &fakeSender{}
 	u := newFlowUploads(t, catalogLister(flowCatalog("100.64.0.1"), flowFleet()...), s, f)
 	rec := httptest.NewRecorder()
-	u.ServeDeploy(rec, trackDeployReq(t, "yolo", nil, "100.64.0.1.alpha"))
+	u.serveDeploy(rec, trackDeployReq(t, "yolo", nil, "100.64.0.1.alpha"))
 	evs := events(t, rec)
 	if len(evs) != 1 || evs[0]["type"] != "error" || !strings.Contains(evs[0]["detail"].(string), "mission uses engine yolo in") {
 		t.Fatal(evs)
@@ -887,7 +887,7 @@ func TestDeployWithoutFlowUnchanged(t *testing.T) {
 		cfgVehicle("100.64.0.2.charlie", "amd64", "A"),
 	), s, f)
 	rec := httptest.NewRecorder()
-	u.ServeDeploy(rec, deployReq(t, []string{"100.64.0.1.alpha", "100.64.0.1.bravo", "100.64.0.2.charlie"}, "m"))
+	u.serveDeploy(rec, deployReq(t, []string{"100.64.0.1.alpha", "100.64.0.1.bravo", "100.64.0.2.charlie"}, "m"))
 	if len(f.builds) != 2 {
 		t.Fatalf("builds %d", len(f.builds))
 	}

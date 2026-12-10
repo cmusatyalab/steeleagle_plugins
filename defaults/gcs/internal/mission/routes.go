@@ -12,6 +12,7 @@ import (
 
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/fleet"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/flows"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 	"github.com/rs/zerolog"
 )
 
@@ -159,7 +160,7 @@ func (s *Service) scopedState(ctx context.Context, plugin []byte) (*State, error
 func (s *Service) vehiclePlugin(w http.ResponseWriter, r *http.Request, name string) ([]byte, bool) {
 	plugin, status, err := s.lookupVehiclePlugin(r.Context(), name)
 	if err != nil {
-		writeError(w, status, err.Error())
+		httpapi.Error(w, status, err.Error())
 		return nil, false
 	}
 	return plugin, true
@@ -195,29 +196,46 @@ type graphRequest struct {
 	Vehicle string          `json:"vehicle"`
 }
 
+// decodeBody reads a mission route's JSON body into v. It is not
+// httpapi.Decode, for three reasons the Plan page relies on: numbers are
+// kept as written (UseNumber), so an integer param's digits reach the DSL
+// unrounded; the limit is maxBodySize, since a graph carries its GeoJSON;
+// and a body that can't be read is a 422, as every other rejected mission
+// is.
 func decodeBody(w http.ResponseWriter, r *http.Request, v any) bool {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodySize))
 	dec.UseNumber()
 	if err := dec.Decode(v); err != nil {
-		writeError(w, http.StatusUnprocessableEntity, "invalid request: "+err.Error())
+		httpapi.Error(w, http.StatusUnprocessableEntity, "invalid request: "+err.Error())
 		return false
 	}
 	return true
+}
+
+// Routes returns the Plan page's compiler routes, which need no daemon.
+func (s *Service) Routes() []httpapi.Route {
+	return []httpapi.Route{
+		{Pattern: "GET /api/schema", Handler: s.serveSchema},
+		{Pattern: "POST /api/compile", Handler: s.serveCompile},
+		{Pattern: "POST /api/render_dsl", Handler: s.serveRenderDSL},
+		{Pattern: "POST /api/parse_dsl", Handler: s.serveParseDSL},
+		{Pattern: "POST /api/build", Handler: s.serveBuild},
+	}
 }
 
 // ready503 returns the ready state, or writes a 503 and returns nil.
 func (s *Service) ready503(w http.ResponseWriter, r *http.Request) *State {
 	st, err := s.Ready(r.Context())
 	if err != nil {
-		writeError(w, http.StatusServiceUnavailable, err.Error())
+		httpapi.Error(w, http.StatusServiceUnavailable, err.Error())
 		return nil
 	}
 	return st
 }
 
-// ServeSchema serves GET /api/schema; ?refresh=1 reloads the registry, and
+// serveSchema serves GET /api/schema; ?refresh=1 reloads the registry, and
 // ?vehicle=<name> gives the types that vehicle's driver cap supports.
-func (s *Service) ServeSchema(w http.ResponseWriter, r *http.Request) {
+func (s *Service) serveSchema(w http.ResponseWriter, r *http.Request) {
 	st := s.ready503(w, r)
 	if st == nil {
 		return
@@ -225,7 +243,7 @@ func (s *Service) ServeSchema(w http.ResponseWriter, r *http.Request) {
 	if q := r.URL.Query().Get("refresh"); q != "" && q != "0" && q != "false" {
 		fresh, err := s.load(r.Context(), nil)
 		if err != nil {
-			writeError(w, http.StatusServiceUnavailable, "Reloading the schema failed: "+err.Error())
+			httpapi.Error(w, http.StatusServiceUnavailable, "Reloading the schema failed: "+err.Error())
 			return
 		}
 		s.mu.Lock()
@@ -241,16 +259,16 @@ func (s *Service) ServeSchema(w http.ResponseWriter, r *http.Request) {
 		}
 		var err error
 		if st, err = s.scopedState(r.Context(), plugin); err != nil {
-			writeError(w, http.StatusServiceUnavailable, fmt.Sprintf("Loading the types of %s failed: %v", name, err))
+			httpapi.Error(w, http.StatusServiceUnavailable, fmt.Sprintf("Loading the types of %s failed: %v", name, err))
 			return
 		}
 	}
-	writeJSON(w, http.StatusOK, st.Schema)
+	httpapi.JSON(w, http.StatusOK, st.Schema)
 }
 
-// ServeCompile serves POST /api/compile: a check build for amd64, with the
+// serveCompile serves POST /api/compile: a check build for amd64, with the
 // driver config of the request's vehicle if it names one.
-func (s *Service) ServeCompile(w http.ResponseWriter, r *http.Request) {
+func (s *Service) serveCompile(w http.ResponseWriter, r *http.Request) {
 	if s.ready503(w, r) == nil {
 		return
 	}
@@ -262,31 +280,31 @@ func (s *Service) ServeCompile(w http.ResponseWriter, r *http.Request) {
 	target, bindings, status, err := s.validationTarget(r.Context(), plan, g.Graph)
 	if err != nil {
 		if status == http.StatusOK {
-			writeJSON(w, status, map[string]any{"errors": []GraphError{{Message: err.Error()}}})
+			httpapi.JSON(w, status, map[string]any{"errors": []GraphError{{Message: err.Error()}}})
 		} else {
-			writeError(w, status, err.Error())
+			httpapi.Error(w, status, err.Error())
 		}
 		return
 	}
 	st, err := s.planningState(r.Context(), target)
 	if err != nil {
-		writeError(w, http.StatusServiceUnavailable, err.Error())
+		httpapi.Error(w, http.StatusServiceUnavailable, err.Error())
 		return
 	}
 	if issues := bindingErrors(g.Graph, st.Index, plan, bindings.forRegistry(st.Index), false); len(issues) > 0 {
-		writeJSON(w, http.StatusOK, map[string]any{"errors": issues})
+		httpapi.JSON(w, http.StatusOK, map[string]any{"errors": issues})
 		return
 	}
 	_, errs, err := s.CompileGraph(r.Context(), g.Graph, []BuildTarget{target})
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		httpapi.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	if len(errs) > 0 {
-		writeJSON(w, http.StatusOK, map[string]any{"errors": errs})
+		httpapi.JSON(w, http.StatusOK, map[string]any{"errors": errs})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	httpapi.JSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 // resolveForValidate checks the flow and resolves it for the vehicle it was
@@ -360,10 +378,10 @@ func flowEngineAliases(flow *flows.Template, names map[string]string) map[string
 	return aliases
 }
 
-// ServeRenderDSL serves POST /api/render_dsl. With a flow, engines are named
+// serveRenderDSL serves POST /api/render_dsl. With a flow, engines are named
 // as in the mission of the flow's vehicle. Otherwise their names are quoted
 // so that editing or importing the DSL preserves them verbatim.
-func (s *Service) ServeRenderDSL(w http.ResponseWriter, r *http.Request) {
+func (s *Service) serveRenderDSL(w http.ResponseWriter, r *http.Request) {
 	st := s.ready503(w, r)
 	if st == nil {
 		return
@@ -374,7 +392,7 @@ func (s *Service) ServeRenderDSL(w http.ResponseWriter, r *http.Request) {
 	}
 	engines, status, err := s.flowEngineNames(r.Context(), g.Flow)
 	if err != nil {
-		writeError(w, status, err.Error())
+		httpapi.Error(w, status, err.Error())
 		return
 	}
 	mode := previewEngineNames
@@ -385,16 +403,16 @@ func (s *Service) ServeRenderDSL(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		var dsl string
 		if dsl, err = AstToDSL(ast); err == nil {
-			writeJSON(w, http.StatusOK, map[string]any{"dsl": dsl})
+			httpapi.JSON(w, http.StatusOK, map[string]any{"dsl": dsl})
 			return
 		}
 	}
-	writeError(w, http.StatusUnprocessableEntity, err.Error())
+	httpapi.Error(w, http.StatusUnprocessableEntity, err.Error())
 }
 
-// ServeParseDSL serves POST /api/parse_dsl. With a flow, engine idents are
-// mapped back to the flow's template names, inverting ServeRenderDSL.
-func (s *Service) ServeParseDSL(w http.ResponseWriter, r *http.Request) {
+// serveParseDSL serves POST /api/parse_dsl. With a flow, engine idents are
+// mapped back to the flow's template names, inverting serveRenderDSL.
+func (s *Service) serveParseDSL(w http.ResponseWriter, r *http.Request) {
 	st := s.ready503(w, r)
 	if st == nil {
 		return
@@ -410,7 +428,7 @@ func (s *Service) ServeParseDSL(w http.ResponseWriter, r *http.Request) {
 	dsl, upgrade := UpgradeLegacyDSL(req.DSL)
 	ast, err := ParseDSL(dsl)
 	if err != nil {
-		writeError(w, http.StatusUnprocessableEntity, err.Error())
+		httpapi.Error(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
 	var graph map[string]any
@@ -421,19 +439,19 @@ func (s *Service) ServeParseDSL(w http.ResponseWriter, r *http.Request) {
 		}
 		target, status, err := s.planningTarget(r.Context(), plan)
 		if err != nil {
-			writeError(w, status, err.Error())
+			httpapi.Error(w, status, err.Error())
 			return
 		}
 		st, err = s.planningState(r.Context(), target)
 		if err != nil {
-			writeError(w, http.StatusServiceUnavailable, err.Error())
+			httpapi.Error(w, http.StatusServiceUnavailable, err.Error())
 			return
 		}
 		target, bindings, _, flowErr := s.resolvePlanningFlow(r.Context(), plan, Graph{}, target)
 		graph = astToGraph(ast, st.Index, flowEngineAliases(plan.Flow, target.Engines), false)
 		g, err := graphFromParsed(graph)
 		if err != nil {
-			writeError(w, http.StatusInternalServerError, err.Error())
+			httpapi.Error(w, http.StatusInternalServerError, err.Error())
 			return
 		}
 		bindings = bindings.forRegistry(st.Index)
@@ -443,7 +461,7 @@ func (s *Service) ServeParseDSL(w http.ResponseWriter, r *http.Request) {
 	} else {
 		engines, status, err := s.flowEngineNames(r.Context(), req.Flow)
 		if status == http.StatusServiceUnavailable {
-			writeError(w, status, err.Error())
+			httpapi.Error(w, status, err.Error())
 			return
 		}
 		var idents map[string]string // ident suffix -> template name
@@ -482,13 +500,13 @@ func (s *Service) ServeParseDSL(w http.ResponseWriter, r *http.Request) {
 		warnings = append(warnings, "Imports not in the GCS configuration are ignored when compiling: "+strings.Join(extra, ", "))
 	}
 	graph["warnings"] = warnings
-	writeJSON(w, http.StatusOK, graph)
+	httpapi.JSON(w, http.StatusOK, graph)
 }
 
-// ServeBuild serves POST /api/build: the binary for one architecture, with
+// serveBuild serves POST /api/build: the binary for one architecture, with
 // the driver config of the request's vehicle if it names one and the flow
 // resolved as for Validate if it has one.
-func (s *Service) ServeBuild(w http.ResponseWriter, r *http.Request) {
+func (s *Service) serveBuild(w http.ResponseWriter, r *http.Request) {
 	if s.ready503(w, r) == nil {
 		return
 	}
@@ -497,23 +515,23 @@ func (s *Service) ServeBuild(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Arch != "amd64" && req.Arch != "arm64" {
-		writeError(w, http.StatusUnprocessableEntity, "arch must be amd64 or arm64")
+		httpapi.Error(w, http.StatusUnprocessableEntity, "arch must be amd64 or arm64")
 		return
 	}
 	plan := PlanningContext{Vehicle: req.Vehicle, Flow: req.Flow, GeoJSON: req.GeoJSON}
 	target, bindings, status, err := s.validationTarget(r.Context(), plan, req.Graph)
 	if err != nil {
 		if status == http.StatusOK {
-			writeError(w, http.StatusUnprocessableEntity, fmt.Sprintf("Build failed for %s: %s", req.Arch, err))
+			httpapi.Error(w, http.StatusUnprocessableEntity, fmt.Sprintf("Build failed for %s: %s", req.Arch, err))
 		} else {
-			writeError(w, status, err.Error())
+			httpapi.Error(w, status, err.Error())
 		}
 		return
 	}
 	target.Key, target.Arch = req.Arch, req.Arch
 	st, err := s.planningState(r.Context(), target)
 	if err != nil {
-		writeError(w, http.StatusServiceUnavailable, err.Error())
+		httpapi.Error(w, http.StatusServiceUnavailable, err.Error())
 		return
 	}
 	errs := bindingErrors(req.Graph, st.Index, plan, bindings.forRegistry(st.Index), false)
@@ -522,7 +540,7 @@ func (s *Service) ServeBuild(w http.ResponseWriter, r *http.Request) {
 		bins, errs, err = s.CompileGraph(r.Context(), req.Graph, []BuildTarget{target})
 	}
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		httpapi.Error(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	if len(errs) > 0 {
@@ -530,7 +548,7 @@ func (s *Service) ServeBuild(w http.ResponseWriter, r *http.Request) {
 		for i, e := range errs {
 			msgs[i] = e.Message
 		}
-		writeError(w, http.StatusUnprocessableEntity, fmt.Sprintf("Build failed for %s: %s", req.Arch, strings.Join(msgs, "; ")))
+		httpapi.Error(w, http.StatusUnprocessableEntity, fmt.Sprintf("Build failed for %s: %s", req.Arch, strings.Join(msgs, "; ")))
 		return
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
@@ -656,14 +674,4 @@ func mergeErrors(targets []BuildTarget, perTarget [][]GraphError) []GraphError {
 		}
 	}
 	return out
-}
-
-func writeError(w http.ResponseWriter, code int, detail string) {
-	writeJSON(w, code, map[string]string{"detail": detail})
-}
-
-func writeJSON(w http.ResponseWriter, code int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(v)
 }

@@ -1,5 +1,3 @@
-// Package mission holds the GCS's mission-graph model and the checks run on
-// graphs and uploaded mission binaries.
 package mission
 
 import (

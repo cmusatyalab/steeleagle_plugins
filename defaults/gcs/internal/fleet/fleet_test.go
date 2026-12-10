@@ -108,6 +108,36 @@ func TestListEncoders(t *testing.T) {
 	}
 }
 
+// TestListFindsEncoderByBarePluginName checks that the encoder is found
+// whether the daemon names its plugin with or without ".plugin.toml" (the
+// daemon names a package's plugins after their files without it), and that
+// other plugins of the h264 package are not the encoder.
+func TestListFindsEncoderByBarePluginName(t *testing.T) {
+	const h264 = "github.com/cmusatyalab/steeleagle_plugins//defaults/h264"
+	engine := func(name, plugin string) *daemonpb.Service {
+		return daemonpb.Service_builder{
+			Name: name, Category: daemonpb.ServiceCategory_SERVICE_CATEGORY_ENGINE,
+			Plugin: plugin, Uri: h264, Running: true,
+		}.Build()
+	}
+	d := newFakeDaemon(t)
+	d.services = []*daemonpb.Service{
+		engine("100.64.1.5.enc", "encoder"),
+		engine("100.64.1.6.enc", "encoder.plugin.toml"),
+		engine("100.64.1.7.enc", "encoder2"),
+		engine("100.64.1.8.enc", "encoder2.plugin.toml"),
+		engine("100.64.1.9.enc", "x.plugin.toml"),
+	}
+	snap, err := List(context.Background(), daemonpb.NewDaemonServiceClient(d.conn()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"100.64.1.5": "100.64.1.5.enc", "100.64.1.6": "100.64.1.6.enc"}
+	if !reflect.DeepEqual(snap.Encoders, want) {
+		t.Errorf("Encoders = %v, want %v", snap.Encoders, want)
+	}
+}
+
 func TestListUnavailable(t *testing.T) {
 	d := newFakeDaemon(t)
 	d.remotes = []*daemonpb.Daemon{

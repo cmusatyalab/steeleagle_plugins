@@ -20,6 +20,7 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -195,21 +196,21 @@ func run(engine, daemon, web, rawArgs string, log zerolog.Logger) error {
 	// telemetry the GCS receives; without a daemon there are none.
 	pinStore := pins.NewStore()
 	poses := pins.NewPoseHistory()
-	vehicles := noDaemonHandler()
-	var fleetFlows *fleet.Flows
+	vehicles := httpapi.Unavailable((&fleet.Vehicles{}).Routes(), errNoDaemon.Error())
+	var tracker *fleet.Tracker
 	// Everything that lists the daemon's services shares one listing
 	var daemonClient daemonpb.DaemonServiceClient
 	if conn != nil {
 		daemonClient = fleet.NewCachedDaemon(daemonpb.NewDaemonServiceClient(conn), listCacheTTL, listTimeout)
-		fleetFlows = fleet.NewFlows(conn, fleet.FlowSpec{Engine: engine}, log)
-		controller.OnHold(fleetFlows.PushAfterHold)
-		controller.OnStart(fleetFlows.MissionStarted)
+		tracker = fleet.NewTracker(conn, fleet.FlowSpec{Engine: engine}, log)
+		controller.OnHold(tracker.PushAfterHold)
+		controller.OnStart(tracker.MissionStarted)
 		// A vehicle is AUTO from when its mission starts until it is stopped
 		// or held
-		controller.OnStarted(func(vs []string) { fleetFlows.SetAuto(vs, true) })
-		controller.OnStopped(func(vs []string) { fleetFlows.SetAuto(vs, false) })
+		controller.OnStarted(func(vs []string) { tracker.SetAuto(vs, true) })
+		controller.OnStopped(func(vs []string) { tracker.SetAuto(vs, false) })
 		controlRoutes = controller.Routes()
-		vehicles = http.HandlerFunc(fleet.NewVehicles(daemonClient, fleetFlows, log).ServeVehicles)
+		vehicles = fleet.NewVehicles(daemonClient, tracker, log).Routes()
 	}
 
 	cfg, err := mission.ResolveConfig(a.Compiler)
@@ -225,7 +226,7 @@ func run(engine, daemon, web, rawArgs string, log zerolog.Logger) error {
 	if conn != nil {
 		gcsHostname = daemonHostname(context.Background(), daemonClient, log)
 	}
-	var list mission.Lister
+	var list flows.Lister
 	var catalog mission.CatalogFunc
 	var running mission.VehiclesFunc
 	if conn != nil {
@@ -239,17 +240,16 @@ func run(engine, daemon, web, rawArgs string, log zerolog.Logger) error {
 			return vs, err
 		}
 	}
-	missions := missionRoutes{svc: mission.NewService(compiler, cfg, gcsIP, catalog, running, log), upload: noDaemonHandler(), deploy: noDaemonHandler(), pushFlow: noDaemonHandler(), catalog: noDaemonHandler()}
+	missions := mission.NewService(compiler, cfg, gcsIP, catalog, running, log)
 	defaultFlow := flows.DefaultFlow{Path: filesPath(a.DefaultFlow), Vehicle: a.DefaultFlowVehicle,
 		Started: strconv.FormatInt(time.Now().UnixNano(), 36)}
-	missions.defaultFlow = defaultFlow
+	var uploads *mission.Uploads
+	var flowHandler *flows.Handler
 	if conn != nil {
-		uploads := mission.NewUploads(list, mission.NewSender(conn, 1<<20, 30*time.Second), missions.svc, log)
-		missions.upload = http.HandlerFunc(uploads.ServeUpload)
-		missions.deploy = http.HandlerFunc(uploads.ServeDeploy)
-		missions.pushFlow = http.HandlerFunc(mission.NewFlowPush(list, fleetFlows, gcsIP, log).ServePushFlow)
-		missions.catalog = http.HandlerFunc(flows.NewCatalogHandler(daemonClient, gcsIP, gcsHostname).ServeCatalog)
+		uploads = mission.NewUploads(list, mission.NewSender(conn, 1<<20, 30*time.Second), missions, log)
+		flowHandler = flows.NewHandler(daemonClient, list, tracker, gcsIP, gcsHostname, log)
 	}
+	plan := planRoutes(missions, uploads, flowHandler, defaultFlow)
 
 	daemonsRoutes := httpapi.Unavailable((&daemons.Handler{}).Routes(), errNoDaemon.Error())
 	var daemonConfigs metrics.DaemonConfigs = noDaemonConfigs{}
@@ -290,10 +290,10 @@ func run(engine, daemon, web, rawArgs string, log zerolog.Logger) error {
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	register, inference := registerAI(ctx, engine, a.AI, missions.svc, hub, log)
+	register, inference := registerAI(ctx, engine, a.AI, missions, hub, log)
 	if inference != nil {
 		defer inference.Close()
-		wireInference(inference, conn, catalog, flowOf, missions.svc, gcsIP, results)
+		wireInference(inference, conn, catalog, flowOf, missions, gcsIP, results)
 		if defaultFlow.Path != "" && catalog != nil {
 			// Inferred missions plan with the default flow, not whatever the
 			// Flow Builder in some browser has
@@ -319,7 +319,7 @@ func run(engine, daemon, web, rawArgs string, log zerolog.Logger) error {
 		return err
 	}
 	server := &http.Server{
-		Handler:           newHandler(hub, controlRoutes, vehicles, missions, daemonsRoutes, metricsRoutes, pinStore, uiConfig{Mapbox: mapbox}, web, log, register),
+		Handler:           newHandler(hub, controlRoutes, vehicles, plan, daemonsRoutes, metricsRoutes, pinStore, uiConfig{Mapbox: mapbox}, web, log, register),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	errs := make(chan error, 2)
@@ -341,13 +341,13 @@ func run(engine, daemon, web, rawArgs string, log zerolog.Logger) error {
 			}
 			hub.Publish(msg)
 		}
-		if fleetFlows != nil {
+		if tracker != nil {
 			next := publish
 			publish = func(msg feed.Message) {
 				if msg.Telemetry != nil {
-					fleetFlows.ReceivedTelemetry(msg.Vehicle, msg.Telemetry)
+					tracker.ReceivedTelemetry(msg.Vehicle, msg.Telemetry)
 				} else {
-					fleetFlows.ReceivedFrame(msg.Vehicle)
+					tracker.ReceivedFrame(msg.Vehicle)
 				}
 				next(msg)
 			}
@@ -416,7 +416,7 @@ func (c listedClient) ListServices(context.Context, *daemonpb.ListServicesReques
 // daemonLister lists the running vehicles and the flow catalog from one
 // ListServices call. gcsIP and gcsHostname are the IP and hostname of the
 // GCS's own daemon.
-func daemonLister(c daemonpb.DaemonServiceClient, gcsIP, gcsHostname string) mission.Lister {
+func daemonLister(c daemonpb.DaemonServiceClient, gcsIP, gcsHostname string) flows.Lister {
 	return func(ctx context.Context) ([]fleet.Vehicle, flows.Catalog, error) {
 		resp, err := c.ListServices(ctx, &daemonpb.ListServicesRequest{})
 		if err != nil {
@@ -462,15 +462,6 @@ func grpcConn(conn *grpc.ClientConn) grpc.ClientConnInterface {
 	return conn
 }
 
-// noDaemonHandler answers that the GCS can't reach a daemon.
-func noDaemonHandler() http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusServiceUnavailable)
-		fmt.Fprintln(w, `{"detail":"the GCS has no connection to the daemon"}`)
-	})
-}
-
 // unavailableCompiler is the compiler when its config can't be resolved: it
 // fails every call with that error, so the compiler routes say why.
 type unavailableCompiler struct{ err error }
@@ -483,17 +474,21 @@ func (c unavailableCompiler) Build(context.Context, mission.BuildRequest) ([]byt
 	return nil, c.err
 }
 
-// missionRoutes are what the mission routes are served by. upload, deploy
-// and pushFlow need the daemon.
-type missionRoutes struct {
-	svc            *mission.Service
-	upload, deploy http.Handler
-	// pushFlow sets the Flow Builder's flow on its vehicle.
-	pushFlow http.Handler
-	// catalog serves the flow catalog.
-	catalog http.Handler
-	// defaultFlow serves the flow the Flow Builder starts with; nil for none.
-	defaultFlow http.Handler
+// planRoutes returns the Plan page's routes: the compiler's (missions),
+// which need no daemon; uploading and deploying missions (uploads), and the
+// flow catalog and pushing a flow (flowHandler), which do, and answer 503
+// when they are nil, as they are without a daemon; and the Flow Builder's
+// routes that need no daemon, with def as its default flow.
+func planRoutes(missions *mission.Service, uploads *mission.Uploads, flowHandler *flows.Handler, def flows.DefaultFlow) []httpapi.Route {
+	uploadRoutes := httpapi.Unavailable((&mission.Uploads{}).Routes(), errNoDaemon.Error())
+	if uploads != nil {
+		uploadRoutes = uploads.Routes()
+	}
+	flowRoutes := httpapi.Unavailable((&flows.Handler{}).Routes(), errNoDaemon.Error())
+	if flowHandler != nil {
+		flowRoutes = flowHandler.Routes()
+	}
+	return slices.Concat(missions.Routes(), uploadRoutes, flowRoutes, flows.OfflineRoutes(def))
 }
 
 // newMetricsRoutes are the Metrics page's routes, targets (the daemons
@@ -531,9 +526,9 @@ type uiConfig struct {
 
 // newHandler serves the API (see registerAPI, in routes.go), and the web UI
 // from the directory web.
-func newHandler(hub *rtc.Hub, control []httpapi.Route, vehicles http.Handler, missions missionRoutes, orchestration []httpapi.Route, metricsRoutes map[string]http.Handler, pinStore *pins.Store, ui uiConfig, web string, log zerolog.Logger, extensions ...func(httpapi.Mux)) http.Handler {
+func newHandler(hub *rtc.Hub, control, vehicles, plan, orchestration []httpapi.Route, metricsRoutes map[string]http.Handler, pinStore *pins.Store, ui uiConfig, web string, log zerolog.Logger, extensions ...func(httpapi.Mux)) http.Handler {
 	mux := http.NewServeMux()
-	registerAPI(mux, hub, control, vehicles, missions, orchestration, metricsRoutes, pinStore, ui, log, extensions...)
+	registerAPI(mux, hub, control, vehicles, plan, orchestration, metricsRoutes, pinStore, ui, log, extensions...)
 	if _, err := os.Stat(filepath.Join(web, "index.html")); err != nil {
 		log.Warn().Err(err).Str("web", web).Msg("no web UI to serve; serving only the API")
 		return mux

@@ -12,12 +12,9 @@ import (
 
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/fleet"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/flows"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 	"github.com/rs/zerolog"
 )
-
-// Lister lists the running vehicles and the flow catalog, from one listing
-// of the daemon's services.
-type Lister func(ctx context.Context) ([]fleet.Vehicle, flows.Catalog, error)
 
 // VehicleSender uploads a mission to one vehicle and loads it; *Sender is
 // one. An error's text is the vehicle's result.
@@ -27,7 +24,7 @@ type VehicleSender interface {
 
 // Uploads serves the mission upload and deploy routes, which stream NDJSON.
 type Uploads struct {
-	list    Lister
+	list    flows.Lister
 	send    VehicleSender
 	svc     *Service
 	log     zerolog.Logger
@@ -36,8 +33,18 @@ type Uploads struct {
 
 // NewUploads returns Uploads that resolve vehicles and flows with list, send
 // missions with send, and compile deployed graphs with svc.
-func NewUploads(list Lister, send VehicleSender, svc *Service, log zerolog.Logger) *Uploads {
+func NewUploads(list flows.Lister, send VehicleSender, svc *Service, log zerolog.Logger) *Uploads {
 	return &Uploads{list: list, send: send, svc: svc, log: log, maxSize: MaxMissionSize}
+}
+
+// Routes returns the upload and deploy routes, which need the daemon. It
+// reads nothing of u, so a zero Uploads lists them, e.g. for
+// httpapi.Unavailable.
+func (u *Uploads) Routes() []httpapi.Route {
+	return []httpapi.Route{
+		{Pattern: "POST /api/upload", Handler: u.serveUpload},
+		{Pattern: "POST /api/deploy", Handler: u.serveDeploy},
+	}
 }
 
 // stream writes NDJSON events, one flushed line each, safe for concurrent use.
@@ -93,7 +100,7 @@ func dedupe(in []string) []string {
 func (u *Uploads) listVehicles(w http.ResponseWriter, r *http.Request) (map[string]fleet.Vehicle, flows.Catalog) {
 	vs, cat, err := u.list(r.Context())
 	if err != nil {
-		writeError(w, http.StatusServiceUnavailable, "Cannot list vehicles: "+err.Error())
+		httpapi.Error(w, http.StatusServiceUnavailable, "Cannot list vehicles: "+err.Error())
 		return nil, flows.Catalog{}
 	}
 	by := make(map[string]fleet.Vehicle, len(vs))
@@ -143,57 +150,57 @@ func (u *Uploads) sendAll(ctx context.Context, st *stream, name string, jobs []j
 	wg.Wait()
 }
 
-// ServeUpload serves POST /api/upload: multipart "files" (at most two
+// serveUpload serves POST /api/upload: multipart "files" (at most two
 // binaries, one per architecture), "vehicles" and "name".
-func (u *Uploads) ServeUpload(w http.ResponseWriter, r *http.Request) {
+func (u *Uploads) serveUpload(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseMultipartForm(2*int64(u.maxSize) + 1<<20); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid upload: "+err.Error())
+		httpapi.Error(w, http.StatusBadRequest, "invalid upload: "+err.Error())
 		return
 	}
 	defer r.MultipartForm.RemoveAll()
 	vehicles := dedupe(r.MultipartForm.Value["vehicles"])
 	if len(vehicles) == 0 {
-		writeError(w, http.StatusBadRequest, "Select at least one vehicle")
+		httpapi.Error(w, http.StatusBadRequest, "Select at least one vehicle")
 		return
 	}
 	name := r.FormValue("name")
 	if err := ValidName(name); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		httpapi.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	headers := r.MultipartForm.File["files"]
 	if len(headers) > 2 {
-		writeError(w, http.StatusBadRequest, "At most two mission binaries (one per architecture) can be uploaded at once")
+		httpapi.Error(w, http.StatusBadRequest, "At most two mission binaries (one per architecture) can be uploaded at once")
 		return
 	}
 	if len(headers) == 0 {
-		writeError(w, http.StatusBadRequest, "Select at least one mission binary")
+		httpapi.Error(w, http.StatusBadRequest, "Select at least one mission binary")
 		return
 	}
 	variants := map[string][]byte{}
 	for _, h := range headers {
 		f, err := h.Open()
 		if err != nil {
-			writeError(w, http.StatusBadRequest, h.Filename+": "+err.Error())
+			httpapi.Error(w, http.StatusBadRequest, h.Filename+": "+err.Error())
 			return
 		}
 		data, err := io.ReadAll(io.LimitReader(f, int64(u.maxSize)+1))
 		f.Close()
 		if err != nil {
-			writeError(w, http.StatusBadRequest, h.Filename+": "+err.Error())
+			httpapi.Error(w, http.StatusBadRequest, h.Filename+": "+err.Error())
 			return
 		}
 		if len(data) > u.maxSize {
-			writeError(w, http.StatusBadRequest, fmt.Sprintf("%s is larger than the %d MiB limit", h.Filename, u.maxSize>>20))
+			httpapi.Error(w, http.StatusBadRequest, fmt.Sprintf("%s is larger than the %d MiB limit", h.Filename, u.maxSize>>20))
 			return
 		}
 		arch, err := ElfArch(data)
 		if err != nil {
-			writeError(w, http.StatusBadRequest, h.Filename+": "+err.Error())
+			httpapi.Error(w, http.StatusBadRequest, h.Filename+": "+err.Error())
 			return
 		}
 		if _, dup := variants[arch]; dup {
-			writeError(w, http.StatusBadRequest, fmt.Sprintf("Two files were built for %s; upload at most one per architecture", arch))
+			httpapi.Error(w, http.StatusBadRequest, fmt.Sprintf("Two files were built for %s; upload at most one per architecture", arch))
 			return
 		}
 		variants[arch] = data
@@ -238,38 +245,26 @@ func buildFailed(st *stream, errs []GraphError) {
 	st.emit(map[string]any{"type": "error", "detail": "Build failed: " + strings.Join(msgs, "; "), "errors": errs})
 }
 
-// cameraNames returns the names of the vehicle's cameras, empty (not nil)
-// if it has none.
-func cameraNames(v fleet.Vehicle) []string {
-	names := []string{}
-	if v.Driver != nil {
-		for _, c := range v.Driver.Cameras {
-			names = append(names, c.Name)
-		}
-	}
-	return names
-}
-
-// ServeDeploy serves POST /api/deploy: it builds the graph for the
+// serveDeploy serves POST /api/deploy: it builds the graph for the
 // architecture and driver config of each vehicle, with the request's flow
 // resolved for it, then uploads. If any build fails nothing is uploaded.
-func (u *Uploads) ServeDeploy(w http.ResponseWriter, r *http.Request) {
+func (u *Uploads) serveDeploy(w http.ResponseWriter, r *http.Request) {
 	var req deployRequest
 	if !decodeBody(w, r, &req) {
 		return
 	}
 	vehicles := dedupe(req.Vehicles)
 	if len(vehicles) == 0 {
-		writeError(w, http.StatusBadRequest, "Select at least one vehicle")
+		httpapi.Error(w, http.StatusBadRequest, "Select at least one vehicle")
 		return
 	}
 	if err := ValidName(req.Name); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		httpapi.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	ready, err := u.svc.Ready(r.Context())
 	if err != nil {
-		writeError(w, http.StatusServiceUnavailable, err.Error())
+		httpapi.Error(w, http.StatusServiceUnavailable, err.Error())
 		return
 	}
 	by, cat := u.listVehicles(w, r)
@@ -328,7 +323,7 @@ func (u *Uploads) ServeDeploy(w http.ResponseWriter, r *http.Request) {
 		}
 		var res flows.Resolved
 		if err == nil && hasFlow {
-			res, err = req.Flow.Resolve(cat, u.svc.gcsIP, v, cameraNames(v), req.Name, roles)
+			res, err = req.Flow.Resolve(cat, u.svc.gcsIP, v, v.CameraNames(), req.Name, roles)
 		}
 		if err != nil {
 			st.result(n, err, "")

@@ -1,6 +1,16 @@
 // Package flows builds what the Flow Builder needs from the daemon: the
 // catalog of the vehicles and engines on each daemon, with the streams the
-// vehicles produce and the types the engines accept and emit.
+// vehicles produce and the types the engines accept and emit. It serves every
+// /api/flows/* route: Handler.Routes those that need the daemon, and
+// OfflineRoutes those that don't.
+//
+//   - catalog.go: the catalog (BuildCatalog), and GET /api/flows/catalog;
+//     plugin.go: what a plugin's config says its streams and types are.
+//   - template.go: the Flow Builder's flow (Template), and resolving it into
+//     a vehicle's flow config; hosts.go: the hosts its names start with.
+//   - push.go: POST /api/flows/push, setting a flow on its vehicle.
+//   - default.go: the flow the Flow Builder starts with (DefaultFlow).
+//   - routes.go: the route tables, and POST /api/flows/from_toml.
 package flows
 
 import (

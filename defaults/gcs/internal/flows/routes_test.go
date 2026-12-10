@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 )
 
 const exampleFlowTOML = `[[producers]]
@@ -27,7 +29,7 @@ func fromTOML(t *testing.T, doc string) *httptest.ResponseRecorder {
 	t.Helper()
 	body, _ := json.Marshal(map[string]string{"toml": doc})
 	rec := httptest.NewRecorder()
-	ServeFromTOML(rec, httptest.NewRequest(http.MethodPost, "/api/flows/from_toml", strings.NewReader(string(body))))
+	serveFromTOML(rec, httptest.NewRequest(http.MethodPost, "/api/flows/from_toml", strings.NewReader(string(body))))
 	return rec
 }
 
@@ -72,8 +74,33 @@ func TestFromTomlRouteRejects(t *testing.T) {
 
 func TestFromTomlRouteBadRequest(t *testing.T) {
 	rec := httptest.NewRecorder()
-	ServeFromTOML(rec, httptest.NewRequest(http.MethodPost, "/api/flows/from_toml", strings.NewReader("not json")))
+	serveFromTOML(rec, httptest.NewRequest(http.MethodPost, "/api/flows/from_toml", strings.NewReader("not json")))
 	if rec.Code != http.StatusBadRequest {
 		t.Errorf("status %d", rec.Code)
+	}
+}
+
+func patterns(routes []httpapi.Route) []string {
+	var out []string
+	for _, r := range routes {
+		out = append(out, r.Pattern)
+	}
+	return out
+}
+
+// TestHandlerRoutes checks the routes that need the daemon; a zero Handler
+// lists them, for answering them with 503 when the GCS has none.
+func TestHandlerRoutes(t *testing.T) {
+	want := []string{"GET /api/flows/catalog", "POST /api/flows/push"}
+	if got := patterns((&Handler{}).Routes()); !reflect.DeepEqual(got, want) {
+		t.Errorf("Routes() = %v, want %v", got, want)
+	}
+}
+
+// TestOfflineRoutes checks the routes that need no daemon.
+func TestOfflineRoutes(t *testing.T) {
+	want := []string{"POST /api/flows/from_toml", "GET /api/flows/default"}
+	if got := patterns(OfflineRoutes(DefaultFlow{})); !reflect.DeepEqual(got, want) {
+		t.Errorf("OfflineRoutes() = %v, want %v", got, want)
 	}
 }

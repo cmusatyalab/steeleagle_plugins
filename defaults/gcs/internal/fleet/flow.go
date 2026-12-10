@@ -8,7 +8,8 @@ import (
 
 // EncoderPlugin and EncoderPackage identify the engine that encodes a
 // vehicle's camera frames before they are sent to the GCS: the plugin
-// encoder.plugin.toml of the h264 package. Its service may have any name.
+// encoder.plugin.toml of the h264 package, which the daemon may also report
+// as plain "encoder". Its service may have any name.
 const (
 	EncoderPlugin  = "encoder.plugin.toml"
 	EncoderPackage = "h264"

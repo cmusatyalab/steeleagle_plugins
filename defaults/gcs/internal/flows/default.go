@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/fleet"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 )
 
 // DefaultFlow is the flow the Flow Builder starts with (the GCS's
@@ -45,16 +46,16 @@ type defaultFlowResponse struct {
 // be read or isn't a flow config is a 422 with the reason as its detail.
 func (d DefaultFlow) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 	if d.Path == "" {
-		writeJSON(w, http.StatusOK, defaultFlowResponse{})
+		httpapi.JSON(w, http.StatusOK, defaultFlowResponse{})
 		return
 	}
 	_, data, err := d.load()
 	if err != nil {
-		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"detail": "default flow " + d.Path + ": " + err.Error()})
+		httpapi.Error(w, http.StatusUnprocessableEntity, "default flow "+d.Path+": "+err.Error())
 		return
 	}
 	sum := sha256.Sum256(data)
-	writeJSON(w, http.StatusOK, defaultFlowResponse{
+	httpapi.JSON(w, http.StatusOK, defaultFlowResponse{
 		Configured: true,
 		Name:       strings.TrimSuffix(filepath.Base(d.Path), filepath.Ext(d.Path)),
 		Vehicle:    d.Vehicle,

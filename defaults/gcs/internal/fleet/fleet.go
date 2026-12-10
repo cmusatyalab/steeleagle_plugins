@@ -1,5 +1,15 @@
-// Package fleet reads the vehicles and engines the daemon knows about, and
-// builds and pushes the dataflows they run.
+// Package fleet reads the vehicles and engines the daemon knows about, keeps
+// what the GCS knows of each vehicle, and serves the vehicle list
+// (Vehicles.Routes).
+//
+//   - fleet.go: listing the daemon's vehicles and encoders (List), and
+//     splitting service names (SplitName).
+//   - tracker.go: the Tracker, each vehicle's last telemetry, frames, track
+//     and AUTO flag; push.go: how it keeps the GCS flow on each vehicle.
+//   - flow.go: the GCS flow (BuildFlow); flownames.go: how a flow names its
+//     nodes relative to its vehicle.
+//   - vehicles.go: GET /api/remote/vehicles; track.go: a vehicle's track.
+//   - cache.go: a daemon client that shares one listing among callers.
 package fleet
 
 import (
@@ -21,6 +31,9 @@ var errNoDriver = errors.New("plugin config has no driver cap")
 // its own name. Services on remote daemons are named with that daemon's IP
 // and a dot before their own name; the IP is the longest such prefix. It
 // returns an empty IP and the whole name if there is no such prefix.
+//
+// It is not flows.SplitTemplateName, which splits a Flow Builder template
+// name, {host}.{name}, whose host may also be a hostname, at its last dot.
 func SplitName(name string) (daemonIP, bare string) {
 	for i := len(name) - 1; i > 0; i-- {
 		if name[i] != '.' {
@@ -55,6 +68,18 @@ type Vehicle struct {
 	// GCS's own daemon, which never lists itself and runs on the GCS's
 	// host, so Arch is the GCS's runtime.GOARCH.
 	Arch string
+}
+
+// CameraNames returns the names of the vehicle's cameras, empty (not nil)
+// if it has none or its driver config couldn't be read.
+func (v Vehicle) CameraNames() []string {
+	names := []string{}
+	if v.Driver != nil {
+		for _, c := range v.Driver.Cameras {
+			names = append(names, c.Name)
+		}
+	}
+	return names
 }
 
 // Unavailable is a remote daemon the daemon could not reach, whose services
@@ -134,9 +159,10 @@ func List(ctx context.Context, c daemonpb.DaemonServiceClient) (Snapshot, error)
 
 // isEncoder reports whether the service runs the H.264 encoder: the
 // EncoderPlugin plugin of a package whose directory is EncoderPackage. Its
-// service may have any name.
+// service may have any name. The daemon may name the plugin with or without
+// its ".plugin.toml" suffix, so the names are compared without it.
 func isEncoder(s *daemonpb.Service) bool {
-	if s.GetPlugin() != EncoderPlugin {
+	if pluginName(s.GetPlugin()) != pluginName(EncoderPlugin) {
 		return false
 	}
 	// A package is a repository, then a double slash and its subdirectory,
@@ -147,4 +173,9 @@ func isEncoder(s *daemonpb.Service) bool {
 	}
 	pkg = strings.TrimSuffix(pkg, "/")
 	return pkg[strings.LastIndex(pkg, "/")+1:] == EncoderPackage
+}
+
+// pluginName returns a plugin's name without its ".plugin.toml" suffix.
+func pluginName(plugin string) string {
+	return strings.TrimSuffix(plugin, ".plugin.toml")
 }

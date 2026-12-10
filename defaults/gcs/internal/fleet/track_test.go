@@ -167,7 +167,7 @@ func TestTrackPointsIsACopy(t *testing.T) {
 }
 
 func TestFlowsTrack(t *testing.T) {
-	_, f, _ := flowsFixture(t)
+	_, f, _ := trackerFixture(t)
 	if got, start := f.Track(v1); got != nil || start != 0 {
 		t.Fatalf("Track before telemetry = %v, %v, want nil, 0", got, start)
 	}

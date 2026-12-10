@@ -1,4 +1,4 @@
-package mission
+package flows
 
 import (
 	"bytes"
@@ -13,7 +13,6 @@ import (
 
 	"github.com/cmusatyalab/steeleagle/config"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/fleet"
-	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/flows"
 	"github.com/rs/zerolog"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -39,7 +38,7 @@ func (f *fakeSetter) SetFlow(_ context.Context, vehicle string, toml []byte) err
 	return nil
 }
 
-func pushFlowReq(t testing.TB, tpl *flows.Template) *http.Request {
+func pushFlowReq(t testing.TB, tpl *Template) *http.Request {
 	t.Helper()
 	body, err := json.Marshal(map[string]any{"flow": tpl})
 	if err != nil {
@@ -48,16 +47,83 @@ func pushFlowReq(t testing.TB, tpl *flows.Template) *http.Request {
 	return httptest.NewRequest(http.MethodPost, "/api/flows/push", bytes.NewReader(body))
 }
 
-// servePush serves req with a FlowPush that lists l and sets flows with s.
+// servePush serves req with a Handler that lists l and sets flows with s.
 func servePush(l Lister, s FlowSetter, req *http.Request) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
-	NewFlowPush(l, s, testGCSIP, zerolog.Nop()).ServePushFlow(rec, req)
+	NewHandler(nil, l, s, testGCSIP, "", zerolog.Nop()).servePush(rec, req)
 	return rec
+}
+
+// testGCSIP is the IP of the GCS's own daemon, the orchestrator.
+const testGCSIP = "100.64.0.1"
+
+func runningVehicle(name, arch string) fleet.Vehicle {
+	ip, _ := fleet.SplitName(name)
+	return fleet.Vehicle{Name: name, DaemonIP: ip, Arch: arch}
+}
+
+// catalogLister lists vs, and cat as the flow catalog.
+func catalogLister(cat Catalog, vs ...fleet.Vehicle) Lister {
+	return func(context.Context) ([]fleet.Vehicle, Catalog, error) { return vs, cat, nil }
+}
+
+// flowCatalog is the orchestrator 100.64.0.1 with vehicles alpha and bravo,
+// and swap03 (100.64.0.2) with charlie; the daemons of yoloIPs run a yolo.
+func flowCatalog(yoloIPs ...string) Catalog {
+	telemetry := []Stream{{Name: "telemetry", Kind: "telemetry"}}
+	cat := Catalog{Daemons: []Daemon{
+		{IP: "100.64.0.1", Local: true, Vehicles: []Vehicle{
+			{Name: "100.64.0.1.alpha", Streams: telemetry, Typed: true},
+			{Name: "100.64.0.1.bravo", Streams: telemetry, Typed: true},
+		}},
+		{IP: "100.64.0.2", Hostname: "swap03", Vehicles: []Vehicle{{Name: "100.64.0.2.charlie", Streams: telemetry, Typed: true}}},
+	}}
+	for _, ip := range yoloIPs {
+		for i := range cat.Daemons {
+			if cat.Daemons[i].IP == ip {
+				cat.Daemons[i].Engines = append(cat.Daemons[i].Engines, Engine{
+					Name: ip + ".yolo", Bare: "yolo", Result: "messages/result/DetectionResult", Typed: true,
+				})
+			}
+		}
+	}
+	return cat
+}
+
+// localYolo is a flow designed for alpha: its telemetry into the yolo on the
+// orchestrator's daemon, 100.64.0.1.
+func localYolo() *Template {
+	return &Template{
+		Vehicle:   "100.64.0.1.alpha",
+		Producers: []TemplateProducer{{Name: "100.64.0.1.telemetry"}},
+		Engines:   []TemplateEngine{{Name: "100.64.0.1.yolo"}},
+		Edges:     []TemplateEdge{{From: "100.64.0.1.telemetry", To: "100.64.0.1.yolo", Timeout: "1s"}},
+	}
+}
+
+// remoteDet is a flow with an engine the catalog doesn't have.
+func remoteDet() *Template {
+	return &Template{
+		Vehicle:   "100.64.0.1.alpha",
+		Producers: []TemplateProducer{{Name: "100.64.0.1.telemetry"}},
+		Engines:   []TemplateEngine{{Name: "100.64.0.1.det"}},
+		Edges:     []TemplateEdge{{From: "100.64.0.1.telemetry", To: "100.64.0.1.det", Timeout: "1s"}},
+	}
+}
+
+// detail returns the detail of rec's JSON error body.
+func detail(t testing.TB, rec *httptest.ResponseRecorder) string {
+	t.Helper()
+	var body map[string]string
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("body %q: %v", rec.Body, err)
+	}
+	return body["detail"]
 }
 
 func TestPushFlowSetsResolvedFlow(t *testing.T) {
 	s := &fakeSetter{}
-	l := catalogLister(flowCatalog("100.64.0.1"), vehicle("100.64.0.1.alpha", "amd64"), vehicle("100.64.0.1.bravo", "amd64"))
+	l := catalogLister(flowCatalog("100.64.0.1"), runningVehicle("100.64.0.1.alpha", "amd64"), runningVehicle("100.64.0.1.bravo", "amd64"))
 	rec := servePush(l, s, pushFlowReq(t, localYolo()))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("code %d: %s", rec.Code, rec.Body)
@@ -79,18 +145,18 @@ func TestPushFlowRejectsBeforeSetting(t *testing.T) {
 	noVehicle.Vehicle = ""
 	for _, tc := range []struct {
 		name string
-		tpl  *flows.Template
+		tpl  *Template
 		code int
 		want string
 	}{
-		{"empty flow", &flows.Template{Vehicle: "100.64.0.1.alpha"}, http.StatusBadRequest, "empty"},
+		{"empty flow", &Template{Vehicle: "100.64.0.1.alpha"}, http.StatusBadRequest, "empty"},
 		{"no vehicle", noVehicle, http.StatusBadRequest, "vehicle"},
 		{"vehicle not running", localYolo(), http.StatusNotFound, "not running"},
 		{"engine not in catalog", remoteDet(), http.StatusUnprocessableEntity, "det"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := &fakeSetter{}
-			vs := []fleet.Vehicle{vehicle("100.64.0.1.alpha", "amd64")}
+			vs := []fleet.Vehicle{runningVehicle("100.64.0.1.alpha", "amd64")}
 			if tc.name == "vehicle not running" {
 				vs = nil
 			}
@@ -106,7 +172,7 @@ func TestPushFlowRejectsBeforeSetting(t *testing.T) {
 }
 
 func TestPushFlowDriverErr(t *testing.T) {
-	v := vehicle("100.64.0.1.alpha", "amd64")
+	v := runningVehicle("100.64.0.1.alpha", "amd64")
 	v.DriverErr = errors.New("bad toml")
 	rec := servePush(catalogLister(flowCatalog("100.64.0.1"), v), &fakeSetter{}, pushFlowReq(t, localYolo()))
 	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(detail(t, rec), "bad toml") {
@@ -115,8 +181,8 @@ func TestPushFlowDriverErr(t *testing.T) {
 }
 
 func TestPushFlowListFailureIs503(t *testing.T) {
-	l := func(context.Context) ([]fleet.Vehicle, flows.Catalog, error) {
-		return nil, flows.Catalog{}, errors.New("daemon down")
+	l := func(context.Context) ([]fleet.Vehicle, Catalog, error) {
+		return nil, Catalog{}, errors.New("daemon down")
 	}
 	rec := servePush(l, &fakeSetter{}, pushFlowReq(t, localYolo()))
 	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(detail(t, rec), "daemon down") {
@@ -126,7 +192,7 @@ func TestPushFlowListFailureIs503(t *testing.T) {
 
 func TestPushFlowSetFailureIs502(t *testing.T) {
 	s := &fakeSetter{err: status.Error(codes.InvalidArgument, "engine not installed")}
-	l := catalogLister(flowCatalog("100.64.0.1"), vehicle("100.64.0.1.alpha", "amd64"))
+	l := catalogLister(flowCatalog("100.64.0.1"), runningVehicle("100.64.0.1.alpha", "amd64"))
 	rec := servePush(l, s, pushFlowReq(t, localYolo()))
 	if rec.Code != http.StatusBadGateway || detail(t, rec) != "Cannot set the vehicle's flow: engine not installed" {
 		t.Errorf("code %d detail %q", rec.Code, detail(t, rec))

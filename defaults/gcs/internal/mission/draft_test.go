@@ -68,7 +68,7 @@ func TestDraftEngineRoundTripsThroughApplyAndCompile(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			parse := do(s.ServeParseDSL, http.MethodPost, "/api/parse_dsl", parseRequest)
+			parse := do(s.serveParseDSL, http.MethodPost, "/api/parse_dsl", parseRequest)
 			if parse.Code != http.StatusOK {
 				t.Fatalf("parse status %d: %s", parse.Code, parse.Body)
 			}
@@ -80,7 +80,7 @@ func TestDraftEngineRoundTripsThroughApplyAndCompile(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			compile := do(s.ServeCompile, http.MethodPost, "/api/compile", compileRequest)
+			compile := do(s.serveCompile, http.MethodPost, "/api/compile", compileRequest)
 			if compile.Code != http.StatusOK {
 				t.Fatalf("compile status %d: %s", compile.Code, compile.Body)
 			}
@@ -205,11 +205,11 @@ func TestTrackPreviewRetainsUnboundEngineUntilCompile(t *testing.T) {
 	c := engineFake(t)
 	s := newFlowService(t, c, flowCatalog(testGCSIP))
 	body := trackBody(t, "UNBOUND_detection_engine", localYolo(), nil)
-	preview := do(s.ServeRenderDSL, http.MethodPost, "/api/render_dsl", body)
+	preview := do(s.serveRenderDSL, http.MethodPost, "/api/render_dsl", body)
 	if preview.Code != http.StatusOK || !strings.Contains(decodeMap(t, preview)["dsl"].(string), `Engine="UNBOUND_detection_engine"`) {
 		t.Fatalf("render status %d: %s", preview.Code, preview.Body)
 	}
-	compiled := do(s.ServeCompile, http.MethodPost, "/api/compile", body)
+	compiled := do(s.serveCompile, http.MethodPost, "/api/compile", body)
 	if compiled.Code != http.StatusOK || !strings.Contains(compiled.Body.String(), `"node_id":"trk"`) ||
 		!strings.Contains(compiled.Body.String(), "Flow Builder") || len(c.builds) != 0 {
 		t.Fatalf("unbound graph reached build: status %d: %s", compiled.Code, compiled.Body)
@@ -225,7 +225,7 @@ func TestCompileIdentifiesMalformedCameraField(t *testing.T) {
 		params := m["nodes"].([]any)[0].(map[string]any)["params"].(map[string]any)
 		params["Camera"] = map[string]any{"label": "(no values)", "value": nil}
 	})
-	rec := do(s.ServeCompile, http.MethodPost, "/api/compile", body)
+	rec := do(s.serveCompile, http.MethodPost, "/api/compile", body)
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"node_id":"trk"`) ||
 		!strings.Contains(rec.Body.String(), "trk.Camera: Expected a camera identifier.") || len(c.builds) != 0 {
 		t.Fatalf("malformed Camera was not identified before build: status %d: %s", rec.Code, rec.Body)

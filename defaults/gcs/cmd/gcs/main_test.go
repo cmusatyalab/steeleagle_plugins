@@ -18,6 +18,8 @@ import (
 	daemonpb "github.com/cmusatyalab/steeleagle/api/go/steeleagle_protocol/v1/services/daemon"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/control"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/daemons"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/fleet"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/flows"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/metrics"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/mission"
@@ -38,7 +40,7 @@ func TestServesUIConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer hub.Close()
-	server := httptest.NewServer(newHandler(hub, testControl(), noDaemonHandler(), testMissions(), testDaemons(), nil, pins.NewStore(), uiConfig{Mapbox: "pk.test"}, filepath.Join(t.TempDir(), "missing"), zerolog.Nop()))
+	server := httptest.NewServer(newHandler(hub, testControl(), testVehicles(), testPlan(testMissions()), testDaemons(), nil, pins.NewStore(), uiConfig{Mapbox: "pk.test"}, filepath.Join(t.TempDir(), "missing"), zerolog.Nop()))
 	defer server.Close()
 	resp, err := http.Get(server.URL + "/api/config")
 	if err != nil {
@@ -108,7 +110,7 @@ func TestServesPresence(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer hub.Close()
-	server := httptest.NewServer(newHandler(hub, testControl(), noDaemonHandler(), testMissions(), testDaemons(), nil, pins.NewStore(), uiConfig{}, web, zerolog.Nop()))
+	server := httptest.NewServer(newHandler(hub, testControl(), testVehicles(), testPlan(testMissions()), testDaemons(), nil, pins.NewStore(), uiConfig{}, web, zerolog.Nop()))
 	defer server.Close()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -139,7 +141,7 @@ func TestHandler(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer hub.Close()
-	server := httptest.NewServer(newHandler(hub, testControl(), stubVehicles, testMissions(), testDaemons(), nil, pins.NewStore(), uiConfig{}, web, zerolog.Nop()))
+	server := httptest.NewServer(newHandler(hub, testControl(), []httpapi.Route{{Pattern: "GET /api/remote/vehicles", Handler: stubVehicles}}, testPlan(testMissions()), testDaemons(), nil, pins.NewStore(), uiConfig{}, web, zerolog.Nop()))
 	defer server.Close()
 
 	for path, want := range map[string]string{
@@ -188,7 +190,7 @@ func TestHandlerWithoutWeb(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer hub.Close()
-	server := httptest.NewServer(newHandler(hub, testControl(), stubVehicles, testMissions(), testDaemons(), nil, pins.NewStore(), uiConfig{}, filepath.Join(t.TempDir(), "missing"), zerolog.Nop()))
+	server := httptest.NewServer(newHandler(hub, testControl(), []httpapi.Route{{Pattern: "GET /api/remote/vehicles", Handler: stubVehicles}}, testPlan(testMissions()), testDaemons(), nil, pins.NewStore(), uiConfig{}, filepath.Join(t.TempDir(), "missing"), zerolog.Nop()))
 	defer server.Close()
 	resp, err := http.Get(server.URL + "/api/streams")
 	if err != nil {
@@ -208,7 +210,7 @@ func TestHandlerWithoutDaemon(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer hub.Close()
-	server := httptest.NewServer(newHandler(hub, testControl(), noDaemonHandler(), testMissions(), testDaemons(), nil, pins.NewStore(), uiConfig{}, filepath.Join(t.TempDir(), "missing"), zerolog.Nop()))
+	server := httptest.NewServer(newHandler(hub, testControl(), testVehicles(), testPlan(testMissions()), testDaemons(), nil, pins.NewStore(), uiConfig{}, filepath.Join(t.TempDir(), "missing"), zerolog.Nop()))
 	defer server.Close()
 	resp, err := http.Get(server.URL + "/api/remote/vehicles")
 	if err != nil {
@@ -221,11 +223,62 @@ func TestHandlerWithoutDaemon(t *testing.T) {
 	}
 }
 
-// testMissions returns mission routes for a GCS with no daemon and an
-// unavailable compiler.
-func testMissions() missionRoutes {
-	svc := mission.NewService(unavailableCompiler{errors.New("no go")}, mission.CompilerConfig{}, "", nil, nil, zerolog.Nop())
-	return missionRoutes{svc: svc, upload: noDaemonHandler(), deploy: noDaemonHandler(), pushFlow: noDaemonHandler(), catalog: noDaemonHandler()}
+// TestPlanRoutesWithoutDaemon ensures that, without a daemon, the Plan
+// page's routes that need it say why, and the others still work.
+func TestPlanRoutesWithoutDaemon(t *testing.T) {
+	hub, err := rtc.NewHub(rtc.Options{}, zerolog.Nop())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer hub.Close()
+	server := httptest.NewServer(newHandler(hub, testControl(), testVehicles(), testPlan(testMissions()), testDaemons(), nil, pins.NewStore(), uiConfig{}, filepath.Join(t.TempDir(), "missing"), zerolog.Nop()))
+	defer server.Close()
+
+	const noDaemon = `{"detail":"the GCS has no connection to the daemon"}` + "\n"
+	for _, tc := range []struct {
+		method, path, body string
+		code               int
+		want               string // the whole body, if not empty
+	}{
+		{"GET", "/api/remote/vehicles", "", http.StatusServiceUnavailable, noDaemon},
+		{"POST", "/api/upload", "", http.StatusServiceUnavailable, noDaemon},
+		{"POST", "/api/deploy", "{}", http.StatusServiceUnavailable, noDaemon},
+		{"GET", "/api/flows/catalog", "", http.StatusServiceUnavailable, noDaemon},
+		{"POST", "/api/flows/push", "{}", http.StatusServiceUnavailable, noDaemon},
+		{"POST", "/api/flows/from_toml", `{"toml":"x"}`, http.StatusUnprocessableEntity, ""},
+		{"GET", "/api/flows/default", "", http.StatusOK, `{"configured":false}` + "\n"},
+	} {
+		req, err := http.NewRequest(tc.method, server.URL+tc.path, strings.NewReader(tc.body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != tc.code || (tc.want != "" && string(body) != tc.want) {
+			t.Errorf("%s %s = %d %q, want %d %q", tc.method, tc.path, resp.StatusCode, body, tc.code, tc.want)
+		}
+	}
+}
+
+// testMissions returns the mission service of a GCS with an unavailable
+// compiler.
+func testMissions() *mission.Service {
+	return mission.NewService(unavailableCompiler{errors.New("no go")}, mission.CompilerConfig{}, "", nil, nil, zerolog.Nop())
+}
+
+// testPlan returns the Plan page's routes for a GCS with no daemon, no
+// default flow, and missions as its mission service.
+func testPlan(missions *mission.Service) []httpapi.Route {
+	return planRoutes(missions, nil, nil, flows.DefaultFlow{})
+}
+
+// testVehicles returns the vehicle list's route for a GCS with no daemon.
+func testVehicles() []httpapi.Route {
+	return httpapi.Unavailable((&fleet.Vehicles{}).Routes(), errNoDaemon.Error())
 }
 
 // TestParseArgsCompiler ensures that the compiler's config is read from the
@@ -248,7 +301,7 @@ func TestNoDaemonMissionRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer hub.Close()
-	server := httptest.NewServer(newHandler(hub, testControl(), noDaemonHandler(), testMissions(), testDaemons(), nil, pins.NewStore(), uiConfig{}, filepath.Join(t.TempDir(), "missing"), zerolog.Nop()))
+	server := httptest.NewServer(newHandler(hub, testControl(), testVehicles(), testPlan(testMissions()), testDaemons(), nil, pins.NewStore(), uiConfig{}, filepath.Join(t.TempDir(), "missing"), zerolog.Nop()))
 	defer server.Close()
 	for _, path := range []string{"/api/upload", "/api/deploy", "/api/flows/push"} {
 		resp, err := http.Post(server.URL+path, "application/json", strings.NewReader("{}"))
@@ -284,7 +337,7 @@ func TestCompilerRoutesRegistered(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer hub.Close()
-	server := httptest.NewServer(newHandler(hub, testControl(), noDaemonHandler(), testMissions(), testDaemons(), nil, pins.NewStore(), uiConfig{}, filepath.Join(t.TempDir(), "missing"), zerolog.Nop()))
+	server := httptest.NewServer(newHandler(hub, testControl(), testVehicles(), testPlan(testMissions()), testDaemons(), nil, pins.NewStore(), uiConfig{}, filepath.Join(t.TempDir(), "missing"), zerolog.Nop()))
 	defer server.Close()
 	resp, err := http.Get(server.URL + "/api/schema")
 	if err != nil {
@@ -315,7 +368,7 @@ func TestCatalogRoute503WithoutDaemon(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer hub.Close()
-	server := httptest.NewServer(newHandler(hub, testControl(), noDaemonHandler(), testMissions(), testDaemons(), nil, pins.NewStore(), uiConfig{}, filepath.Join(t.TempDir(), "missing"), zerolog.Nop()))
+	server := httptest.NewServer(newHandler(hub, testControl(), testVehicles(), testPlan(testMissions()), testDaemons(), nil, pins.NewStore(), uiConfig{}, filepath.Join(t.TempDir(), "missing"), zerolog.Nop()))
 	defer server.Close()
 	resp, err := http.Get(server.URL + "/api/flows/catalog")
 	if err != nil {
@@ -411,7 +464,7 @@ func TestServesMetrics(t *testing.T) {
 	defer hub.Close()
 	reg := prometheus.NewRegistry()
 	metrics.NewFrameAge(reg).Observe("drone", framepb.EncodedFrame_builder{Timestamp: timestamppb.Now()}.Build(), time.Now())
-	server := httptest.NewServer(newHandler(hub, testControl(), noDaemonHandler(), testMissions(), testDaemons(), newMetricsRoutes(reg, http.NotFoundHandler(), http.NotFoundHandler()), pins.NewStore(), uiConfig{}, filepath.Join(t.TempDir(), "missing"), zerolog.Nop()))
+	server := httptest.NewServer(newHandler(hub, testControl(), testVehicles(), testPlan(testMissions()), testDaemons(), newMetricsRoutes(reg, http.NotFoundHandler(), http.NotFoundHandler()), pins.NewStore(), uiConfig{}, filepath.Join(t.TempDir(), "missing"), zerolog.Nop()))
 	defer server.Close()
 
 	resp, err := http.Get(server.URL + "/metrics")
@@ -432,7 +485,7 @@ func TestServesNoTargetsWithoutADaemon(t *testing.T) {
 	}
 	defer hub.Close()
 	routes := newMetricsRoutes(prometheus.NewRegistry(), metrics.NewTargetsHandler(noDaemonConfigs{}, zerolog.Nop()), http.NotFoundHandler())
-	server := httptest.NewServer(newHandler(hub, testControl(), noDaemonHandler(), testMissions(), testDaemons(), routes, pins.NewStore(), uiConfig{}, filepath.Join(t.TempDir(), "missing"), zerolog.Nop()))
+	server := httptest.NewServer(newHandler(hub, testControl(), testVehicles(), testPlan(testMissions()), testDaemons(), routes, pins.NewStore(), uiConfig{}, filepath.Join(t.TempDir(), "missing"), zerolog.Nop()))
 	defer server.Close()
 
 	resp, err := http.Get(server.URL + "/api/metrics/targets")
