@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	daemonpb "github.com/cmusatyalab/steeleagle/api/go/steeleagle_protocol/v1/services/daemon"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/daemonrpc"
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 	"github.com/rs/zerolog"
@@ -189,7 +190,7 @@ func (t *Transfers) transfer(ctx context.Context, conn *websocket.Conn, chunks <
 	// The daemon drops a transfer whose stream is cancelled
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	stream, err := t.open(routed(ctx, req.ip), req.kind)
+	stream, err := t.open(daemonrpc.Routed(ctx, req.ip), req.kind)
 	if err != nil {
 		return err
 	}

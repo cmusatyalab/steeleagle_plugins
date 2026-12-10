@@ -4,25 +4,25 @@
 // packages; uploading files and models
 // to a daemon. Everything goes through the GCS's daemon: a call for a
 // particular daemon carries that daemon's IP as its route key, which the
-// GCS's daemon routes to it (or to itself).
+// GCS's daemon routes to it (or to itself; see package daemonrpc).
+//
+// Handler.Routes lists every route the package serves; each handler's doc
+// comment gives its request and response.
 package daemons
 
 import (
 	"context"
-	"encoding/json"
-	"io"
 	"net/http"
 	"sort"
 	"strings"
 	"time"
 
 	daemonpb "github.com/cmusatyalab/steeleagle/api/go/steeleagle_protocol/v1/services/daemon"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/daemonrpc"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/fleet"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 	"github.com/rs/zerolog"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/metadata"
-	"google.golang.org/grpc/status"
 )
 
 const (
@@ -31,8 +31,6 @@ const (
 	// restartTimeout bounds the RestartService and StopService calls, which
 	// wait for the service to start again, or to stop.
 	restartTimeout = 30 * time.Second
-	// maxBody bounds the body of a restart or stop request.
-	maxBody = 4 << 10
 	// readTimeout bounds the config and package reads.
 	readTimeout = 10 * time.Second
 	// writeTimeout bounds Configure, Restart and RemovePackage, which the
@@ -41,7 +39,6 @@ const (
 	// installTimeout bounds InstallPackage, which downloads a repository.
 	installTimeout = 10 * time.Minute
 
-	routeHeader = "x-route-key"
 	// failedServices is in the error of a daemon that is reachable but
 	// couldn't start its services; it still accepts Configure.
 	failedServices = "daemon failed to start services"
@@ -55,23 +52,6 @@ const (
 	StateServicesFailed = "services_failed"
 	StateUnreachable    = "unreachable"
 )
-
-// Patterns are the mux patterns of every route Routes serves, so the server
-// can answer each with 503 when it has no daemon connection.
-var Patterns = []string{
-	"GET /api/daemons",
-	"POST /api/daemons/restart_service",
-	"POST /api/daemons/stop_service",
-	"POST /api/daemons/restart",
-	"GET /api/daemons/packages",
-	"POST /api/daemons/packages/install",
-	"POST /api/daemons/packages/remove",
-	"GET /api/daemons/config",
-	"POST /api/daemons/config/convert",
-	"POST /api/daemons/config/check",
-	"PUT /api/daemons/config",
-	"GET /ws/daemons/transfer",
-}
 
 // Service is a service a daemon runs. Name is its full service name, Bare
 // the part after its daemon's IP.
@@ -121,12 +101,6 @@ type client interface {
 	ListPackages(ctx context.Context, in *daemonpb.ListPackagesRequest, opts ...grpc.CallOption) (*daemonpb.ListPackagesResponse, error)
 	InstallPackage(ctx context.Context, in *daemonpb.InstallPackageRequest, opts ...grpc.CallOption) (*daemonpb.InstallPackageResponse, error)
 	RemovePackage(ctx context.Context, in *daemonpb.RemovePackageRequest, opts ...grpc.CallOption) (*daemonpb.RemovePackageResponse, error)
-}
-
-// routed returns ctx with ip as its route key, so the GCS's daemon sends the
-// call to the daemon at ip (itself included).
-func routed(ctx context.Context, ip string) context.Context {
-	return metadata.AppendToOutgoingContext(ctx, routeHeader, ip)
 }
 
 // state is a listed daemon's state, from the error it was listed with.
@@ -212,37 +186,46 @@ func (h *Handler) WithTransfers(t *Transfers) *Handler {
 }
 
 func noTransfers(w http.ResponseWriter, _ *http.Request) {
-	writeDetail(w, http.StatusServiceUnavailable, "the GCS can't transfer files to daemons")
+	httpapi.Error(w, http.StatusServiceUnavailable, "the GCS can't transfer files to daemons")
 }
 
-// Routes returns every route the handler serves, by mux pattern (Patterns).
-func (h *Handler) Routes() map[string]http.Handler {
-	return map[string]http.Handler{
-		"GET /api/daemons":                   http.HandlerFunc(h.ServeList),
-		"POST /api/daemons/restart_service":  http.HandlerFunc(h.ServeRestart),
-		"POST /api/daemons/stop_service":     http.HandlerFunc(h.serveStop),
-		"POST /api/daemons/restart":          http.HandlerFunc(h.serveRestartDaemon),
-		"GET /api/daemons/packages":          http.HandlerFunc(h.servePackages),
-		"POST /api/daemons/packages/install": http.HandlerFunc(h.serveInstallPackage),
-		"POST /api/daemons/packages/remove":  http.HandlerFunc(h.serveRemovePackage),
-		"GET /api/daemons/config":            http.HandlerFunc(h.serveGetConfig),
-		"POST /api/daemons/config/convert":   http.HandlerFunc(h.serveConvert),
-		"POST /api/daemons/config/check":     http.HandlerFunc(h.serveCheck),
-		"PUT /api/daemons/config":            http.HandlerFunc(h.serveApply),
-		"GET /ws/daemons/transfer":           h.transfers,
+// Routes returns every route the handler serves. It reads nothing of h, so
+// a zero Handler's routes give the patterns, as for answering them all with
+// 503 when the GCS has no daemon.
+func (h *Handler) Routes() []httpapi.Route {
+	return []httpapi.Route{
+		{Pattern: "GET /api/daemons", Handler: h.serveList},
+		{Pattern: "POST /api/daemons/restart_service", Handler: h.serveRestart},
+		{Pattern: "POST /api/daemons/stop_service", Handler: h.serveStop},
+		{Pattern: "POST /api/daemons/restart", Handler: h.serveRestartDaemon},
+		{Pattern: "GET /api/daemons/packages", Handler: h.servePackages},
+		{Pattern: "POST /api/daemons/packages/install", Handler: h.serveInstallPackage},
+		{Pattern: "POST /api/daemons/packages/remove", Handler: h.serveRemovePackage},
+		{Pattern: "GET /api/daemons/config", Handler: h.serveGetConfig},
+		{Pattern: "POST /api/daemons/config/convert", Handler: h.serveConvert},
+		{Pattern: "POST /api/daemons/config/check", Handler: h.serveCheck},
+		{Pattern: "PUT /api/daemons/config", Handler: h.serveApply},
+		{Pattern: "GET /ws/daemons/transfer", Handler: h.serveTransfers},
 	}
 }
 
-// ServeList serves GET /api/daemons: {"daemons": [...]}. It responds 502
-// with a detail if the daemon can't be listed.
-func (h *Handler) ServeList(w http.ResponseWriter, r *http.Request) {
+// serveTransfers serves GET /ws/daemons/transfer, the websocket files and
+// models are uploaded to a daemon over (see Transfers), or 503 without
+// WithTransfers.
+func (h *Handler) serveTransfers(w http.ResponseWriter, r *http.Request) {
+	h.transfers.ServeHTTP(w, r)
+}
+
+// serveList serves GET /api/daemons: {"daemons": [...]}, or the daemon's
+// error if it can't be listed.
+func (h *Handler) serveList(w http.ResponseWriter, r *http.Request) {
 	list, err := h.List(r.Context())
 	if err != nil {
 		h.log.Warn().Err(err).Msg("list services for the daemons page")
-		writeJSON(w, http.StatusBadGateway, map[string]string{"detail": status.Convert(err).Message()})
+		httpapi.RPCError(w, err, authHint)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"daemons": list})
+	httpapi.JSON(w, http.StatusOK, map[string]any{"daemons": list})
 }
 
 // List lists every daemon the GCS's daemon knows of, with its services.
@@ -256,22 +239,17 @@ func (h *Handler) List(ctx context.Context) ([]Daemon, error) {
 	return Build(resp, h.self), nil
 }
 
-// ServeRestart serves POST /api/daemons/restart_service {"name": full service
-// name}: {"ok": true}, or 502 with the daemon's reason as its detail.
-func (h *Handler) ServeRestart(w http.ResponseWriter, r *http.Request) {
+// serveRestart serves POST /api/daemons/restart_service {"name": full
+// service name}: {"ok": true} once the service has started again.
+func (h *Handler) serveRestart(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Name string `json:"name"`
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
-	if err == nil {
-		err = json.Unmarshal(body, &req)
+	if !httpapi.Decode(w, r, httpapi.SmallBody, &req) {
+		return
 	}
-	if err != nil || req.Name == "" {
-		detail := "a service name is required"
-		if err != nil {
-			detail = "invalid request: " + err.Error()
-		}
-		writeJSON(w, http.StatusBadRequest, map[string]string{"detail": detail})
+	if req.Name == "" {
+		httpapi.Error(w, http.StatusBadRequest, "a service name is required")
 		return
 	}
 	// A restart runs to the end even if the page goes away, so it never
@@ -280,11 +258,11 @@ func (h *Handler) ServeRestart(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	if _, err := h.daemon.RestartService(ctx, daemonpb.RestartServiceRequest_builder{ServiceNames: req.Name}.Build()); err != nil {
 		h.log.Warn().Err(err).Str("service", req.Name).Msg("restart service")
-		writeJSON(w, http.StatusBadGateway, map[string]string{"detail": status.Convert(err).Message()})
+		httpapi.RPCError(w, err, authHint)
 		return
 	}
 	h.log.Info().Str("service", req.Name).Msg("restarted service")
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	httpapi.JSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 // serveStop serves POST /api/daemons/stop_service {"name": full service
@@ -296,15 +274,15 @@ func (h *Handler) serveStop(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Name string `json:"name"`
 	}
-	if !readJSON(w, r, maxBody, &req) {
+	if !httpapi.Decode(w, r, httpapi.SmallBody, &req) {
 		return
 	}
 	if req.Name == "" {
-		writeDetail(w, http.StatusBadRequest, "a service name is required")
+		httpapi.Error(w, http.StatusBadRequest, "a service name is required")
 		return
 	}
 	if req.Name == h.self.Engine {
-		writeDetail(w, http.StatusConflict, "the GCS can't stop itself: nothing could start it again from here")
+		httpapi.Error(w, http.StatusConflict, "the GCS can't stop itself: nothing could start it again from here")
 		return
 	}
 	// Like a restart, a stop runs to the end even if the page goes away
@@ -312,11 +290,11 @@ func (h *Handler) serveStop(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	if _, err := h.daemon.StopService(ctx, daemonpb.StopServiceRequest_builder{ServiceName: req.Name}.Build()); err != nil {
 		h.log.Warn().Err(err).Str("service", req.Name).Msg("stop service")
-		writeRPCError(w, err)
+		httpapi.RPCError(w, err, authHint)
 		return
 	}
 	h.log.Info().Str("service", req.Name).Msg("stopped service")
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	httpapi.JSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 // serveRestartDaemon serves POST /api/daemons/restart {"ip"}: {"ok": true}
@@ -325,64 +303,20 @@ func (h *Handler) serveRestartDaemon(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		IP string `json:"ip"`
 	}
-	if !readJSON(w, r, maxBody, &req) {
+	if !httpapi.Decode(w, r, httpapi.SmallBody, &req) {
 		return
 	}
 	if req.IP == "" {
-		writeDetail(w, http.StatusBadRequest, "a daemon ip is required")
+		httpapi.Error(w, http.StatusBadRequest, "a daemon ip is required")
 		return
 	}
-	ctx, cancel := context.WithTimeout(routed(context.WithoutCancel(r.Context()), req.IP), writeTimeout)
+	ctx, cancel := context.WithTimeout(daemonrpc.Routed(context.WithoutCancel(r.Context()), req.IP), writeTimeout)
 	defer cancel()
 	if _, err := h.daemon.Restart(ctx, &daemonpb.RestartRequest{}); err != nil {
 		h.log.Warn().Err(err).Str("daemon", req.IP).Msg("restart daemon")
-		writeRPCError(w, err)
+		httpapi.RPCError(w, err, authHint)
 		return
 	}
 	h.log.Info().Str("daemon", req.IP).Msg("restarting daemon")
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
-}
-
-// readJSON decodes a request body of at most limit bytes into v, answering
-// 400 and returning false if it can't.
-func readJSON(w http.ResponseWriter, r *http.Request, limit int64, v any) bool {
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
-	if err == nil {
-		err = json.Unmarshal(body, v)
-	}
-	if err != nil {
-		writeDetail(w, http.StatusBadRequest, "invalid request: "+err.Error())
-		return false
-	}
-	return true
-}
-
-// writeRPCError answers with a daemon call's error: its own message, under
-// the HTTP status closest to its gRPC code. A PermissionDenied says what the
-// GCS needs.
-func writeRPCError(w http.ResponseWriter, err error) {
-	st := status.Convert(err)
-	detail := st.Message()
-	code := http.StatusBadGateway
-	switch st.Code() {
-	case codes.PermissionDenied:
-		code, detail = http.StatusForbidden, detail+authHint
-	case codes.NotFound:
-		code = http.StatusNotFound
-	case codes.InvalidArgument:
-		code = http.StatusUnprocessableEntity
-	case codes.FailedPrecondition:
-		code = http.StatusConflict
-	}
-	writeDetail(w, code, detail)
-}
-
-func writeDetail(w http.ResponseWriter, code int, detail string) {
-	writeJSON(w, code, map[string]string{"detail": detail})
-}
-
-func writeJSON(w http.ResponseWriter, code int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(v)
+	httpapi.JSON(w, http.StatusOK, map[string]bool{"ok": true})
 }

@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 )
 
 const (
@@ -49,7 +51,7 @@ func statusOf(saved, env string) providerStatus {
 }
 
 // Register mounts credential metadata and same-origin loopback management.
-func (s *Store) Register(mux *http.ServeMux) {
+func (s *Store) Register(mux httpapi.Mux) {
 	mux.HandleFunc("GET "+api, func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, s.status(s.canManage(r, false)))
 	})

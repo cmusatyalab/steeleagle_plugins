@@ -10,6 +10,8 @@ import (
 
 	daemonpb "github.com/cmusatyalab/steeleagle/api/go/steeleagle_protocol/v1/services/daemon"
 	"github.com/cmusatyalab/steeleagle/config"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/daemonrpc"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 )
 
 // Package is a package installed on a daemon, with the plugins it holds.
@@ -104,21 +106,21 @@ func MissingPackages(f Form, pkgs []Package) []string {
 func (h *Handler) servePackages(w http.ResponseWriter, r *http.Request) {
 	ip := r.URL.Query().Get("ip")
 	if ip == "" {
-		writeDetail(w, http.StatusBadRequest, "a daemon ip is required")
+		httpapi.Error(w, http.StatusBadRequest, "a daemon ip is required")
 		return
 	}
 	pkgs, err := h.packages(r.Context(), ip)
 	if err != nil {
 		h.log.Warn().Err(err).Str("daemon", ip).Msg("list packages")
-		writeRPCError(w, err)
+		httpapi.RPCError(w, err, authHint)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"packages": pkgs})
+	httpapi.JSON(w, http.StatusOK, map[string]any{"packages": pkgs})
 }
 
 // packages lists the packages installed on the daemon at ip.
 func (h *Handler) packages(ctx context.Context, ip string) ([]Package, error) {
-	ctx, cancel := context.WithTimeout(routed(ctx, ip), readTimeout)
+	ctx, cancel := context.WithTimeout(daemonrpc.Routed(ctx, ip), readTimeout)
 	defer cancel()
 	resp, err := h.daemon.ListPackages(ctx, &daemonpb.ListPackagesRequest{})
 	if err != nil {
@@ -137,12 +139,12 @@ type packageRequest struct {
 // returning false if it lacks an ip or a uri.
 func readPackageRequest(w http.ResponseWriter, r *http.Request) (packageRequest, bool) {
 	var req packageRequest
-	if !readJSON(w, r, maxBody, &req) {
+	if !httpapi.Decode(w, r, httpapi.SmallBody, &req) {
 		return req, false
 	}
 	req.URI = strings.TrimSpace(req.URI)
 	if req.IP == "" || req.URI == "" {
-		writeDetail(w, http.StatusBadRequest, "a daemon ip and a package uri are required")
+		httpapi.Error(w, http.StatusBadRequest, "a daemon ip and a package uri are required")
 		return req, false
 	}
 	return req, true
@@ -156,15 +158,15 @@ func (h *Handler) serveInstallPackage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(routed(context.WithoutCancel(r.Context()), req.IP), installTimeout)
+	ctx, cancel := context.WithTimeout(daemonrpc.Routed(context.WithoutCancel(r.Context()), req.IP), installTimeout)
 	defer cancel()
 	if _, err := h.daemon.InstallPackage(ctx, daemonpb.InstallPackageRequest_builder{Uri: req.URI}.Build()); err != nil {
 		h.log.Warn().Err(err).Str("daemon", req.IP).Str("package", req.URI).Msg("install package")
-		writeRPCError(w, err)
+		httpapi.RPCError(w, err, authHint)
 		return
 	}
 	h.log.Info().Str("daemon", req.IP).Str("package", req.URI).Msg("installed package")
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	httpapi.JSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 // serveRemovePackage serves POST /api/daemons/packages/remove {"ip", "uri"}:
@@ -174,13 +176,13 @@ func (h *Handler) serveRemovePackage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(routed(context.WithoutCancel(r.Context()), req.IP), writeTimeout)
+	ctx, cancel := context.WithTimeout(daemonrpc.Routed(context.WithoutCancel(r.Context()), req.IP), writeTimeout)
 	defer cancel()
 	if _, err := h.daemon.RemovePackage(ctx, daemonpb.RemovePackageRequest_builder{Uri: req.URI}.Build()); err != nil {
 		h.log.Warn().Err(err).Str("daemon", req.IP).Str("package", req.URI).Msg("remove package")
-		writeRPCError(w, err)
+		httpapi.RPCError(w, err, authHint)
 		return
 	}
 	h.log.Info().Str("daemon", req.IP).Str("package", req.URI).Msg("removed package")
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	httpapi.JSON(w, http.StatusOK, map[string]bool{"ok": true})
 }

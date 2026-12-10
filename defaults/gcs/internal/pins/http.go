@@ -5,6 +5,8 @@ import (
 	"mime"
 	"net/http"
 	"time"
+
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 )
 
 // maxSettingsBody bounds a settings request's body.
@@ -18,7 +20,7 @@ const maxSettingsBody = 1024
 //
 // The changes need a JSON content type, which a browser only sends to
 // another site after a CORS preflight, so other sites can't make them.
-func Routes(mux *http.ServeMux, store *Store) {
+func Routes(mux httpapi.Mux, store *Store) {
 	mux.HandleFunc("GET /api/pins", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, pinsResponse{Settings: store.Settings(), Pins: store.Snapshot(time.Now())})
 	})

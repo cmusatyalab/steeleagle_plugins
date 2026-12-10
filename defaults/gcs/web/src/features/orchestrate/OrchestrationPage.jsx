@@ -8,7 +8,8 @@ import PackagesTab from './PackagesTab.jsx';
 import FilesTab from './FilesTab.jsx';
 import useFileUploads from './useFileUploads.js';
 import PluginsTab from './PluginsTab.jsx';
-import { daemonName, fetchDaemons, restartDaemon } from './daemonsApi.js';
+import { fetchDaemons, restartDaemon } from './api.js';
+import { daemonName } from './daemonName.js';
 import { applyOutcome, followStep, restartWarning } from './configForm.js';
 
 // Admin status, not live telemetry (contrast App.jsx's 500ms vehicle poll,
@@ -122,8 +123,8 @@ function OrchestrationPage({ toast }) {
         // While the GCS's own daemon restarts, failing to list is expected
         const ownRestarting = Object.values(followsRef.current).some((f) => f.own);
         setError(result.error && !ownRestarting ? result.error : null);
-        if (result.daemons) setDaemons(result.daemons);
-        settle(result.daemons, result.error);
+        if (result.data) setDaemons(result.data);
+        settle(result.data, result.error);
     }, [settle]);
 
     const following = Object.keys(follows).length > 0;

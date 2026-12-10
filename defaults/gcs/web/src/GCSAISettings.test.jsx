@@ -2,8 +2,8 @@
 import { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import ArgsEditor from './ArgsEditor.jsx';
-import { argsState, argsValue } from './configForm.js';
+import ArgsEditor from './features/orchestrate/ArgsEditor.jsx';
+import { argsState, argsValue } from './features/orchestrate/configForm.js';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 

@@ -1,3 +1,6 @@
+// Superseded by shared/api.js, which new code should use. This remains only
+// for the flow modules (defaultFlow, flowCatalog, flowModel, flowPush) until
+// the Plan page moves over.
 import { getApiUrl } from './urls.js';
 
 // JSON request to an /api/daemons route. Never rejects: resolves to

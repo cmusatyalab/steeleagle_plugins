@@ -4,7 +4,7 @@ import { Column } from 'primereact/column';
 import { Button } from 'primereact/button';
 import { Tag } from 'primereact/tag';
 import { confirmDialog } from 'primereact/confirmdialog';
-import { restartService, stopService } from './daemonsApi.js';
+import { restartService, stopService } from './api.js';
 
 // A service's status: running, stopped by request (until it is started
 // again), or stopped because it exited or failed to start.
@@ -33,7 +33,7 @@ function PluginsTab({ daemon, toast, onRestarted, onConfigure, configureDisabled
     const runAction = async (svc, call, verb, done) => {
         if (busy.has(svc.name)) return;
         setBusy((prev) => new Set(prev).add(svc.name));
-        const failure = await call(svc.name);
+        const { error: failure } = await call(svc.name);
         setBusy((prev) => {
             const next = new Set(prev);
             next.delete(svc.name);

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/url"
 	"os"
@@ -18,6 +17,7 @@ import (
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/feed"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/fleet"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/flows"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/inferredmission"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/mission"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/nl2dsl"
@@ -69,7 +69,7 @@ func openAICredentials(engine string) (*aicredentials.Store, error) {
 	return aicredentials.Open(path)
 }
 
-func registerAI(ctx context.Context, engine string, a aiconfig.Options, missions *mission.Service, hub *rtc.Hub, log zerolog.Logger) (func(*http.ServeMux), *inferredmission.Service) {
+func registerAI(ctx context.Context, engine string, a aiconfig.Options, missions *mission.Service, hub *rtc.Hub, log zerolog.Logger) (func(httpapi.Mux), *inferredmission.Service) {
 	credentials, err := openAICredentials(engine)
 	if err != nil {
 		log.Warn().Err(err).Msg("saved AI credentials unavailable; using process environment")
@@ -96,14 +96,12 @@ func registerAI(ctx context.Context, engine string, a aiconfig.Options, missions
 	if configErr != nil {
 		log.Warn().Err(configErr).Msg("inferred mission unavailable")
 	}
-	return func(mux *http.ServeMux) {
+	return func(mux httpapi.Mux) {
 		credentials.Register(mux)
 		chatAPI.Register(mux)
 		if inference == nil {
 			mux.HandleFunc("/api/inferred-mission/", func(w http.ResponseWriter, _ *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(http.StatusServiceUnavailable)
-				_ = json.NewEncoder(w).Encode(map[string]string{"detail": "Inferred Mission is unavailable. Check the GCS data directory and settings."})
+				httpapi.Error(w, http.StatusServiceUnavailable, "Inferred Mission is unavailable. Check the GCS data directory and settings.")
 			})
 			return
 		}

@@ -18,6 +18,7 @@ import (
 	daemonpb "github.com/cmusatyalab/steeleagle/api/go/steeleagle_protocol/v1/services/daemon"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/control"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/daemons"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/metrics"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/mission"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/pins"
@@ -260,8 +261,8 @@ func TestNoDaemonMissionRoutes(t *testing.T) {
 			t.Errorf("POST %s = %d %q, want 503 and the detail", path, resp.StatusCode, body)
 		}
 	}
-	for _, pattern := range daemons.Patterns {
-		req := strings.SplitN(pattern, " ", 2)
+	for _, route := range (&daemons.Handler{}).Routes() {
+		req := strings.SplitN(route.Pattern, " ", 2)
 		r, _ := http.NewRequest(req[0], server.URL+req[1], strings.NewReader("{}"))
 		resp, err := http.DefaultClient.Do(r)
 		if err != nil {
@@ -393,8 +394,8 @@ func TestDaemonHostname(t *testing.T) {
 	}
 }
 
-func testDaemons() daemonRoutes {
-	return noDaemonRoutes()
+func testDaemons() []httpapi.Route {
+	return httpapi.Unavailable((&daemons.Handler{}).Routes(), errNoDaemon.Error())
 }
 
 func TestServesMetrics(t *testing.T) {
@@ -405,7 +406,7 @@ func TestServesMetrics(t *testing.T) {
 	defer hub.Close()
 	reg := prometheus.NewRegistry()
 	metrics.NewFrameAge(reg).Observe("drone", framepb.EncodedFrame_builder{Timestamp: timestamppb.Now()}.Build(), time.Now())
-	server := httptest.NewServer(newHandler(hub, control.New(nil, control.DefaultTimeout, zerolog.Nop()), noDaemonHandler(), testMissions(), testDaemons(), newMetricsRoutes(reg), pins.NewStore(), uiConfig{}, filepath.Join(t.TempDir(), "missing"), zerolog.Nop()))
+	server := httptest.NewServer(newHandler(hub, control.New(nil, control.DefaultTimeout, zerolog.Nop()), noDaemonHandler(), testMissions(), testDaemons(), newMetricsRoutes(reg, http.NotFoundHandler(), http.NotFoundHandler()), pins.NewStore(), uiConfig{}, filepath.Join(t.TempDir(), "missing"), zerolog.Nop()))
 	defer server.Close()
 
 	resp, err := http.Get(server.URL + "/metrics")
@@ -425,8 +426,7 @@ func TestServesNoTargetsWithoutADaemon(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer hub.Close()
-	routes := newMetricsRoutes(prometheus.NewRegistry())
-	routes["GET /api/metrics/targets"] = metrics.NewTargetsHandler(noDaemonConfigs{}, zerolog.Nop())
+	routes := newMetricsRoutes(prometheus.NewRegistry(), metrics.NewTargetsHandler(noDaemonConfigs{}, zerolog.Nop()), http.NotFoundHandler())
 	server := httptest.NewServer(newHandler(hub, control.New(nil, control.DefaultTimeout, zerolog.Nop()), noDaemonHandler(), testMissions(), testDaemons(), routes, pins.NewStore(), uiConfig{}, filepath.Join(t.TempDir(), "missing"), zerolog.Nop()))
 	defer server.Close()
 

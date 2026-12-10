@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/mission"
 	"github.com/google/uuid"
 )
@@ -27,7 +28,7 @@ type Source struct {
 	Vehicle  string `json:"vehicle"`
 }
 
-func (s *Service) Register(mux *http.ServeMux, sources func() []Source) {
+func (s *Service) Register(mux httpapi.Mux, sources func() []Source) {
 	mux.HandleFunc("GET "+api+"/status", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		ctx, cancel := context.WithTimeout(r.Context(), 500*time.Millisecond)

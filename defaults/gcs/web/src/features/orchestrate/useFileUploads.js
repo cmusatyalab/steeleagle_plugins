@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { addUpload, patchUpload, startTransfer, transferPath } from './fileTransfer.js';
-import { getWebSocketUrl } from './urls.js';
+import { wsUrl } from '../../shared/api.js';
 
 // The Orchestrate page's file and model uploads, by daemon IP. They belong to
 // the page rather than its Files tab, so they keep going while another tab,
@@ -17,7 +17,7 @@ export default function useFileUploads(WebSocketImpl = WebSocket) {
         const patch = (p) => setUploads((u) => patchUpload(u, ip, id, p));
         setUploads((u) => addUpload(u, ip, { id, name, kind, size: file.size, sent: 0, status: 'uploading', detail: '' }));
         const t = startTransfer({
-            url: getWebSocketUrl(transferPath(ip, kind, name, file.size)),
+            url: wsUrl(transferPath(ip, kind, name, file.size)),
             file,
             onProgress: (sent) => patch({ sent }),
             WebSocketImpl,

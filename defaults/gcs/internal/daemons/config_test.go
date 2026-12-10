@@ -33,7 +33,7 @@ func serve(t *testing.T, h *Handler, pattern, target, body string) (int, map[str
 	t.Helper()
 	method := strings.SplitN(pattern, " ", 2)[0]
 	rec := httptest.NewRecorder()
-	h.Routes()[pattern].ServeHTTP(rec, httptest.NewRequest(method, target, strings.NewReader(body)))
+	route(t, h, pattern)(rec, httptest.NewRequest(method, target, strings.NewReader(body)))
 	var out map[string]any
 	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
 		t.Fatalf("%s: %d %q: %v", pattern, rec.Code, rec.Body, err)

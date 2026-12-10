@@ -113,23 +113,23 @@ func TestMissingPackages(t *testing.T) {
 
 func TestPackageRoutes(t *testing.T) {
 	f := &fakeClient{packages: packagesResponse(t)}
-	routes := NewHandler(f, self, zerolog.Nop()).Routes()
+	h := NewHandler(f, self, zerolog.Nop())
 
 	rec := httptest.NewRecorder()
-	routes["GET /api/daemons/packages"].ServeHTTP(rec, httptest.NewRequest("GET", "/api/daemons/packages?ip=100.64.0.2", nil))
+	route(t, h, "GET /api/daemons/packages")(rec, httptest.NewRequest("GET", "/api/daemons/packages?ip=100.64.0.2", nil))
 	var list struct{ Packages []Package }
 	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || rec.Code != http.StatusOK || len(list.Packages) != 2 {
 		t.Fatalf("list: %d %s (%v)", rec.Code, rec.Body, err)
 	}
 
 	rec = httptest.NewRecorder()
-	routes["POST /api/daemons/packages/install"].ServeHTTP(rec, httptest.NewRequest("POST", "/api/daemons/packages/install", strings.NewReader(`{"ip":"100.64.0.2","uri":"  github.com/org/pkg  "}`)))
+	route(t, h, "POST /api/daemons/packages/install")(rec, httptest.NewRequest("POST", "/api/daemons/packages/install", strings.NewReader(`{"ip":"100.64.0.2","uri":"  github.com/org/pkg  "}`)))
 	if rec.Code != http.StatusOK || !reflect.DeepEqual(f.installed, []string{"github.com/org/pkg"}) {
 		t.Errorf("install: %d %s %v", rec.Code, rec.Body, f.installed)
 	}
 
 	rec = httptest.NewRecorder()
-	routes["POST /api/daemons/packages/remove"].ServeHTTP(rec, httptest.NewRequest("POST", "/api/daemons/packages/remove", strings.NewReader(`{"ip":"100.64.0.2","uri":"github.com/org/pkg"}`)))
+	route(t, h, "POST /api/daemons/packages/remove")(rec, httptest.NewRequest("POST", "/api/daemons/packages/remove", strings.NewReader(`{"ip":"100.64.0.2","uri":"github.com/org/pkg"}`)))
 	if rec.Code != http.StatusOK || !reflect.DeepEqual(f.removed, []string{"github.com/org/pkg"}) {
 		t.Errorf("remove: %d %s %v", rec.Code, rec.Body, f.removed)
 	}
@@ -144,13 +144,13 @@ func TestPackageRoutes(t *testing.T) {
 		{"POST /api/daemons/packages/install", `{"uri":"x"}`},
 	} {
 		rec = httptest.NewRecorder()
-		routes[c.path].ServeHTTP(rec, httptest.NewRequest("POST", strings.TrimPrefix(c.path, "POST "), strings.NewReader(c.body)))
+		route(t, h, c.path)(rec, httptest.NewRequest("POST", strings.TrimPrefix(c.path, "POST "), strings.NewReader(c.body)))
 		if rec.Code != http.StatusBadRequest {
 			t.Errorf("%s %s: %d", c.path, c.body, rec.Code)
 		}
 	}
 	rec = httptest.NewRecorder()
-	routes["GET /api/daemons/packages"].ServeHTTP(rec, httptest.NewRequest("GET", "/api/daemons/packages", nil))
+	route(t, h, "GET /api/daemons/packages")(rec, httptest.NewRequest("GET", "/api/daemons/packages", nil))
 	if rec.Code != http.StatusBadRequest {
 		t.Errorf("list without ip: %d", rec.Code)
 	}
@@ -158,12 +158,12 @@ func TestPackageRoutes(t *testing.T) {
 
 func TestPackageInstallOutlivesTheRequest(t *testing.T) {
 	f := &fakeClient{}
-	routes := NewHandler(f, self, zerolog.Nop()).Routes()
+	h := NewHandler(f, self, zerolog.Nop())
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	for _, path := range []string{"/api/daemons/packages/install", "/api/daemons/packages/remove"} {
 		req := httptest.NewRequest("POST", path, strings.NewReader(`{"ip":"100.64.0.2","uri":"u"}`)).WithContext(ctx)
-		routes["POST "+path].ServeHTTP(httptest.NewRecorder(), req)
+		route(t, h, "POST "+path)(httptest.NewRecorder(), req)
 	}
 	if !reflect.DeepEqual(f.ctxErrs, []error{nil, nil}) {
 		t.Errorf("context errors = %v, want none", f.ctxErrs)

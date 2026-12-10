@@ -1,9 +1,13 @@
+// Parked: not mounted anywhere. It waits on a daemon logging API (logdy's
+// API or a service in the Go daemon, undecided); /api/daemons/log-sources and
+// /api/daemons/logs/stream don't exist yet. Mount it in OrchestrationPage's
+// Info tab once they do.
 import React, { useState, useEffect, useReducer, useMemo, useRef, useCallback } from 'react';
 import { fetchEventSource } from '@microsoft/fetch-event-source';
 import { MultiSelect } from 'primereact/multiselect';
 import { Button } from 'primereact/button';
 import { Tag } from 'primereact/tag';
-import { getApiUrl } from './urls.js';
+import { getApiUrl } from '../../urls.js';
 import { LEVELS, initialLogState, toRow, advanceCursors, appendRows, filterRows } from './logState.js';
 
 const INITIAL_TAIL = 200;

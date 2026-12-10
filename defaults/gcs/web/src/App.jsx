@@ -19,7 +19,7 @@ import { useEventListener } from 'primereact/hooks';
 import GameControls from './GameControls.jsx'
 import Cli from './Cli.jsx';
 import ControlPage from './ControlPage.jsx';
-import OrchestrationPage from './OrchestrationPage.jsx';
+import OrchestrationPage from './features/orchestrate/OrchestrationPage.jsx';
 import MetricsPage from './MetricsPage.jsx';
 import PlanPage from './PlanPage.jsx';
 import MissionUploadProgress from './MissionUploadProgress.jsx';

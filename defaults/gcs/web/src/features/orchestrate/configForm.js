@@ -357,7 +357,7 @@ export function restartWarning({ own }) {
 // restarts too, which can cut the answer off: that is a restart, not a
 // failure.
 export function applyOutcome(result, { own }) {
-    if (result.ok) return 'applied';
+    if (!result.error) return 'applied';
     if (result.conflict) return 'conflict';
     if (result.errors) return 'refused';
     if (result.networkError && own) return 'restarting';

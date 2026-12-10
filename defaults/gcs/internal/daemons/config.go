@@ -15,11 +15,10 @@ import (
 	daemonpb "github.com/cmusatyalab/steeleagle/api/go/steeleagle_protocol/v1/services/daemon"
 	"github.com/cmusatyalab/steeleagle/config"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/aiconfig"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/daemonrpc"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/fleet"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 )
-
-// maxConfigBody bounds a request that carries a whole config.
-const maxConfigBody = 1 << 20
 
 // configPayload is a candidate config, as a form or as raw TOML, and the
 // daemon it is for.
@@ -69,7 +68,7 @@ func (h *Handler) own(ip string) bool { return ip == h.self.IP }
 
 // ReadConfig reads the config of the daemon at ip.
 func (h *Handler) ReadConfig(ctx context.Context, ip string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(routed(ctx, ip), readTimeout)
+	ctx, cancel := context.WithTimeout(daemonrpc.Routed(ctx, ip), readTimeout)
 	defer cancel()
 	resp, err := h.daemon.GetConfiguration(ctx, &daemonpb.GetConfigurationRequest{})
 	if err != nil {
@@ -84,25 +83,25 @@ func (h *Handler) ReadConfig(ctx context.Context, ip string) ([]byte, error) {
 func (h *Handler) serveGetConfig(w http.ResponseWriter, r *http.Request) {
 	ip := r.URL.Query().Get("ip")
 	if ip == "" {
-		writeDetail(w, http.StatusBadRequest, "a daemon ip is required")
+		httpapi.Error(w, http.StatusBadRequest, "a daemon ip is required")
 		return
 	}
 	raw, err := h.ReadConfig(r.Context(), ip)
 	if err != nil {
 		h.log.Warn().Err(err).Str("daemon", ip).Msg("get daemon config")
-		writeRPCError(w, err)
+		httpapi.RPCError(w, err, authHint)
 		return
 	}
 	document, issues, err := inspectConfigCredentials(raw)
 	if err != nil {
-		writeDetail(w, http.StatusUnprocessableEntity, "The daemon configuration cannot be displayed because its TOML is invalid. Fix it on the daemon host. "+err.Error())
+		httpapi.Error(w, http.StatusUnprocessableEntity, "The daemon configuration cannot be displayed because its TOML is invalid. Fix it on the daemon host. "+err.Error())
 		return
 	}
 	out := map[string]any{"config_hash": hashConfig(raw), "own": h.own(ip), "self_service": ""}
 	if len(issues) > 0 {
 		var sanitized bytes.Buffer
 		if err := toml.NewEncoder(&sanitized).Encode(document); err != nil {
-			writeDetail(w, http.StatusUnprocessableEntity, "Legacy GCS credential fields could not be removed from the displayed configuration. Remove them on the daemon host.")
+			httpapi.Error(w, http.StatusUnprocessableEntity, "Legacy GCS credential fields could not be removed from the displayed configuration. Remove them on the daemon host.")
 			return
 		}
 		raw = sanitized.Bytes()
@@ -117,7 +116,7 @@ func (h *Handler) serveGetConfig(w http.ResponseWriter, r *http.Request) {
 	} else {
 		out["form"] = f
 	}
-	writeJSON(w, http.StatusOK, out)
+	httpapi.JSON(w, http.StatusOK, out)
 }
 
 // serveConvert serves POST /api/daemons/config/convert: {"to": "raw",
@@ -125,7 +124,7 @@ func (h *Handler) serveGetConfig(w http.ResponseWriter, r *http.Request) {
 // with a TOMLError, or the reason the form can't show it, as the detail.
 func (h *Handler) serveConvert(w http.ResponseWriter, r *http.Request) {
 	var p configPayload
-	if !readJSON(w, r, maxConfigBody, &p) {
+	if !httpapi.Decode(w, r, httpapi.LargeBody, &p) {
 		return
 	}
 	switch p.To {
@@ -133,16 +132,16 @@ func (h *Handler) serveConvert(w http.ResponseWriter, r *http.Request) {
 		p.RawTOML = nil
 		raw, err := p.candidate()
 		if err != nil {
-			writeDetail(w, http.StatusBadRequest, err.Error())
+			httpapi.Error(w, http.StatusBadRequest, err.Error())
 			return
 		}
 		if _, ok := convertibleConfig(w, raw); !ok {
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]string{"raw_toml": string(raw)})
+		httpapi.JSON(w, http.StatusOK, map[string]string{"raw_toml": string(raw)})
 	case "form":
 		if p.RawTOML == nil {
-			writeDetail(w, http.StatusBadRequest, "raw_toml is required")
+			httpapi.Error(w, http.StatusBadRequest, "raw_toml is required")
 			return
 		}
 		document, ok := convertibleConfig(w, []byte(*p.RawTOML))
@@ -151,23 +150,23 @@ func (h *Handler) serveConvert(w http.ResponseWriter, r *http.Request) {
 		}
 		f, err := parseFormDocument(document)
 		if err != nil {
-			writeDetail(w, http.StatusUnprocessableEntity, err.Error())
+			httpapi.Error(w, http.StatusUnprocessableEntity, err.Error())
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"form": f})
+		httpapi.JSON(w, http.StatusOK, map[string]any{"form": f})
 	default:
-		writeDetail(w, http.StatusBadRequest, `to must be "raw" or "form"`)
+		httpapi.Error(w, http.StatusBadRequest, `to must be "raw" or "form"`)
 	}
 }
 
 func convertibleConfig(w http.ResponseWriter, raw []byte) (map[string]any, bool) {
 	document, issues, err := inspectConfigCredentials(raw)
 	if err != nil {
-		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"detail": err})
+		httpapi.JSON(w, http.StatusUnprocessableEntity, map[string]any{"detail": err})
 		return nil, false
 	}
 	if len(issues) > 0 {
-		writeDetail(w, http.StatusUnprocessableEntity, strings.Join(issues, " "))
+		httpapi.Error(w, http.StatusUnprocessableEntity, strings.Join(issues, " "))
 		return nil, false
 	}
 	return document, true
@@ -245,16 +244,16 @@ func formOf(dc *config.DaemonConfig) Form {
 // answering 400 and returning false if it can't.
 func readCandidate(w http.ResponseWriter, r *http.Request) (configPayload, []byte, bool) {
 	var p configPayload
-	if !readJSON(w, r, maxConfigBody, &p) {
+	if !httpapi.Decode(w, r, httpapi.LargeBody, &p) {
 		return p, nil, false
 	}
 	if p.IP == "" {
-		writeDetail(w, http.StatusBadRequest, "a daemon ip is required")
+		httpapi.Error(w, http.StatusBadRequest, "a daemon ip is required")
 		return p, nil, false
 	}
 	raw, err := p.candidate()
 	if err != nil {
-		writeDetail(w, http.StatusBadRequest, err.Error())
+		httpapi.Error(w, http.StatusBadRequest, err.Error())
 		return p, nil, false
 	}
 	return p, raw, true
@@ -270,10 +269,10 @@ func (h *Handler) serveCheck(w http.ResponseWriter, r *http.Request) {
 	res, err := h.check(r.Context(), p.IP, raw)
 	if err != nil {
 		h.log.Warn().Err(err).Str("daemon", p.IP).Msg("check daemon config")
-		writeRPCError(w, err)
+		httpapi.RPCError(w, err, authHint)
 		return
 	}
-	writeJSON(w, http.StatusOK, res)
+	httpapi.JSON(w, http.StatusOK, res)
 }
 
 // serveApply serves PUT /api/daemons/config {"ip", "config_hash", "form" |
@@ -291,34 +290,34 @@ func (h *Handler) serveApply(w http.ResponseWriter, r *http.Request) {
 	current, err := h.ReadConfig(ctx, p.IP)
 	if err != nil {
 		h.log.Warn().Err(err).Str("daemon", p.IP).Msg("re-read daemon config")
-		writeRPCError(w, err)
+		httpapi.RPCError(w, err, authHint)
 		return
 	}
 	if hashConfig(current) != p.ConfigHash {
-		writeJSON(w, http.StatusConflict, map[string]any{"conflict": true, "detail": "the config changed since it was loaded"})
+		httpapi.JSON(w, http.StatusConflict, map[string]any{"conflict": true, "detail": "the config changed since it was loaded"})
 		return
 	}
 	res, err := h.check(ctx, p.IP, raw)
 	if err != nil {
 		h.log.Warn().Err(err).Str("daemon", p.IP).Msg("check daemon config")
-		writeRPCError(w, err)
+		httpapi.RPCError(w, err, authHint)
 		return
 	}
 	switch {
 	case len(res.Errors) > 0:
-		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"detail": "the config is invalid: " + strings.Join(res.Errors, "; "), "errors": res.Errors})
+		httpapi.JSON(w, http.StatusUnprocessableEntity, map[string]any{"detail": "the config is invalid: " + strings.Join(res.Errors, "; "), "errors": res.Errors})
 		return
 	case res.Blocking:
-		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"detail": "refused on the GCS's own daemon: " + strings.Join(res.Warnings, "; "), "errors": res.Warnings})
+		httpapi.JSON(w, http.StatusUnprocessableEntity, map[string]any{"detail": "refused on the GCS's own daemon: " + strings.Join(res.Warnings, "; "), "errors": res.Warnings})
 		return
 	}
-	cctx, cancel := context.WithTimeout(routed(ctx, p.IP), writeTimeout)
+	cctx, cancel := context.WithTimeout(daemonrpc.Routed(ctx, p.IP), writeTimeout)
 	defer cancel()
 	if _, err := h.daemon.Configure(cctx, daemonpb.ConfigureRequest_builder{ConfigToml: string(raw)}.Build()); err != nil {
 		h.log.Warn().Err(err).Str("daemon", p.IP).Msg("configure daemon")
-		writeRPCError(w, err)
+		httpapi.RPCError(w, err, authHint)
 		return
 	}
 	h.log.Info().Str("daemon", p.IP).Msg("configured daemon, restarting")
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	httpapi.JSON(w, http.StatusOK, map[string]bool{"ok": true})
 }

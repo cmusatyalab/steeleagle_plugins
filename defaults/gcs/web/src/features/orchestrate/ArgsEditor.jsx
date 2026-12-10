@@ -6,7 +6,7 @@ import { InputText } from 'primereact/inputtext';
 import { InputTextarea } from 'primereact/inputtextarea';
 import { Tag } from 'primereact/tag';
 import KeyValueEditor from './KeyValueEditor.jsx';
-import GCSAISettings from './GCSAISettings.jsx';
+import GCSAISettings from '../../GCSAISettings.jsx';
 import { JSON_TYPES, defaultValue } from './configForm.js';
 
 // A service's plugin args: first the args its plugin TOML declares, each

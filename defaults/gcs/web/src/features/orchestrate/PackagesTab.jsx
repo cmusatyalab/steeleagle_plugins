@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { DataTable } from 'primereact/datatable';
 import { Column } from 'primereact/column';
 import { Button } from 'primereact/button';
@@ -6,47 +6,39 @@ import { Message } from 'primereact/message';
 import { Tag } from 'primereact/tag';
 import { confirmDialog } from 'primereact/confirmdialog';
 import InstallPackageDialog from './InstallPackageDialog.jsx';
-import { fetchPackages, installPackage, removePackage } from './daemonsApi.js';
+import { fetchPackages, installPackage, removePackage } from './api.js';
 import { parsePackageUri, repoHref } from './packageUri.js';
+import { useLatest } from '../../shared/hooks/useLatest.js';
 
 const formatTime = (iso) => {
     const t = new Date(iso);
     return Number.isNaN(t.getTime()) || t.getFullYear() < 2000 ? '—' : t.toLocaleString();
 };
 
-// The Packages tab: the packages installed on one daemon, with the plugins
-// each holds, installing, reinstalling and removing them. Reinstalling
-// installs a package's own URI again, fetching its branch's latest commit. Changes take effect when the
-// daemon next restarts; `pending` holds the ones this page made since then
-// ({uri: 'install' | 'remove'}), and onRestartNow restarts it.
+// The Packages tab of the Orchestrate page: the packages installed on one
+// daemon, with the plugins each holds, and installing, reinstalling and
+// removing them. Reinstalling installs a package's own URI again, fetching
+// its branch's latest commit.
+//
+// It is the model for a tab backed by the GCS's API:
+//   - its data comes from ./api.js (fetchPackages, installPackage,
+//     removePackage), each resolving to { data, error };
+//   - useLatest loads it, again whenever the daemon or its state changes,
+//     and keeps only the newest answer, so another daemon's packages are
+//     never shown (or removed) under this one;
+//   - its parent owns what outlives the tab: `pending`, the changes made
+//     since the daemon last restarted ({uri: 'install' | 'remove'}), which
+//     take effect at its next restart, and onRestartNow, which restarts it.
 function PackagesTab({ daemon, toast, pending, onPending, onRestartNow, disabled }) {
-    const [packages, setPackages] = useState(null);
-    const [error, setError] = useState(null);
+    const { data: packages, error, reload } = useLatest(() => fetchPackages(daemon.ip), [daemon.ip, daemon.state]);
     const [installing, setInstalling] = useState(false);
     // The packages being reinstalled or removed: {uri: 'reinstall' | 'remove'}
     const [busy, setBusy] = useState({});
 
-    const latest = useRef(0);
-
-    // Only the newest answer counts, and a failed one clears the list, so
-    // another daemon's packages are never shown (or removed) under this one
-    const load = useCallback(async () => {
-        const request = ++latest.current;
-        const res = await fetchPackages(daemon.ip);
-        if (request !== latest.current) return;
-        setError(res.error);
-        setPackages(res.packages);
-    }, [daemon.ip]);
-
-    useEffect(() => {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        load();
-    }, [load, daemon.state]);
-
     // Runs request on uri, marking it busy with action until it answers
     const run = async (uri, action, request) => {
         setBusy((prev) => ({ ...prev, [uri]: action }));
-        const failure = await request(daemon.ip, uri);
+        const { error: failure } = await request(daemon.ip, uri);
         setBusy((prev) => {
             const next = { ...prev };
             delete next[uri];
@@ -62,7 +54,7 @@ function PackagesTab({ daemon, toast, pending, onPending, onRestartNow, disabled
             return;
         }
         onPending(uri, 'remove');
-        load();
+        reload();
     };
 
     const reinstall = async (uri) => {
@@ -73,7 +65,7 @@ function PackagesTab({ daemon, toast, pending, onPending, onRestartNow, disabled
         }
         toast.current.show({ severity: 'success', summary: 'Reinstall package', detail: `Reinstalled ${uri}` });
         onPending(uri, 'install');
-        load();
+        reload();
     };
 
     const confirmRemove = (uri) => confirmDialog({
@@ -99,7 +91,7 @@ function PackagesTab({ daemon, toast, pending, onPending, onRestartNow, disabled
                         setInstalling(false);
                         toast.current.show({ severity: 'success', summary: 'Install package', detail: `Installed ${uri}` });
                         onPending(uri, 'install');
-                        load();
+                        reload();
                     }}
                 />
             )}

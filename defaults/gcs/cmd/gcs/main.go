@@ -34,10 +34,10 @@ import (
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/feed"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/fleet"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/flows"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/metrics"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/mission"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/pins"
-	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/presence"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/rtc"
 	promapi "github.com/prometheus/client_golang/api"
 	promv1 "github.com/prometheus/client_golang/api/prometheus/v1"
@@ -249,7 +249,7 @@ func run(engine, daemon, web, rawArgs string, log zerolog.Logger) error {
 		missions.catalog = http.HandlerFunc(flows.NewCatalogHandler(daemonClient, gcsIP, gcsHostname).ServeCatalog)
 	}
 
-	daemonsRoutes := noDaemonRoutes()
+	daemonsRoutes := httpapi.Unavailable((&daemons.Handler{}).Routes(), errNoDaemon.Error())
 	var daemonConfigs metrics.DaemonConfigs = noDaemonConfigs{}
 	if conn != nil {
 		h := daemons.NewHandler(daemonClient, daemons.Self{IP: gcsIP, Hostname: gcsHostname, Arch: runtime.GOARCH, OS: runtime.GOOS, Engine: engine}, log).
@@ -260,8 +260,6 @@ func run(engine, daemon, web, rawArgs string, log zerolog.Logger) error {
 
 	reg := prometheus.NewRegistry()
 	frameAge := metrics.NewFrameAge(reg)
-	metricsRoutes := newMetricsRoutes(reg)
-	metricsRoutes["GET /api/metrics/targets"] = metrics.NewTargetsHandler(daemonConfigs, log)
 	prom, err := promapi.NewClient(promapi.Config{Address: a.PrometheusURL})
 	if err != nil {
 		return fmt.Errorf("invalid prometheus_url %q: %w", a.PrometheusURL, err)
@@ -270,7 +268,8 @@ func run(engine, daemon, web, rawArgs string, log zerolog.Logger) error {
 	if conn != nil {
 		flowOf = func(ctx context.Context, vehicle string) ([]byte, error) { return fleet.GetFlow(ctx, conn, vehicle) }
 	}
-	metricsRoutes["GET /api/metrics/flow"] = metrics.NewFlowHandler(flowOf, daemonConfigs, promv1.NewAPI(prom), gcsIP, log)
+	metricsRoutes := newMetricsRoutes(reg, metrics.NewTargetsHandler(daemonConfigs, log),
+		metrics.NewFlowHandler(flowOf, daemonConfigs, promv1.NewAPI(prom), gcsIP, log))
 
 	// The keys are files in the daemon's files directory, not args
 	mapbox, path, err := readSecret(mapboxKeyFile)
@@ -495,23 +494,14 @@ type missionRoutes struct {
 	defaultFlow http.Handler
 }
 
-// daemonRoutes are the Orchestrate page's routes.
-type daemonRoutes map[string]http.Handler
-
-// noDaemonRoutes answers every daemon route with 503.
-func noDaemonRoutes() daemonRoutes {
-	routes := daemonRoutes{}
-	for _, p := range daemons.Patterns {
-		routes[p] = noDaemonHandler()
-	}
-	return routes
-}
-
-// newMetricsRoutes are the Metrics page's routes and the GCS's own metrics,
-// which Prometheus scrapes from reg.
-func newMetricsRoutes(reg *prometheus.Registry) map[string]http.Handler {
+// newMetricsRoutes are the Metrics page's routes, targets (the daemons
+// Prometheus scrapes) and flow (a vehicle's flow with its numbers), and the
+// GCS's own metrics, which Prometheus scrapes from reg.
+func newMetricsRoutes(reg *prometheus.Registry, targets, flow http.Handler) map[string]http.Handler {
 	return map[string]http.Handler{
-		"GET /metrics": promhttp.HandlerFor(reg, promhttp.HandlerOpts{}),
+		"GET /metrics":             promhttp.HandlerFor(reg, promhttp.HandlerOpts{}),
+		"GET /api/metrics/targets": targets,
+		"GET /api/metrics/flow":    flow,
 	}
 }
 
@@ -537,51 +527,11 @@ type uiConfig struct {
 	Mapbox string `json:"mapbox"`
 }
 
-// newHandler serves the API, and the web UI from the directory web. vehicles
-// serves the vehicle list, missions the mission routes, orchestration the
-// daemon routes, metricsRoutes the Metrics page's routes and /metrics,
-// pinStore the detection pins, and ui the web UI's settings. Extensions
-// register optional routes such as the AI endpoints.
-func newHandler(hub *rtc.Hub, controller *control.Controller, vehicles http.Handler, missions missionRoutes, orchestration daemonRoutes, metricsRoutes map[string]http.Handler, pinStore *pins.Store, ui uiConfig, web string, log zerolog.Logger, extensions ...func(*http.ServeMux)) http.Handler {
+// newHandler serves the API (see registerAPI, in routes.go), and the web UI
+// from the directory web.
+func newHandler(hub *rtc.Hub, controller *control.Controller, vehicles http.Handler, missions missionRoutes, orchestration []httpapi.Route, metricsRoutes map[string]http.Handler, pinStore *pins.Store, ui uiConfig, web string, log zerolog.Logger, extensions ...func(httpapi.Mux)) http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/config", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(ui)
-	})
-	mux.HandleFunc("POST /api/webrtc/offer", hub.ServeOffer)
-	mux.HandleFunc("GET /api/streams", hub.ServeStreams)
-	mux.HandleFunc("POST /api/start", controller.ServeStart)
-	mux.HandleFunc("POST /api/command", controller.ServeCommand)
-	mux.HandleFunc("POST /api/joystick", controller.ServeJoystick)
-	mux.HandleFunc("POST /api/gimbal", controller.ServeGimbal)
-	mux.Handle("GET /api/remote/vehicles", vehicles)
-	pins.Routes(mux, pinStore)
-	mux.HandleFunc("GET /api/schema", missions.svc.ServeSchema)
-	mux.HandleFunc("POST /api/compile", missions.svc.ServeCompile)
-	mux.HandleFunc("POST /api/render_dsl", missions.svc.ServeRenderDSL)
-	mux.HandleFunc("POST /api/parse_dsl", missions.svc.ServeParseDSL)
-	mux.HandleFunc("POST /api/build", missions.svc.ServeBuild)
-	mux.Handle("POST /api/upload", missions.upload)
-	mux.Handle("POST /api/deploy", missions.deploy)
-	mux.Handle("GET /api/flows/catalog", missions.catalog)
-	mux.Handle("POST /api/flows/push", missions.pushFlow)
-	mux.HandleFunc("POST /api/flows/from_toml", flows.ServeFromTOML)
-	defaultFlow := missions.defaultFlow
-	if defaultFlow == nil {
-		defaultFlow = flows.DefaultFlow{}
-	}
-	mux.Handle("GET /api/flows/default", defaultFlow)
-	mux.Handle("GET /ws/presence", presence.New(log))
-	for pattern, h := range orchestration {
-		mux.Handle(pattern, h)
-	}
-	for pattern, h := range metricsRoutes {
-		mux.Handle(pattern, h)
-	}
-	for _, register := range extensions {
-		register(mux)
-	}
-	mux.HandleFunc("/api/", http.NotFound)
+	registerAPI(mux, hub, controller, vehicles, missions, orchestration, metricsRoutes, pinStore, ui, log, extensions...)
 	if _, err := os.Stat(filepath.Join(web, "index.html")); err != nil {
 		log.Warn().Err(err).Str("web", web).Msg("no web UI to serve; serving only the API")
 		return mux

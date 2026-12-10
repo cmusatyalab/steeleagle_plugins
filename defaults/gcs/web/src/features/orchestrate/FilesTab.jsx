@@ -5,7 +5,7 @@ import { Message } from 'primereact/message';
 import { ProgressBar } from 'primereact/progressbar';
 import { DataTable } from 'primereact/datatable';
 import { Column } from 'primereact/column';
-import { byteProgressLabel, bytePercent, formatBytes } from './byteProgress.js';
+import { byteProgressLabel, bytePercent, formatBytes } from '../../shared/byteProgress.js';
 import { validFileName } from './fileTransfer.js';
 
 const KINDS = [

@@ -214,14 +214,14 @@ describe('restartWarning', () => {
 });
 
 describe('applyOutcome', () => {
-    const ok = { ok: true, conflict: false, errors: null, error: null, networkError: false };
+    const ok = { conflict: false, errors: null, error: null, networkError: false };
     it('classifies the result of an apply or restart', () => {
         expect(applyOutcome(ok, { own: false })).toBe('applied');
-        expect(applyOutcome({ ...ok, ok: false, networkError: true, error: 'Request failed' }, { own: true })).toBe('restarting');
-        expect(applyOutcome({ ...ok, ok: false, networkError: true, error: 'Request failed' }, { own: false })).toBe('failed');
-        expect(applyOutcome({ ...ok, ok: false, conflict: true, error: 'changed' }, { own: false })).toBe('conflict');
-        expect(applyOutcome({ ...ok, ok: false, errors: ['e'], error: 'refused' }, { own: true })).toBe('refused');
-        expect(applyOutcome({ ...ok, ok: false, error: 'denied' }, { own: false })).toBe('failed');
+        expect(applyOutcome({ ...ok, networkError: true, error: 'Request failed' }, { own: true })).toBe('restarting');
+        expect(applyOutcome({ ...ok, networkError: true, error: 'Request failed' }, { own: false })).toBe('failed');
+        expect(applyOutcome({ ...ok, conflict: true, error: 'changed' }, { own: false })).toBe('conflict');
+        expect(applyOutcome({ ...ok, errors: ['e'], error: 'refused' }, { own: true })).toBe('refused');
+        expect(applyOutcome({ ...ok, error: 'denied' }, { own: false })).toBe('failed');
     });
 });
 

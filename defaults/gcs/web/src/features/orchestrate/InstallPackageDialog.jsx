@@ -3,7 +3,7 @@ import { Dialog } from 'primereact/dialog';
 import { Button } from 'primereact/button';
 import { InputText } from 'primereact/inputtext';
 import { Message } from 'primereact/message';
-import { installPackage } from './daemonsApi.js';
+import { installPackage } from './api.js';
 
 // Installs a package on a daemon by URI. The daemon downloads it now, which
 // can take minutes, and uses it from its next restart.
@@ -15,7 +15,7 @@ function InstallPackageDialog({ daemon, onHide, onInstalled }) {
     const install = async () => {
         setBusy(true);
         setError(null);
-        const failure = await installPackage(daemon.ip, uri.trim());
+        const { error: failure } = await installPackage(daemon.ip, uri.trim());
         setBusy(false);
         if (failure) setError(failure);
         else onInstalled(uri.trim());

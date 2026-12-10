@@ -105,7 +105,7 @@ describe('parseStructured', () => {
         ]);
     });
 
-    it('returns null for non-object or unparseable text', () => {
+    it('returns null for non-object or unparsable text', () => {
         expect(parseStructured('plain stdout line')).toBeNull();
         expect(parseStructured('{not json')).toBeNull();
         expect(parseStructured('')).toBeNull();

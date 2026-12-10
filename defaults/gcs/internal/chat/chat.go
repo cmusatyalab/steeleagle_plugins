@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/mission"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/nl2dsl"
 )
@@ -31,7 +32,7 @@ func New(provider nl2dsl.Provider, generate nl2dsl.Generator, credentials func()
 	return &Handler{provider: provider, generate: generate, active: make(chan struct{}, 4), credentials: credentials}
 }
 
-func (h *Handler) Register(mux *http.ServeMux) {
+func (h *Handler) Register(mux httpapi.Mux) {
 	mux.HandleFunc("GET /api/chat/status", h.status)
 	mux.HandleFunc("POST /api/chat", h.chat)
 }

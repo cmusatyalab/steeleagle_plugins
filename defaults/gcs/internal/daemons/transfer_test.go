@@ -15,6 +15,7 @@ import (
 	"time"
 
 	daemonpb "github.com/cmusatyalab/steeleagle/api/go/steeleagle_protocol/v1/services/daemon"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/daemonrpc"
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 	"github.com/rs/zerolog"
@@ -64,7 +65,7 @@ func (f *fakeTransfer) TransferModel(s grpc.BidiStreamingServer[daemonpb.Transfe
 func (f *fakeTransfer) receive(kind string, ctx context.Context, recv func() (chunk, error), ack func(int32) error) error {
 	md, _ := metadata.FromIncomingContext(ctx)
 	f.mu.Lock()
-	f.keys = append(f.keys, strings.Join(md.Get(routeHeader), ","))
+	f.keys = append(f.keys, strings.Join(md.Get(daemonrpc.RouteKey), ","))
 	f.mu.Unlock()
 	if f.err != nil {
 		return f.err

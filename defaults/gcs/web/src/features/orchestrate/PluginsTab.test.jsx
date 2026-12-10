@@ -3,11 +3,11 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import PluginsTab from './PluginsTab.jsx';
-import { restartService, stopService } from './daemonsApi.js';
+import { restartService, stopService } from './api.js';
 
-vi.mock('./daemonsApi.js', () => ({
-    restartService: vi.fn(async () => null),
-    stopService: vi.fn(async () => null),
+vi.mock('./api.js', () => ({
+    restartService: vi.fn(async () => ({ error: null })),
+    stopService: vi.fn(async () => ({ error: null })),
 }));
 // Every confirmation is accepted at once
 vi.mock('primereact/confirmdialog', () => ({ confirmDialog: ({ accept }) => accept() }));
@@ -86,7 +86,7 @@ describe('PluginsTab', () => {
     });
 
     it('shows why a stop failed', async () => {
-        stopService.mockResolvedValueOnce('no service "x"');
+        stopService.mockResolvedValueOnce({ error: 'no service "x"' });
         const { container, root, onRestarted, toast } = render();
         await act(async () => button(container, 'Stop yolo').click());
         expect(toast.current.show).toHaveBeenCalledWith(expect.objectContaining({ severity: 'error', detail: 'no service "x"' }));

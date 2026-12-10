@@ -11,7 +11,8 @@ import { TabPanel, TabView } from 'primereact/tabview';
 import KeyValueEditor from './KeyValueEditor.jsx';
 import ServiceEditor from './ServiceEditor.jsx';
 import { ActorEditor } from './SimEditors.jsx';
-import { applyConfig, checkConfig, convertConfig, daemonName, fetchConfig, fetchPackages } from './daemonsApi.js';
+import { applyConfig, checkConfig, convertConfig, fetchConfig, fetchPackages } from './api.js';
+import { daemonName } from './daemonName.js';
 import {
     applyOutcome,
     duplicateService,
@@ -82,11 +83,11 @@ function ConfigureDialog({ daemon, focus, onHide, onApplied }) {
             setLoadError(cfg.error);
             return;
         }
-        const list = pkgs.packages ?? [];
+        const list = pkgs.data ?? [];
         setPackages(list);
         const notices = [];
         if (pkgs.error) notices.push(`Couldn't list this daemon's packages (${pkgs.error}); plugin args show as free-form rows.`);
-        const { config } = cfg;
+        const config = cfg.data;
         if (config.config_notice) notices.push(config.config_notice);
         setRaw(config.raw_toml);
         if (config.form) {
@@ -143,14 +144,14 @@ function ConfigureDialog({ daemon, focus, onHide, onApplied }) {
                 setBusy(false);
                 return;
             }
-            const { result, error: err } = await convertConfig({ to: 'raw', form });
+            const { data: result, error: err } = await convertConfig({ to: 'raw', form });
             if (err) setError(err);
             else {
                 setRaw(result.raw_toml);
                 setMode('raw');
             }
         } else {
-            const { result, error: err } = await convertConfig({ to: 'form', raw_toml: raw });
+            const { data: result, error: err } = await convertConfig({ to: 'form', raw_toml: raw });
             if (err) setError(err);
             else {
                 setState(formToState(result.form, packages));
@@ -171,7 +172,7 @@ function ConfigureDialog({ daemon, focus, onHide, onApplied }) {
             return;
         }
         setBusy(true);
-        const { result, error: err } = await checkConfig(daemon.ip, payload());
+        const { data: result, error: err } = await checkConfig(daemon.ip, payload());
         setBusy(false);
         if (err) {
             setError(err);
