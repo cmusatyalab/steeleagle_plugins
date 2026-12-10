@@ -65,4 +65,12 @@ describe('useLatest', () => {
         expect(seenRef.current).toMatchObject({ data: null, error: 'down', loading: false });
         await act(async () => root.unmount());
     });
+
+    it('reports a fetcher that rejects as an error, not a load that never ends', async () => {
+        const { seenRef, root, ready } = mount(() => Promise.reject(new Error('boom')), 'a');
+        await ready;
+        await act(async () => {});
+        expect(seenRef.current).toMatchObject({ data: null, error: 'boom', loading: false });
+        await act(async () => root.unmount());
+    });
 });

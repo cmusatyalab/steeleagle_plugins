@@ -39,6 +39,13 @@ describe('fetchDaemons', () => {
         stubFetch(503, { detail: 'the GCS has no connection to the daemon' });
         expect(await fetchDaemons()).toEqual({ data: null, error: 'the GCS has no connection to the daemon' });
     });
+
+    it('treats an empty answer as no daemons, as fetchPackages does no packages', async () => {
+        stubFetch(204, undefined);
+        expect(await fetchDaemons()).toEqual({ data: [], error: null });
+        stubFetch(204, undefined);
+        expect(await fetchPackages('100.64.0.1')).toEqual({ data: [], error: null });
+    });
 });
 
 describe('restartService and stopService', () => {

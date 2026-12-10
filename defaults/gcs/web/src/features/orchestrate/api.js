@@ -11,7 +11,7 @@ import { get, post, put } from '../../shared/api.js';
 // The daemons, each with its services.
 export async function fetchDaemons() {
     const { data, error } = await get('/api/daemons');
-    return { data: error ? null : (data.daemons ?? []), error };
+    return { data: error ? null : (data?.daemons ?? []), error };
 }
 
 // Restarts a service by its full name, or starts it if it was stopped.
@@ -72,7 +72,7 @@ export async function applyConfig(ip, configHash, payload) {
 // args.
 export async function fetchPackages(ip) {
     const { data, error } = await get('/api/daemons/packages', { ip });
-    return { data: error ? null : (data.packages ?? []), error };
+    return { data: error ? null : (data?.packages ?? []), error };
 }
 
 // Installs a package by URI; it takes effect when the daemon next restarts.
