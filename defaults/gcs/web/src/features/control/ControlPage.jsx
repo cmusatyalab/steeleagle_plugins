@@ -9,14 +9,17 @@ import { MultiSelect } from 'primereact/multiselect';
 import { Dialog } from 'primereact/dialog';
 import { InputText } from 'primereact/inputtext';
 import React from 'react';
-import { getApiUrl } from './urls.js';
-import Mapbox from './Mapbox.jsx';
-import { toggleVehicleInSquad } from './squadUtils.js';
-import { STYLE_OPTIONS } from './mapStyles.js';
-import { streamUpload, initialUploadState, applyUploadEvent, isUploadFinished, finishUpload, validMissionName, defaultMissionName } from './missionUpload.js';
-import { displayName } from './vehicleNames.js';
-import VehicleVideoPanel from './VehicleVideoPanel.jsx';
-import { fetchPins, classCounts, visiblePins } from './detectionPins.js';
+import { getApiUrl } from '../../urls.js';
+import Mapbox from '../../Mapbox.jsx';
+import { toggleVehicleInSquad } from '../../squadUtils.js';
+import { STYLE_OPTIONS } from '../../mapStyles.js';
+import { streamUpload, initialUploadState, applyUploadEvent, isUploadFinished, finishUpload, validMissionName, defaultMissionName } from '../../missionUpload.js';
+import { displayName } from '../../vehicleNames.js';
+import VehicleVideoPanel from '../../VehicleVideoPanel.jsx';
+import { fetchPins, classCounts, visiblePins } from '../../detectionPins.js';
+import { useToast } from '../../shared/toast.jsx';
+import { startMission } from './api.js';
+import { resultMessage } from './results.js';
 
 const vehicleOptionTemplate = (name) => (name ? <span title={name}>{displayName(name)}</span> : null);
 const vehicleValueTemplate = (name, props) => (name ? <span title={name}>{displayName(name)}</span> : props.placeholder);
@@ -67,10 +70,10 @@ function usePins() {
 }
 
 function ControlPage({ vehicles, selectedVehicle, setSelectedVehicle, resultsEngine, setResultsEngine, tracking, setTracking,
-  toast, onCommand,
+  onCommand,
   setManualControl, squadList, setSquadList, takeOffAltitude, controlGroups,
   uploadState, setUploadState }) {
-  const mapPanelSize = 0;
+  const show = useToast();
   const gcsFlow = vehicles?.find?.((v) => v.name === selectedVehicle)?.gcs_flow || '';
   const noVideoLabel = 'No video: the vehicle isn\'t sending video to the GCS (a mission dataflow may be active; Hold restores it)'
     + (gcsFlow.startsWith('no video:') || gcsFlow.startsWith('error:') ? ` (${gcsFlow})` : '');
@@ -99,11 +102,11 @@ function ControlPage({ vehicles, selectedVehicle, setSelectedVehicle, resultsEng
   // or, the first time, the first file's name.
   const uploadHandler = (event) => {
     if (uploadInProgress) {
-      toast.current.show({ severity: 'warn', summary: 'Upload already in progress', detail: `Wait for the current mission upload to finish before starting another.` });
+      show({ severity: 'warn', summary: 'Upload already in progress', detail: `Wait for the current mission upload to finish before starting another.` });
       return;
     }
     if (squadList == null || squadList.length == 0) {
-      toast.current.show({ severity: 'warn', summary: 'No Vehicles in Squad', detail: `Please select at least one vehicle to control.` });
+      show({ severity: 'warn', summary: 'No Vehicles in Squad', detail: `Please select at least one vehicle to control.` });
       return;
     }
     setMissionName((name) => name || defaultMissionName(event.files[0]?.name ?? ''));
@@ -131,35 +134,19 @@ function ControlPage({ vehicles, selectedVehicle, setSelectedVehicle, resultsEng
   };
 
   const onMissionStart = async () => {
-    const body = {};
-    body.vehicles = squadList;
     if (squadList == null || squadList.length == 0) {
-      toast.current.show({ severity: 'warn', summary: 'No Vehicles in Squad', detail: `Please select at least one vehicle to control.` });
+      show({ severity: 'warn', summary: 'No Vehicles in Squad', detail: `Please select at least one vehicle to control.` });
       return;
-    } else {
-      setManualControl(false);
-      const requestOptions = {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body)
-      };
-      const response = await fetch(getApiUrl('/api/start'), requestOptions);
-      if (!response.ok) {
-        const result = await response.json();
-        toast.current.show({ severity: 'error', summary: 'Mission Error', detail: `HTTP error! status: ${result.detail}` });
-      }
-      else {
-        const result = await response.json();
-        toast.current.show({ severity: 'success', summary: 'Mission Success', detail: `${result}` });
-      }
     }
-  }
+    setManualControl(false);
+    show(resultMessage('Start mission', await startMission(squadList)));
+  };
 
   const itemTemplate = (file) => (
     <span className="text-left ml-3">{file.name}</span>
   );
 
-  const missonControls = useMemo(() => (
+  const missonControls = (
     <>
       <Tooltip target=".custom-choose-btn" content="Select Mission Files" position="bottom" />
       <Tooltip target=".custom-upload-btn" content="Upload Mission" position="bottom" />
@@ -167,14 +154,10 @@ function ControlPage({ vehicles, selectedVehicle, setSelectedVehicle, resultsEng
       <FileUpload className="m-2" itemTemplate={itemTemplate} chooseOptions={chooseOptions} uploadOptions={uploadOptions} cancelOptions={cancelOptions} mode="advanced" name="files" multiple maxFileSize={128 * 1024 * 1024} customUpload uploadHandler={uploadHandler} disabled={uploadInProgress} />
       <Button icon="pi pi-play-circle" label="Start Mission" className="m-2 p-button-success" onClick={onMissionStart} />
     </>
-  ), [uploadHandler, onMissionStart, uploadInProgress]);
+  );
 
-  const controlButtons = useMemo(() => (
+  const controlButtons = (
     <div className="flex flex-row flex-wrap gap-2">
-      <ButtonGroup>
-        <Button outlined size="small" icon="pi pi-check-circle" label="Arm" onClick={() => onCommand({ arm: true })} />
-        <Button outlined size="small" iconPos="right" icon="pi pi-times-circle" label="Disarm" onClick={() => onCommand({ arm: false })} />
-      </ButtonGroup>
       <ButtonGroup>
         <Button outlined size="small" icon="pi pi-arrow-up" label="Takeoff" onClick={() => onCommand({ takeoff: takeOffAltitude })} />
         <Button outlined size="small" iconPos="right" icon="pi pi-arrow-down" label="Land" onClick={() => onCommand({ land: true })} />
@@ -184,7 +167,7 @@ function ControlPage({ vehicles, selectedVehicle, setSelectedVehicle, resultsEng
         <Button outlined size="small" iconPos="right" icon="pi pi-stop-circle" label="Hold" onClick={() => onCommand({ hold: true })} />
       </ButtonGroup>
     </div>
-  ), [onCommand, takeOffAltitude]);
+  );
 
   const vehicleNames = useMemo(() => vehicles.map(v => v.name), [vehicles]);
 
@@ -227,7 +210,7 @@ function ControlPage({ vehicles, selectedVehicle, setSelectedVehicle, resultsEng
         </div>
         <div className="grid m-0">
           <div className="col-12 lg:col-6 p-2">
-            <Mapbox selectedVehicle={selectedVehicle} vehicles={vehicles} mapPanelSize={mapPanelSize} tracking={tracking}
+            <Mapbox selectedVehicle={selectedVehicle} vehicles={vehicles} tracking={tracking}
               mapHeight={videoPanelHeight} squadList={squadList} onToggleVehicle={onToggleVehicle} controlGroups={controlGroups} mapStyle={mapStyle}
               pins={shownPins} expiryS={pinSettings?.expiry_s ?? 60} />
           </div>

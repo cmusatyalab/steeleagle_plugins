@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import PackagesTab from './PackagesTab.jsx';
 
+vi.mock('../../shared/toast.jsx', () => ({ useToast: () => () => {} }));
 // Every confirmation is accepted at once
 vi.mock('primereact/confirmdialog', () => ({ confirmDialog: ({ accept }) => accept() }));
 
@@ -21,11 +22,10 @@ describe('PackagesTab', () => {
         vi.stubGlobal('fetch', vi.fn(async (url) => (String(url).includes('ip=100.64.0.1')
             ? { status: 200, json: async () => ({ packages: [{ uri: 'github.com/a/only-on-a', plugins: [], modified: '' }] }) }
             : { status: 502, json: async () => ({ detail: 'daemon B is down' }) })));
-        const toast = { current: { show: () => {} } };
         const container = document.createElement('div');
         document.body.appendChild(container);
         const root = createRoot(container);
-        const tab = (ip) => <PackagesTab daemon={{ ip, state: 'up' }} toast={toast} pending={{}} onPending={() => {}} onRestartNow={() => {}} />;
+        const tab = (ip) => <PackagesTab daemon={{ ip, state: 'up' }} pending={{}} onPending={() => {}} onRestartNow={() => {}} />;
 
         await act(async () => root.render(tab('100.64.0.1')));
         await flush();
@@ -43,10 +43,9 @@ describe('PackagesTab', () => {
             ? { status: 200, json: async () => ({ ok: true }) }
             : { status: 200, json: async () => ({ packages: [{ uri: 'github.com/a/pkg', plugins: [], modified: '' }] }) }));
         vi.stubGlobal('fetch', fetch);
-        const toast = { current: { show: () => {} } };
         function Page() {
             const [pending, setPending] = useState({});
-            return <PackagesTab daemon={{ ip: '100.64.0.1', state: 'up' }} toast={toast} pending={pending}
+            return <PackagesTab daemon={{ ip: '100.64.0.1', state: 'up' }} pending={pending}
                 onPending={(uri, action) => setPending((p) => ({ ...p, [uri]: action }))} onRestartNow={() => {}} />;
         }
         const container = document.createElement('div');

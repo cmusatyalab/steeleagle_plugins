@@ -52,7 +52,7 @@ export function alertEvents(prev, alerts) {
     return events;
 }
 
-// The vehicle's badges as HTML, for the map's labels; styled in App.css.
+// The vehicle's badges as HTML, for the map's labels; styled in app/App.css.
 // Labels and kinds are fixed strings, so there's nothing to escape.
 export function badgesHTML(v) {
     return vehicleBadges(v).map((b) => `<span class="vehicle-badge vehicle-badge-${b.kind}">${b.label}</span>`).join('');

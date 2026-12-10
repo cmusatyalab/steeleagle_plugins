@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/aiconfig"
-	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/control"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/pins"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/rtc"
@@ -50,7 +49,7 @@ func TestRouteTable(t *testing.T) {
 
 	stub := http.NotFoundHandler()
 	rec := httpapi.NewRecorder(http.NewServeMux())
-	registerAPI(rec, hub, control.New(nil, control.DefaultTimeout, zerolog.Nop()), stub, missions, testDaemons(),
+	registerAPI(rec, hub, testControl(), stub, missions, testDaemons(),
 		newMetricsRoutes(prometheus.NewRegistry(), stub, stub), pins.NewStore(), uiConfig{}, zerolog.Nop(), ai)
 	got := routeTable(rec.Patterns())
 

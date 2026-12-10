@@ -1,6 +1,6 @@
-// Kept in sync manually with App.jsx's onKeyDown handler (~line 130) and the
-// gamepad button/axis effects (~line 214, ~line 250). Update here if those
-// bindings change.
+// The keys and gamepad buttons, as shown to the operator. Kept in sync by
+// hand with controlKeys.js (keys, buttons) and joystick.js (movement keys,
+// sticks); update here if those bindings change.
 export const CONTROL_MAPPINGS = [
   { action: 'Enable Manual / Hold', keyboard: 'Esc', gamepad: 'Start / Options (9)' },
   { action: 'Disable Manual Control', keyboard: '—', gamepad: 'Back/Select / Share (8)' },

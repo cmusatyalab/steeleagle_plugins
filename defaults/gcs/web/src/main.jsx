@@ -1,7 +1,8 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
-import App from './App.jsx'
+import App from './app/App.jsx'
+import { ToastProvider } from './shared/toast.jsx'
 import { PrimeReactProvider } from "primereact/api";
 import mapboxgl from 'mapbox-gl'
 import { getApiUrl } from './urls.js'
@@ -21,7 +22,9 @@ async function loadMapboxToken() {
 loadMapboxToken().then(() => createRoot(document.getElementById('root')).render(
   <StrictMode>
     <PrimeReactProvider>
-      <App />
+      <ToastProvider>
+        <App />
+      </ToastProvider>
     </PrimeReactProvider>
   </StrictMode>,
 ))

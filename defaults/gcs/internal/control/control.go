@@ -1,12 +1,12 @@
-// Package control serves the web UI's vehicle control endpoints. Each
-// command is sent to every vehicle it names at once, each through the daemon,
-// which routes a call to a vehicle by the vehicle's name in its x-route-key
-// metadata.
+// Package control serves the Control page's vehicle commands (see Routes).
+// Each command is sent to every vehicle it names at once, each through the
+// daemon, which routes a call to a vehicle by its name (see daemonrpc). Every
+// request is answered 200 with one Result per call, failed or not: a command
+// to several vehicles can succeed on some and fail on others.
 package control
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -16,17 +16,15 @@ import (
 	commonpb "github.com/cmusatyalab/steeleagle/api/go/steeleagle_protocol/v1/common"
 	driverpb "github.com/cmusatyalab/steeleagle/api/go/steeleagle_protocol/v1/services/driver"
 	missionpb "github.com/cmusatyalab/steeleagle/api/go/steeleagle_protocol/v1/services/mission"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/daemonrpc"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 	"github.com/rs/zerolog"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 )
 
 const (
-	// routeHeader is the metadata key the daemon routes calls to vehicles
-	// by.
-	routeHeader = "x-route-key"
 	// maxRequestSize is the largest request body accepted.
 	maxRequestSize = 64 << 10
 	// DefaultTimeout is how long a call to a vehicle may take.
@@ -81,8 +79,8 @@ type Controller struct {
 }
 
 // New returns a controller that calls the daemon on conn, each call taking at
-// most timeout. A nil conn makes every request fail, for a GCS the daemon
-// gave no socket.
+// most timeout. A GCS with no daemon connection serves
+// httpapi.Unavailable(Routes()) instead.
 func New(conn grpc.ClientConnInterface, timeout time.Duration, log zerolog.Logger) *Controller {
 	c := &Controller{timeout: timeout, log: log}
 	if conn != nil {
@@ -119,7 +117,7 @@ func (c *Controller) run(ctx context.Context, vehicles []string, calls ...call) 
 	var wg sync.WaitGroup
 	for i, vehicle := range vehicles {
 		wg.Go(func() {
-			routed := metadata.AppendToOutgoingContext(ctx, routeHeader, vehicle)
+			routed := daemonrpc.Routed(ctx, vehicle)
 			for _, call := range calls {
 				results[i] = append(results[i], c.do(routed, vehicle, call))
 			}
@@ -173,23 +171,20 @@ type CommandRequest struct {
 	// Rth returns to home.
 	Rth *bool `json:"rth"`
 	// Hold holds position, and stops the mission: the operator takes over.
-	Hold        *bool `json:"hold"`
-	StopMission *bool `json:"stop_mission"`
-	// Arm isn't supported by vehicles.
-	Arm      *bool    `json:"arm"`
-	Vehicles []string `json:"vehicles"`
+	Hold        *bool    `json:"hold"`
+	StopMission *bool    `json:"stop_mission"`
+	Vehicles    []string `json:"vehicles"`
 }
 
 // JoystickRequest sets the vehicles' velocity targets [meters/s, and
 // degrees/s for AngularVel].
 type JoystickRequest struct {
-	XVel       float32 `json:"xvel"`
-	YVel       float32 `json:"yvel"`
-	ZVel       float32 `json:"zvel"`
-	AngularVel float32 `json:"angularvel"`
-	// Duration is unused: a velocity target lasts until the next one.
-	Duration int      `json:"duration"`
-	Vehicles []string `json:"vehicles"`
+	XVel float32 `json:"xvel"`
+	YVel float32 `json:"yvel"`
+	ZVel float32 `json:"zvel"`
+	// A velocity target lasts until the next one.
+	AngularVel float32  `json:"angularvel"`
+	Vehicles   []string `json:"vehicles"`
 }
 
 // GimbalRequest moves the vehicles' gimbals by offsets [degrees].
@@ -200,10 +195,21 @@ type GimbalRequest struct {
 	Vehicles []string `json:"vehicles"`
 }
 
-// ServeStart starts missions.
-func (c *Controller) ServeStart(w http.ResponseWriter, r *http.Request) {
+// Routes returns the controller's routes. It reads nothing of c, so a zero
+// Controller lists them, e.g. for httpapi.Unavailable.
+func (c *Controller) Routes() []httpapi.Route {
+	return []httpapi.Route{
+		{Pattern: "POST /api/start", Handler: c.serveStart},
+		{Pattern: "POST /api/command", Handler: c.serveCommand},
+		{Pattern: "POST /api/joystick", Handler: c.serveJoystick},
+		{Pattern: "POST /api/gimbal", Handler: c.serveGimbal},
+	}
+}
+
+// serveStart starts missions.
+func (c *Controller) serveStart(w http.ResponseWriter, r *http.Request) {
 	var req StartRequest
-	if !c.decode(w, r, &req, &req.Vehicles) {
+	if !httpapi.Decode(w, r, maxRequestSize, &req) || !checkVehicles(w, &req.Vehicles) {
 		return
 	}
 	if c.onStart != nil {
@@ -215,21 +221,21 @@ func (c *Controller) ServeStart(w http.ResponseWriter, r *http.Request) {
 	}})
 }
 
-// ServeCommand sends a command.
-func (c *Controller) ServeCommand(w http.ResponseWriter, r *http.Request) {
+// serveCommand sends a command.
+func (c *Controller) serveCommand(w http.ResponseWriter, r *http.Request) {
 	var req CommandRequest
-	if !c.decode(w, r, &req, &req.Vehicles) {
+	if !httpapi.Decode(w, r, maxRequestSize, &req) || !checkVehicles(w, &req.Vehicles) {
 		return
 	}
 	set := 0
 	for _, field := range []bool{req.TakeOff != nil, req.Land != nil, req.Rth != nil,
-		req.Hold != nil, req.StopMission != nil, req.Arm != nil} {
+		req.Hold != nil, req.StopMission != nil} {
 		if field {
 			set++
 		}
 	}
 	if set != 1 {
-		writeError(w, http.StatusBadRequest, "set exactly one of takeoff, land, rth, hold, stop_mission and arm")
+		httpapi.Error(w, http.StatusBadRequest, "set exactly one of takeoff, land, rth, hold and stop_mission")
 		return
 	}
 
@@ -258,12 +264,10 @@ func (c *Controller) ServeCommand(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case req.TakeOff != nil:
 		if *req.TakeOff < 0 {
-			writeError(w, http.StatusBadRequest, fmt.Sprintf("takeoff altitude %v is negative", *req.TakeOff))
+			httpapi.Error(w, http.StatusBadRequest, fmt.Sprintf("takeoff altitude %v is negative", *req.TakeOff))
 			return
 		}
 		c.respond(w, r, req.Vehicles, takeOff)
-	case req.Arm != nil:
-		writeError(w, http.StatusBadRequest, "vehicles can't be armed or disarmed; they arm themselves on take off")
 	case isTrue(req.Land):
 		c.respond(w, r, req.Vehicles, land)
 	case isTrue(req.Rth):
@@ -279,22 +283,22 @@ func (c *Controller) ServeCommand(w http.ResponseWriter, r *http.Request) {
 		c.afterHold(results)
 		c.afterMission(results)
 		if r.Context().Err() == nil {
-			writeJSON(w, http.StatusOK, Response{Results: results})
+			httpapi.JSON(w, http.StatusOK, Response{Results: results})
 		}
 	case isTrue(req.StopMission):
 		c.respond(w, r, req.Vehicles, stop)
 	default:
 		// A command set to false sends nothing
-		writeJSON(w, http.StatusOK, Response{Results: []Result{}})
+		httpapi.JSON(w, http.StatusOK, Response{Results: []Result{}})
 	}
 }
 
 func isTrue(b *bool) bool { return b != nil && *b }
 
-// ServeJoystick sets velocity targets.
-func (c *Controller) ServeJoystick(w http.ResponseWriter, r *http.Request) {
+// serveJoystick sets velocity targets.
+func (c *Controller) serveJoystick(w http.ResponseWriter, r *http.Request) {
 	var req JoystickRequest
-	if !c.decode(w, r, &req, &req.Vehicles) {
+	if !httpapi.Decode(w, r, maxRequestSize, &req) || !checkVehicles(w, &req.Vehicles) {
 		return
 	}
 	velocity := commonpb.Velocity_builder{
@@ -306,10 +310,10 @@ func (c *Controller) ServeJoystick(w http.ResponseWriter, r *http.Request) {
 	}})
 }
 
-// ServeGimbal moves gimbals.
-func (c *Controller) ServeGimbal(w http.ResponseWriter, r *http.Request) {
+// serveGimbal moves gimbals.
+func (c *Controller) serveGimbal(w http.ResponseWriter, r *http.Request) {
 	var req GimbalRequest
-	if !c.decode(w, r, &req, &req.Vehicles) {
+	if !httpapi.Decode(w, r, maxRequestSize, &req) || !checkVehicles(w, &req.Vehicles) {
 		return
 	}
 	pose := commonpb.Pose_builder{Pitch: &req.Pitch, Yaw: &req.Yaw, Roll: &req.Roll}.Build()
@@ -321,22 +325,14 @@ func (c *Controller) ServeGimbal(w http.ResponseWriter, r *http.Request) {
 	}})
 }
 
-// decode reads a JSON request into req, whose vehicles it checks and
-// deduplicates, or writes why it can't.
-func (c *Controller) decode(w http.ResponseWriter, r *http.Request, req any, vehicles *[]string) bool {
-	if c.control == nil {
-		writeError(w, http.StatusServiceUnavailable, "the GCS has no connection to the daemon")
-		return false
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestSize)).Decode(req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid request: "+err.Error())
-		return false
-	}
+// checkVehicles deduplicates a request's vehicles, or writes why they're
+// invalid: a vehicle without a name, or none at all.
+func checkVehicles(w http.ResponseWriter, vehicles *[]string) bool {
 	seen := map[string]bool{}
 	unique := (*vehicles)[:0]
 	for _, v := range *vehicles {
 		if v == "" {
-			writeError(w, http.StatusBadRequest, "a vehicle has no name")
+			httpapi.Error(w, http.StatusBadRequest, "a vehicle has no name")
 			return false
 		}
 		if !seen[v] {
@@ -345,7 +341,7 @@ func (c *Controller) decode(w http.ResponseWriter, r *http.Request, req any, veh
 		}
 	}
 	if len(unique) == 0 {
-		writeError(w, http.StatusBadRequest, "no vehicles")
+		httpapi.Error(w, http.StatusBadRequest, "no vehicles")
 		return false
 	}
 	*vehicles = unique
@@ -359,7 +355,7 @@ func (c *Controller) respond(w http.ResponseWriter, r *http.Request, vehicles []
 	if err := r.Context().Err(); errors.Is(err, context.Canceled) {
 		return // the browser went away
 	}
-	writeJSON(w, http.StatusOK, Response{Results: results})
+	httpapi.JSON(w, http.StatusOK, Response{Results: results})
 }
 
 // afterMission calls the started and stopped hooks with the vehicles whose
@@ -397,15 +393,4 @@ func (c *Controller) afterHold(results []Result) {
 	if len(held) > 0 {
 		c.onHold(held)
 	}
-}
-
-// writeError writes an error the way the web UI reads it.
-func writeError(w http.ResponseWriter, code int, detail string) {
-	writeJSON(w, code, map[string]string{"detail": detail})
-}
-
-func writeJSON(w http.ResponseWriter, code int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(v)
 }

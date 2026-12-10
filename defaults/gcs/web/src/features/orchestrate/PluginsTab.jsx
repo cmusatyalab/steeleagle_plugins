@@ -5,6 +5,7 @@ import { Button } from 'primereact/button';
 import { Tag } from 'primereact/tag';
 import { confirmDialog } from 'primereact/confirmdialog';
 import { restartService, stopService } from './api.js';
+import { useToast } from '../../shared/toast.jsx';
 
 // A service's status: running, stopped by request (until it is started
 // again), or stopped because it exited or failed to start.
@@ -20,7 +21,8 @@ function statusTag(svc) {
 // its card in the Configure dialog (onConfigure). The GCS's daemon forwards
 // these to the daemon the service is on. The GCS can't be stopped from here,
 // since nothing could start it again.
-function PluginsTab({ daemon, toast, onRestarted, onConfigure, configureDisabled }) {
+function PluginsTab({ daemon, onRestarted, onConfigure, configureDisabled }) {
+    const show = useToast();
     // The services being stopped, started or restarted, by full name: each
     // can take tens of seconds, and a second one while it runs would act on
     // the service twice.
@@ -28,8 +30,7 @@ function PluginsTab({ daemon, toast, onRestarted, onConfigure, configureDisabled
 
     // Runs one action on a service: call (the API function), then a toast
     // titled `${verb} ${bare}` saying done, or why not.
-    // Not wrapped in useCallback: the React Compiler can't preserve a [toast]
-    // dependency for toast.current, and it memoizes these itself.
+    // Not wrapped in useCallback: the React Compiler memoizes it itself.
     const runAction = async (svc, call, verb, done) => {
         if (busy.has(svc.name)) return;
         setBusy((prev) => new Set(prev).add(svc.name));
@@ -41,7 +42,7 @@ function PluginsTab({ daemon, toast, onRestarted, onConfigure, configureDisabled
         });
         // Restarting the GCS drops this request, so a failure there is expected
         if (svc.self && failure) return;
-        toast.current.show(failure
+        show(failure
             ? { severity: 'error', summary: `${verb} ${svc.bare}`, detail: failure }
             : { severity: 'success', summary: `${verb} ${svc.bare}`, detail: done });
         if (!failure) onRestarted();

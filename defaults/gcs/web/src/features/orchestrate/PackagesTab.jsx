@@ -9,6 +9,7 @@ import InstallPackageDialog from './InstallPackageDialog.jsx';
 import { fetchPackages, installPackage, removePackage } from './api.js';
 import { parsePackageUri, repoHref } from './packageUri.js';
 import { useLatest } from '../../shared/hooks/useLatest.js';
+import { useToast } from '../../shared/toast.jsx';
 
 const formatTime = (iso) => {
     const t = new Date(iso);
@@ -29,7 +30,8 @@ const formatTime = (iso) => {
 //   - its parent owns what outlives the tab: `pending`, the changes made
 //     since the daemon last restarted ({uri: 'install' | 'remove'}), which
 //     take effect at its next restart, and onRestartNow, which restarts it.
-function PackagesTab({ daemon, toast, pending, onPending, onRestartNow, disabled }) {
+function PackagesTab({ daemon, pending, onPending, onRestartNow, disabled }) {
+    const show = useToast();
     const { data: packages, error, reload } = useLatest(() => fetchPackages(daemon.ip), [daemon.ip, daemon.state]);
     const [installing, setInstalling] = useState(false);
     // The packages being reinstalled or removed: {uri: 'reinstall' | 'remove'}
@@ -50,7 +52,7 @@ function PackagesTab({ daemon, toast, pending, onPending, onRestartNow, disabled
     const remove = async (uri) => {
         const failure = await run(uri, 'remove', removePackage);
         if (failure) {
-            toast.current.show({ severity: 'error', summary: 'Remove package', detail: failure });
+            show({ severity: 'error', summary: 'Remove package', detail: failure });
             return;
         }
         onPending(uri, 'remove');
@@ -60,10 +62,10 @@ function PackagesTab({ daemon, toast, pending, onPending, onRestartNow, disabled
     const reinstall = async (uri) => {
         const failure = await run(uri, 'reinstall', installPackage);
         if (failure) {
-            toast.current.show({ severity: 'error', summary: 'Reinstall package', detail: failure });
+            show({ severity: 'error', summary: 'Reinstall package', detail: failure });
             return;
         }
-        toast.current.show({ severity: 'success', summary: 'Reinstall package', detail: `Reinstalled ${uri}` });
+        show({ severity: 'success', summary: 'Reinstall package', detail: `Reinstalled ${uri}` });
         onPending(uri, 'install');
         reload();
     };
@@ -89,7 +91,7 @@ function PackagesTab({ daemon, toast, pending, onPending, onRestartNow, disabled
                     onHide={() => setInstalling(false)}
                     onInstalled={(uri) => {
                         setInstalling(false);
-                        toast.current.show({ severity: 'success', summary: 'Install package', detail: `Installed ${uri}` });
+                        show({ severity: 'success', summary: 'Install package', detail: `Installed ${uri}` });
                         onPending(uri, 'install');
                         reload();
                     }}

@@ -5,6 +5,8 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { fetchPins, putPinSettings, clearPins } from './detectionPins.js';
 import DetectionSettings from './DetectionSettings.jsx';
 
+const show = vi.hoisted(() => vi.fn());
+vi.mock('./shared/toast.jsx', () => ({ useToast: () => show }));
 vi.mock('./detectionPins.js', () => ({ fetchPins: vi.fn(), putPinSettings: vi.fn(), clearPins: vi.fn() }));
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;

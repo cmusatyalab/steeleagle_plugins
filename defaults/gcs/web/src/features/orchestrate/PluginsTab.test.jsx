@@ -9,6 +9,8 @@ vi.mock('./api.js', () => ({
     restartService: vi.fn(async () => ({ error: null })),
     stopService: vi.fn(async () => ({ error: null })),
 }));
+const show = vi.hoisted(() => vi.fn());
+vi.mock('../../shared/toast.jsx', () => ({ useToast: () => show }));
 // Every confirmation is accepted at once
 vi.mock('primereact/confirmdialog', () => ({ confirmDialog: ({ accept }) => accept() }));
 
@@ -36,14 +38,13 @@ function render(props) {
     const root = createRoot(container);
     const all = {
         daemon: { ip: '100.64.0.2', state: 'up', services },
-        toast: { current: { show: vi.fn() } },
         onRestarted: vi.fn(),
         onConfigure: () => {},
         configureDisabled: false,
         ...props,
     };
     act(() => root.render(<PluginsTab {...all} />));
-    return { container, root, ...all };
+    return { container, root, toast: show, ...all };
 }
 
 const button = (container, label) => container.querySelector(`button[aria-label="${label}"]`);
@@ -64,7 +65,7 @@ describe('PluginsTab', () => {
         await act(async () => button(container, 'Stop yolo').click());
         expect(stopService).toHaveBeenCalledWith('100.64.0.2.yolo');
         expect(onRestarted).toHaveBeenCalled();
-        expect(toast.current.show).toHaveBeenCalledWith(expect.objectContaining({ severity: 'success', summary: 'Stop yolo' }));
+        expect(toast).toHaveBeenCalledWith(expect.objectContaining({ severity: 'success', summary: 'Stop yolo' }));
         act(() => root.unmount());
     });
 
@@ -89,7 +90,7 @@ describe('PluginsTab', () => {
         stopService.mockResolvedValueOnce({ error: 'no service "x"' });
         const { container, root, onRestarted, toast } = render();
         await act(async () => button(container, 'Stop yolo').click());
-        expect(toast.current.show).toHaveBeenCalledWith(expect.objectContaining({ severity: 'error', detail: 'no service "x"' }));
+        expect(toast).toHaveBeenCalledWith(expect.objectContaining({ severity: 'error', detail: 'no service "x"' }));
         expect(onRestarted).not.toHaveBeenCalled();
         act(() => root.unmount());
     });

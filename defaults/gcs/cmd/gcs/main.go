@@ -190,6 +190,7 @@ func run(engine, daemon, web, rawArgs string, log zerolog.Logger) error {
 		log.Warn().Msg("no daemon socket; vehicles can't be controlled")
 	}
 	controller := control.New(grpcConn(conn), control.DefaultTimeout, log)
+	controlRoutes := httpapi.Unavailable((&control.Controller{}).Routes(), errNoDaemon.Error())
 	// Detections are placed on the map from the poses of the frames and
 	// telemetry the GCS receives; without a daemon there are none.
 	pinStore := pins.NewStore()
@@ -207,6 +208,7 @@ func run(engine, daemon, web, rawArgs string, log zerolog.Logger) error {
 		// or held
 		controller.OnStarted(func(vs []string) { fleetFlows.SetAuto(vs, true) })
 		controller.OnStopped(func(vs []string) { fleetFlows.SetAuto(vs, false) })
+		controlRoutes = controller.Routes()
 		vehicles = http.HandlerFunc(fleet.NewVehicles(daemonClient, fleetFlows, log).ServeVehicles)
 	}
 
@@ -317,7 +319,7 @@ func run(engine, daemon, web, rawArgs string, log zerolog.Logger) error {
 		return err
 	}
 	server := &http.Server{
-		Handler:           newHandler(hub, controller, vehicles, missions, daemonsRoutes, metricsRoutes, pinStore, uiConfig{Mapbox: mapbox}, web, log, register),
+		Handler:           newHandler(hub, controlRoutes, vehicles, missions, daemonsRoutes, metricsRoutes, pinStore, uiConfig{Mapbox: mapbox}, web, log, register),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	errs := make(chan error, 2)
@@ -529,9 +531,9 @@ type uiConfig struct {
 
 // newHandler serves the API (see registerAPI, in routes.go), and the web UI
 // from the directory web.
-func newHandler(hub *rtc.Hub, controller *control.Controller, vehicles http.Handler, missions missionRoutes, orchestration []httpapi.Route, metricsRoutes map[string]http.Handler, pinStore *pins.Store, ui uiConfig, web string, log zerolog.Logger, extensions ...func(httpapi.Mux)) http.Handler {
+func newHandler(hub *rtc.Hub, control []httpapi.Route, vehicles http.Handler, missions missionRoutes, orchestration []httpapi.Route, metricsRoutes map[string]http.Handler, pinStore *pins.Store, ui uiConfig, web string, log zerolog.Logger, extensions ...func(httpapi.Mux)) http.Handler {
 	mux := http.NewServeMux()
-	registerAPI(mux, hub, controller, vehicles, missions, orchestration, metricsRoutes, pinStore, ui, log, extensions...)
+	registerAPI(mux, hub, control, vehicles, missions, orchestration, metricsRoutes, pinStore, ui, log, extensions...)
 	if _, err := os.Stat(filepath.Join(web, "index.html")); err != nil {
 		log.Warn().Err(err).Str("web", web).Msg("no web UI to serve; serving only the API")
 		return mux

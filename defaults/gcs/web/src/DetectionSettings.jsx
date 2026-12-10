@@ -3,6 +3,7 @@ import { Knob } from 'primereact/knob';
 import { Chip } from 'primereact/chip';
 import { Button } from 'primereact/button';
 import { fetchPins, putPinSettings, clearPins } from './detectionPins.js';
+import { useToast } from './shared/toast.jsx';
 
 // How often the shared settings and pin count are re-read while shown.
 const POLL_MS = 2000;
@@ -19,9 +20,9 @@ const KNOBS = [
 
 // The Detections tab of the settings pop-up: the detection pins' settings,
 // which the GCS shares with everyone viewing it, and clearing every pin.
-// It reads them itself, as the pop-up unmounts it when closed. toast, if
-// given, shows failures.
-function DetectionSettings({ toast }) {
+// It reads them itself, as the pop-up unmounts it when closed.
+function DetectionSettings() {
+  const show = useToast();
   const [server, setServer] = useState(null);
   const [pinCount, setPinCount] = useState(0);
   // The settings being changed here, shown until sent, then the server's
@@ -30,8 +31,7 @@ function DetectionSettings({ toast }) {
   const sendTimer = useRef(null);
 
   const fail = (summary, err) => {
-    if (toast?.current) toast.current.show({ severity: 'error', summary, detail: err.message });
-    else console.error(summary, err);
+    show({ severity: 'error', summary, detail: err.message });
   };
 
   useEffect(() => {

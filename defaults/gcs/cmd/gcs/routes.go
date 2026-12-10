@@ -3,7 +3,6 @@ package main
 import (
 	"net/http"
 
-	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/control"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/flows"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/pins"
@@ -23,7 +22,7 @@ import (
 // orchestration the Orchestrate page's routes, metricsRoutes the Metrics
 // page's routes and /metrics, pinStore the detection pins, and ui the web
 // UI's settings. extensions register optional routes, such as the AI ones.
-func registerAPI(mux httpapi.Mux, hub *rtc.Hub, controller *control.Controller, vehicles http.Handler, missions missionRoutes, orchestration []httpapi.Route, metricsRoutes map[string]http.Handler, pinStore *pins.Store, ui uiConfig, log zerolog.Logger, extensions ...func(httpapi.Mux)) {
+func registerAPI(mux httpapi.Mux, hub *rtc.Hub, control []httpapi.Route, vehicles http.Handler, missions missionRoutes, orchestration []httpapi.Route, metricsRoutes map[string]http.Handler, pinStore *pins.Store, ui uiConfig, log zerolog.Logger, extensions ...func(httpapi.Mux)) {
 	mux.HandleFunc("GET /api/config", func(w http.ResponseWriter, _ *http.Request) {
 		httpapi.JSON(w, http.StatusOK, ui)
 	})
@@ -33,10 +32,7 @@ func registerAPI(mux httpapi.Mux, hub *rtc.Hub, controller *control.Controller, 
 	mux.HandleFunc("GET /api/streams", hub.ServeStreams)
 
 	// Control page
-	mux.HandleFunc("POST /api/start", controller.ServeStart)
-	mux.HandleFunc("POST /api/command", controller.ServeCommand)
-	mux.HandleFunc("POST /api/joystick", controller.ServeJoystick)
-	mux.HandleFunc("POST /api/gimbal", controller.ServeGimbal)
+	httpapi.Mount(mux, control)
 	mux.Handle("GET /api/remote/vehicles", vehicles)
 	pins.Routes(mux, pinStore)
 

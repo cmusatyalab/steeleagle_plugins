@@ -8,12 +8,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	driverpb "github.com/cmusatyalab/steeleagle/api/go/steeleagle_protocol/v1/services/driver"
 	missionpb "github.com/cmusatyalab/steeleagle/api/go/steeleagle_protocol/v1/services/mission"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/daemonrpc"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 	"github.com/rs/zerolog"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -53,7 +56,7 @@ type fakeDaemon struct {
 
 func (d *fakeDaemon) record(ctx context.Context, method string, req proto.Message) error {
 	md, _ := metadata.FromIncomingContext(ctx)
-	keys := md.Get(routeHeader)
+	keys := md.Get(daemonrpc.RouteKey)
 	if len(keys) != 1 {
 		return status.Errorf(codes.InvalidArgument, "got route keys %v, want one", keys)
 	}
@@ -102,8 +105,8 @@ func (d *fakeDaemon) ReturnToHome(ctx context.Context, req *driverpb.ReturnToHom
 func (d *fakeDaemon) Hold(ctx context.Context, req *driverpb.HoldRequest) (*driverpb.HoldResponse, error) {
 	err := d.record(ctx, "Hold", req)
 	time.Sleep(d.delay)
-	if md, _ := metadata.FromIncomingContext(ctx); err == nil && len(md.Get(routeHeader)) == 1 {
-		if code, ok := d.hold[md.Get(routeHeader)[0]]; ok {
+	if md, _ := metadata.FromIncomingContext(ctx); err == nil && len(md.Get(daemonrpc.RouteKey)) == 1 {
+		if code, ok := d.hold[md.Get(daemonrpc.RouteKey)[0]]; ok {
 			err = status.Errorf(code, "Hold failed")
 		}
 	}
@@ -137,7 +140,7 @@ func (d *fakeDaemon) StartMission(ctx context.Context, req *missionpb.StartMissi
 
 func (d *fakeDaemon) StopMission(ctx context.Context, req *missionpb.StopMissionRequest) (*missionpb.StopMissionResponse, error) {
 	err := d.record(ctx, "StopMission", req)
-	if md, _ := metadata.FromIncomingContext(ctx); err == nil && len(md.Get(routeHeader)) == 1 && d.noMission[md.Get(routeHeader)[0]] {
+	if md, _ := metadata.FromIncomingContext(ctx); err == nil && len(md.Get(daemonrpc.RouteKey)) == 1 && d.noMission[md.Get(daemonrpc.RouteKey)[0]] {
 		err = status.Error(codes.FailedPrecondition, "no mission loaded")
 	}
 	return &missionpb.StopMissionResponse{}, err
@@ -174,10 +177,7 @@ func serveWith(t *testing.T, d *fakeDaemon, timeout time.Duration) (*httptest.Se
 func serveController(t *testing.T, c *Controller) *httptest.Server {
 	t.Helper()
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /api/start", c.ServeStart)
-	mux.HandleFunc("POST /api/command", c.ServeCommand)
-	mux.HandleFunc("POST /api/joystick", c.ServeJoystick)
-	mux.HandleFunc("POST /api/gimbal", c.ServeGimbal)
+	httpapi.Mount(mux, c.Routes())
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
 	return server
@@ -402,11 +402,40 @@ func TestFalseCommand(t *testing.T) {
 	}
 }
 
-// TestWithoutDaemon ensures that a GCS without a daemon connection says so.
-func TestWithoutDaemon(t *testing.T) {
-	server := serveController(t, New(nil, DefaultTimeout, zerolog.Nop()))
-	if code, _, detail := post(t, server, "/api/start", `{"vehicles": ["a"]}`); code != http.StatusServiceUnavailable || detail == "" {
-		t.Errorf("got %d %q, want %d with a detail", code, detail, http.StatusServiceUnavailable)
+// TestRoutes ensures that the controller lists its routes, without needing
+// a daemon connection to do so.
+func TestRoutes(t *testing.T) {
+	var got []string
+	for _, r := range (&Controller{}).Routes() {
+		got = append(got, r.Pattern)
+	}
+	want := []string{"POST /api/start", "POST /api/command", "POST /api/joystick", "POST /api/gimbal"}
+	if !slices.Equal(got, want) {
+		t.Errorf("Routes() = %v, want %v", got, want)
+	}
+}
+
+// TestArmRejected ensures that arm isn't a command: vehicles arm themselves
+// on take off.
+func TestArmRejected(t *testing.T) {
+	d := &fakeDaemon{}
+	server := serve(t, d, DefaultTimeout)
+	code, _, detail := post(t, server, "/api/command", `{"arm": true, "vehicles": ["a"]}`)
+	if code != http.StatusBadRequest || !strings.Contains(detail, "set exactly one of takeoff, land, rth, hold and stop_mission") {
+		t.Errorf("got %d %q", code, detail)
+	}
+}
+
+// TestTrailingDataRejected ensures that a request is one JSON value.
+func TestTrailingDataRejected(t *testing.T) {
+	d := &fakeDaemon{}
+	server := serve(t, d, DefaultTimeout)
+	code, _, detail := post(t, server, "/api/command", `{"land": true, "vehicles": ["a"]} x`)
+	if code != http.StatusBadRequest || !strings.HasPrefix(detail, "invalid request:") {
+		t.Errorf("got %d %q", code, detail)
+	}
+	if calls := d.received(); len(calls) != 0 {
+		t.Errorf("daemon received %v, want nothing", methods(calls))
 	}
 }
 

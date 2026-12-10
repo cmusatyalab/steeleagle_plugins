@@ -11,8 +11,9 @@ import PluginsTab from './PluginsTab.jsx';
 import { fetchDaemons, restartDaemon } from './api.js';
 import { daemonName } from './daemonName.js';
 import { applyOutcome, followStep, restartWarning } from './configForm.js';
+import { useToast } from '../../shared/toast.jsx';
 
-// Admin status, not live telemetry (contrast App.jsx's 500ms vehicle poll,
+// Admin status, not live telemetry (contrast app/useVehicles.js's 500ms poll,
 // which drives map markers): 5s keeps the daemons' status dots reasonably
 // fresh. While a daemon restarts, the page polls every second to see it
 // come back.
@@ -62,7 +63,8 @@ function StatusDot({ daemon, restarting }) {
 // The Orchestrate page: the daemons the GCS's daemon knows of (itself and its
 // remotes), each with its info, services and packages, uploading files and
 // models to it, and configuring or restarting it.
-function OrchestrationPage({ toast }) {
+function OrchestrationPage() {
+    const show = useToast();
     // daemons is null until the first list arrives; a failed poll keeps the
     // last list and shows why.
     const [daemons, setDaemons] = useState(null);
@@ -107,14 +109,14 @@ function OrchestrationPage({ toast }) {
                     return rest;
                 });
             }
-            toast.current.show({
+            show({
                 back: { severity: 'success', summary: f.name, detail: `${f.name} is back.` },
                 failed: { severity: 'error', summary: f.name, detail: `${f.name} is back, but its services failed to start: ${d?.error}`, sticky: true },
                 timeout: { severity: 'warn', summary: f.name, detail: `${f.name} hasn't come back; check it on its host with eagle.`, sticky: true },
             }[step.outcome]);
         }
         setFollows(next);
-    }, [toast]);
+    }, [show]);
 
     const refresh = useCallback(async () => {
         const request = ++latest.current;
@@ -144,10 +146,10 @@ function OrchestrationPage({ toast }) {
         const result = await restartDaemon(daemon.ip);
         const outcome = applyOutcome(result, { own: daemon.local });
         if (outcome === 'applied' || outcome === 'restarting') {
-            toast.current.show({ severity: 'info', summary: daemonName(daemon), detail: 'Restarting...' });
+            show({ severity: 'info', summary: daemonName(daemon), detail: 'Restarting...' });
             follow(daemon);
         } else {
-            toast.current.show({ severity: 'error', summary: `Restart ${daemonName(daemon)}`, detail: result.error });
+            show({ severity: 'error', summary: `Restart ${daemonName(daemon)}`, detail: result.error });
         }
     };
 
@@ -174,7 +176,7 @@ function OrchestrationPage({ toast }) {
                     focus={configureFocus}
                     onHide={() => setConfiguring(null)}
                     onApplied={() => {
-                        toast.current.show({ severity: 'info', summary: daemonName(configuring), detail: 'Config applied; restarting...' });
+                        show({ severity: 'info', summary: daemonName(configuring), detail: 'Config applied; restarting...' });
                         follow(configuring);
                         setConfiguring(null);
                     }}
@@ -233,7 +235,7 @@ function OrchestrationPage({ toast }) {
                             </TabPanel>
                             <TabPanel header="Services">
                                 <PluginsTab
-                                    daemon={selected} toast={toast} onRestarted={refresh}
+                                    daemon={selected} onRestarted={refresh}
                                     onConfigure={(svc) => { setConfigureFocus(svc.bare); setConfiguring(selected); }}
                                     configureDisabled={actionsDisabled}
                                 />
@@ -242,7 +244,6 @@ function OrchestrationPage({ toast }) {
                                 <PackagesTab
                                     key={selected.ip}
                                     daemon={selected}
-                                    toast={toast}
                                     pending={pending[selected.ip] ?? {}}
                                     onPending={(uri, action) => setPending((p) => ({ ...p, [selected.ip]: { ...(p[selected.ip] ?? {}), [uri]: action } }))}
                                     onRestartNow={() => confirmRestart(selected)}
