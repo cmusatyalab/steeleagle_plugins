@@ -88,6 +88,8 @@ export function useMissionActions({ graph, flow, catalog, dslFlow, uploadState, 
                 graph.clearErrorNodes();
                 show({ severity: 'success', summary: 'Compiled', detail: 'Mission is valid — ready to build.' });
             }
+        } catch (e) {
+            show({ severity: 'error', summary: 'Compile failed', detail: e.message });
         } finally {
             setCompiling(false);
         }
@@ -106,6 +108,8 @@ export function useMissionActions({ graph, flow, catalog, dslFlow, uploadState, 
                 return;
             }
             download(blob, `mission-${arch}`);
+        } catch (e) {
+            show({ severity: 'error', summary: 'Build failed', detail: e.message });
         } finally {
             setBuilding(null);
         }

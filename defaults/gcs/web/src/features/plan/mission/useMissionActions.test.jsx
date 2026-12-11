@@ -3,7 +3,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { useMissionActions } from './useMissionActions.js';
-import { compileMission, deployMission, parseDsl } from '../api.js';
+import { buildMission, compileMission, deployMission, parseDsl } from '../api.js';
 import { initialUploadState } from '../../../shared/missionUpload/missionUpload.js';
 import { emptyFlow } from '../../../shared/flows/flowModel.js';
 
@@ -61,6 +61,24 @@ describe('useMissionActions', () => {
         await act(async () => seen.compile());
         expect(show).toHaveBeenCalledWith(expect.objectContaining({ severity: 'warn', summary: 'Flow catalog unavailable' }));
         expect(compileMission).not.toHaveBeenCalled();
+    });
+
+    it('says why a compile failed unexpectedly, and is ready to compile again', async () => {
+        compileMission.mockRejectedValue(new Error('boom'));
+        await start();
+        await act(async () => seen.compile());
+        expect(show).toHaveBeenCalledWith({ severity: 'error', summary: 'Compile failed', detail: 'boom' });
+        expect(seen.compiling).toBe(false);
+    });
+
+    it('says why a build failed unexpectedly, and is ready to build again', async () => {
+        compileMission.mockResolvedValue({ data: {}, error: null });
+        buildMission.mockRejectedValue(new Error('boom'));
+        await start();
+        await act(async () => seen.compile());
+        await act(async () => seen.downloadBinary('arm64'));
+        expect(show).toHaveBeenCalledWith({ severity: 'error', summary: 'Build failed', detail: 'boom' });
+        expect(seen.building).toBe(null);
     });
 
     it('says why an AI reply has no draft to apply', async () => {
