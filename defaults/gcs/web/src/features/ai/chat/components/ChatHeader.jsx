@@ -3,7 +3,7 @@ import { Button } from 'primereact/button';
 import { Tag } from 'primereact/tag';
 import { Tooltip } from 'primereact/tooltip';
 import { ASSISTANT_NAME } from '../data/constants.js';
-import { getApiUrl } from '../../urls.js';
+import { fetchChatStatus } from '../../api.js';
 
 // Top bar of the chat window
 
@@ -15,26 +15,17 @@ function ChatHeader({ active = true, title, onClear, canClear }) {
 
     useEffect(() => {
         if (!active) return undefined;
-        let cancelled = false;
-        (async () => {
-            try {
-                const resp = await fetch(getApiUrl('/api/chat/status'));
-                if (!resp.ok) {
-                    if (!cancelled) setOffline(true);
-                    return;
-                }
-                const data = await resp.json();
-                if (!cancelled) {
-                    setLlmStatus(data);
-                    setOffline(false);
-                }
-            } catch {
-                if (!cancelled) setOffline(true);
+        const controller = new AbortController();
+        fetchChatStatus(controller.signal).then(({ data, error, aborted }) => {
+            if (aborted || controller.signal.aborted) return;
+            if (error) {
+                setOffline(true);
+                return;
             }
-        })();
-        return () => {
-            cancelled = true;
-        };
+            setLlmStatus(data);
+            setOffline(false);
+        });
+        return () => controller.abort();
     }, [active]);
 
     const showLive = Boolean(llmStatus?.configured);

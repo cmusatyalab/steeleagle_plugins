@@ -18,8 +18,8 @@ vi.mock('./api.js', () => ({
     fetchDefaultFlow: vi.fn(async () => ({ data: { configured: false }, error: null })),
     pushFlowTemplate: vi.fn(),
 }));
-vi.mock('../../chat/ChatPage.jsx', () => ({ default: () => <div>chat stub</div> }));
-vi.mock('../../inferred-mission/InferredMissionPage.jsx', () => ({ default: () => <div>inferred stub</div> }));
+vi.mock('../ai/chat/ChatPage.jsx', () => ({ default: () => <div>chat stub</div> }));
+vi.mock('../ai/inferred-mission/InferredMissionPage.jsx', () => ({ default: () => <div>inferred stub</div> }));
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 

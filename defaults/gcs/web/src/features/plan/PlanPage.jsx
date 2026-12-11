@@ -15,8 +15,8 @@
 // policy); `visible` says whether it is shown.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { TabView, TabPanel } from 'primereact/tabview';
-import ChatPage from '../../chat/ChatPage.jsx';
-import InferredMissionPage from '../../inferred-mission/InferredMissionPage.jsx';
+import ChatPage from '../ai/chat/ChatPage.jsx';
+import InferredMissionPage from '../ai/inferred-mission/InferredMissionPage.jsx';
 import MapDraw from './map/MapDraw.jsx';
 import FlowBuilder from './flow/FlowBuilder.jsx';
 import MissionBuilderTab from './mission/MissionBuilderTab.jsx';

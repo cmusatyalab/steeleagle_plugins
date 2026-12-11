@@ -2,8 +2,8 @@
 import { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import ArgsEditor from './features/orchestrate/ArgsEditor.jsx';
-import { argsState, argsValue } from './features/orchestrate/configForm.js';
+import ArgsEditor from '../../orchestrate/ArgsEditor.jsx';
+import { argsState, argsValue } from '../../orchestrate/configForm.js';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -33,7 +33,7 @@ function Form({ initial = {}, currentGCS = false, onChange = () => {} }) {
 
 const keyStatus = (source) => ({ source, configured: source !== 'missing' });
 const credentialStatus = (can_manage, openai) => ({ can_manage, openai: keyStatus(openai), anthropic: keyStatus('missing') });
-const respond = (data) => ({ ok: true, json: async () => data });
+const respond = (data) => ({ ok: true, status: 200, json: async () => data });
 
 function input(label) {
     return [...container.querySelectorAll('label')].find(element => element.textContent === label)?.control;
@@ -129,7 +129,7 @@ it('saves and clears a credential separately from plugin args', async () => {
 it('clears a draft key when leaving the current GCS and keeps server errors generic', async () => {
     const fetch = vi.fn(async (url, options) => {
         if (url.endsWith('/api/chat/status')) return respond({});
-        if (options.method === 'PUT') return { ok: false, json: async () => ({ detail: 'fake-anthropic-test-key' }) };
+        if (options.method === 'PUT') return { ok: false, status: 400, json: async () => ({ detail: 'fake-anthropic-test-key' }) };
         return respond(credentialStatus(true, 'missing'));
     });
     vi.stubGlobal('fetch', fetch);

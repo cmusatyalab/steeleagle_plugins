@@ -150,7 +150,7 @@ export default function GCSAISettings({ text, onChange, disabled, currentGCS }) 
                     </div>
                     <label className="flex flex-column gap-1">
                         <span className="text-sm">Verifier live directory</span>
-                        <InputText value={inference.verifier_live_dir ?? ''} placeholder="Absolute path of the cliped verifier's live directory"
+                        <InputText value={inference.verifier_live_dir ?? ''} placeholder="Absolute path of the clipped verifier's live directory"
                             onChange={e => updateInference('verifier_live_dir', e.target.value.trim())} disabled={disabled} />
                     </label>
                     <label className="flex align-items-center gap-2">

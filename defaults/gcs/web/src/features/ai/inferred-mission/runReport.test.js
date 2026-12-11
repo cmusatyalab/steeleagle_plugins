@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { latestSection, orderedSections, summarizeRun, videoSectionCount } from './runReport.js';
+import { latestSection, latestSnapshot, orderedSections, summarizeRun, videoSectionCount } from './runReport.js';
 
 describe('video section count', () => {
     it('includes the clamped final window and treats a short clip as one section', () => {
@@ -43,5 +43,20 @@ describe('run report', () => {
         expect(summarizeRun({ ...session, sections: [] }, 200)).toEqual({
             runElapsed: 15, averageVision: null, averageDSL: null,
         });
+    });
+});
+
+describe('latest snapshot', () => {
+    it('keeps a newer revision of the same run over an older one arriving late', () => {
+        const newer = { id: 'a', revision: 3 };
+        expect(latestSnapshot(newer, { id: 'a', revision: 2 })).toBe(newer);
+    });
+
+    it('takes the next snapshot when it is newer, equal, or another run', () => {
+        const next = { id: 'a', revision: 3 };
+        expect(latestSnapshot({ id: 'a', revision: 2 }, next)).toBe(next);
+        expect(latestSnapshot({ id: 'a', revision: 3 }, next)).toBe(next);
+        expect(latestSnapshot({ id: 'b', revision: 9 }, next)).toBe(next);
+        expect(latestSnapshot(null, next)).toBe(next);
     });
 });

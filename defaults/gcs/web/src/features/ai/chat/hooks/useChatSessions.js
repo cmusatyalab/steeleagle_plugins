@@ -15,7 +15,7 @@ import {
     setCurrentDraft,
 } from './sessionLogic.js';
 import { ASSISTANT_NAME } from '../data/constants.js';
-import { getApiUrl } from '../../urls.js';
+import { getApiUrl } from '../../../../urls.js';
 
 class ChatAbortError extends Error {
     constructor() {

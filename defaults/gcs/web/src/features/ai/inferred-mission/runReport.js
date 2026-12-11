@@ -40,3 +40,9 @@ export function latestSection(sections, session) {
     }
     return (sections.findLast(row => row.status !== 'queued') ?? sections.at(-1))?.index;
 }
+
+// The snapshot to keep when a run arrives: an update older than the one
+// held (a lower revision of the same run) arrives late and is dropped.
+export function latestSnapshot(previous, next) {
+    return previous?.id === next.id && previous.revision > next.revision ? previous : next;
+}

@@ -46,7 +46,7 @@ beforeEach(() => {
     events = null;
     vi.stubGlobal('EventSource', RunEvents);
     vi.stubGlobal('fetch', vi.fn(async (url, options = {}) => {
-        const { pathname, search } = new URL(url);
+        const { pathname, search } = new URL(url, 'http://gcs.test');
         if (pathname.endsWith('/status')) return response(config);
         if (pathname.endsWith('/sessions')) {
             if (options.method === 'POST') {

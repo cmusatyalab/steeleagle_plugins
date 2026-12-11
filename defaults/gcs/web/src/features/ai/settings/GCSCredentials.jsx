@@ -2,17 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from 'primereact/button';
 import { InputText } from 'primereact/inputtext';
 import { Tag } from 'primereact/tag';
-import { getApiUrl } from './urls.js';
+import { clearKey, fetchChatStatus, fetchCredentials, saveKey } from '../api.js';
 
-const endpoint = '/api/ai/credentials';
 const providers = { openai: 'OpenAI', anthropic: 'Anthropic' };
 const loopbackHosts = ['localhost', '127.0.0.1', '[::1]'];
-
-async function readJSON(path, options) {
-    const response = await fetch(getApiUrl(path), { cache: 'no-store', ...options });
-    if (!response.ok) throw new Error('Request failed');
-    return response.json();
-}
 
 function CredentialField({ name, status, canManage, disabled, onUpdate }) {
     const [key, setKey] = useState('');
@@ -71,30 +64,24 @@ export default function GCSCredentials({ disabled }) {
         const abort = new AbortController();
         controller.current = abort;
         const { signal } = abort;
-        readJSON(endpoint, { signal })
-            .then(data => { if (!signal.aborted) setStatus(data); })
-            .catch(() => { if (!signal.aborted) setStatus({}); });
-        readJSON('/api/chat/status', { signal })
-            .then(data => { if (!signal.aborted) setChat(data); })
-            .catch(() => {});
+        fetchCredentials(signal).then(({ data, error }) => {
+            if (!signal.aborted) setStatus(error ? {} : data);
+        });
+        fetchChatStatus(signal).then(({ data, error }) => {
+            if (!signal.aborted && !error) setChat(data);
+        });
         return () => abort.abort();
     }, []);
 
     async function updateKey(provider, key) {
         const signal = controller.current.signal;
-        const options = key == null ? { method: 'DELETE' } : {
-            method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key }),
-        };
         setPending(true);
-        try {
-            const updated = await readJSON(`${endpoint}/${provider}`, { ...options, signal });
-            if (!signal.aborted) setStatus(updated);
-            return true;
-        } catch {
-            return false;
-        } finally {
-            if (!signal.aborted) setPending(false);
-        }
+        const { data, error, aborted } = key == null ? await clearKey(provider, signal) : await saveKey(provider, key, signal);
+        if (signal.aborted) return false;
+        setPending(false);
+        if (error || aborted) return false;
+        setStatus(data);
+        return true;
     }
 
     const localPage = loopbackHosts.includes(window.location.hostname);

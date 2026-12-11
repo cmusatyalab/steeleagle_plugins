@@ -228,7 +228,7 @@
     flex-shrink: 0;
 }
 
-/* The SteelEagle logo is already a circular image so fill the avatar circle direclty. */
+/* The SteelEagle logo is already a circular image so fill the avatar circle directly. */
 .se-chat-avatar--assistant {
     background: transparent;
 }
