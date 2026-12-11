@@ -9,7 +9,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -17,121 +16,27 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"path"
-	"path/filepath"
 	"runtime"
-	"slices"
 	"strconv"
-	"strings"
 	"syscall"
 	"time"
 
-	daemonpb "github.com/cmusatyalab/steeleagle/api/go/steeleagle_protocol/v1/services/daemon"
-	"github.com/cmusatyalab/steeleagle/config"
-	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/aiconfig"
-	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/control"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/daemons"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/dump"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/feed"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/fleet"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/flows"
-	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
-	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/metrics"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/mission"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/pins"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/rtc"
-	promapi "github.com/prometheus/client_golang/api"
-	promv1 "github.com/prometheus/client_golang/api/prometheus/v1"
-	"github.com/prometheus/client_golang/prometheus"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/rs/zerolog"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
 )
 
 const (
 	argsEnv   = "STEELEAGLE_PLUGIN_ARGS"
 	engineEnv = "STEELEAGLE_ENGINE_ENDPOINT"
 	daemonEnv = "STEELEAGLE_CLIENT_SOCKET"
-	// shutdownTimeout is how long requests may take to finish on shutdown.
-	shutdownTimeout = 5 * time.Second
-	// listCacheTTL is how long a listing of the daemon's services is shared
-	// before the daemon is asked again: the browsers poll the vehicle list
-	// every 500ms each, but the daemon is listed at most once a second.
-	listCacheTTL = time.Second
-	// listTimeout bounds a listing of the daemon's services.
-	listTimeout = 10 * time.Second
 )
-
-// Defaults of the args, matching gcs.plugin.toml. The daemon passes only the
-// args set in its config, so any arg left unset is defaulted here; the others
-// default to their zero values (no ICE servers, any WebRTC port, and the
-// compiler's own defaults).
-const (
-	defaultHTTPAddr      = ":8002"
-	defaultMaxInputSize  = 4 << 20
-	defaultPrometheusURL = "http://localhost:9090"
-)
-
-// args are the plugin's args.
-type args struct {
-	HTTPAddr     string   `json:"http_addr"`
-	ICEServers   []string `json:"ice_servers"`
-	WebRTCPorts  string   `json:"webrtc_ports"`
-	MaxInputSize int      `json:"max_input_size"`
-	// Compiler configures compiling missions; see mission.CompilerConfig.
-	Compiler mission.CompilerConfig `json:"compiler"`
-	// DumpDir is where the H.264 frames that arrive are recorded, as they
-	// came from Uriel; empty to record none. See package dump.
-	DumpDir string `json:"dump_dir"`
-	// PrometheusURL is where the Metrics page's numbers are queried.
-	PrometheusURL string `json:"prometheus_url"`
-	// DefaultFlow is the flow TOML the Flow Builder starts with (absolute or
-	// relative to the files directory), names relative to the vehicle;
-	// empty for none. DefaultFlowVehicle is the vehicle it is for.
-	DefaultFlow        string           `json:"default_flow"`
-	DefaultFlowVehicle string           `json:"default_flow_vehicle"`
-	AI                 aiconfig.Options `json:"ai"`
-}
-
-// parseArgs reads the plugin's args from JSON, defaulting the ones it leaves
-// out as gcs.plugin.toml does.
-func parseArgs(content string) (args, error) {
-	a := args{HTTPAddr: defaultHTTPAddr, MaxInputSize: defaultMaxInputSize, PrometheusURL: defaultPrometheusURL,
-		AI: aiconfig.Defaults()}
-	if content != "" {
-		if err := json.Unmarshal([]byte(content), &a); err != nil {
-			return args{}, fmt.Errorf("invalid plugin args: %w", err)
-		}
-	}
-	if a.MaxInputSize <= 0 {
-		return args{}, fmt.Errorf("invalid plugin args: max_input_size must be positive, not %d", a.MaxInputSize)
-	}
-	return a, nil
-}
-
-// parsePorts reads a port range "min-max"; empty for any port.
-func parsePorts(s string) (uint16, uint16, error) {
-	if s == "" {
-		return 0, 0, nil
-	}
-	lo, hi, ok := strings.Cut(s, "-")
-	if !ok {
-		return 0, 0, fmt.Errorf("invalid port range %q: want min-max", s)
-	}
-	min, err := strconv.ParseUint(lo, 10, 16)
-	if err != nil {
-		return 0, 0, fmt.Errorf("invalid port range %q: %w", s, err)
-	}
-	max, err := strconv.ParseUint(hi, 10, 16)
-	if err != nil {
-		return 0, 0, fmt.Errorf("invalid port range %q: %w", s, err)
-	}
-	if min == 0 || min > max {
-		return 0, 0, fmt.Errorf("invalid port range %q", s)
-	}
-	return uint16(min), uint16(max), nil
-}
 
 func main() {
 	web := flag.String("web", "web/dist", "directory of the built web UI")
@@ -171,130 +76,62 @@ func run(engine, daemon, web, rawArgs string, log zerolog.Logger) error {
 		return err
 	}
 	// Viewers may be sent the results of the engines on this machine
-	results := func(ctx context.Context, name string, handle func(feed.Result)) {
-		feed.SubscribeResults(ctx, name, log, handle)
-	}
+	results := feed.Subscriber(log)
 	hub, err := rtc.NewHub(rtc.Options{ICEServers: a.ICEServers, PortMin: portMin, PortMax: portMax, Results: results}, log)
 	if err != nil {
 		return err
 	}
 	defer hub.Close()
 
-	var conn *grpc.ClientConn
+	// Everything that needs the daemon is built on d, which is nil without
+	// one; each page's routes then answer 503 (see routes.go)
+	gcsIP, _ := fleet.SplitName(engine)
+	var d *daemonDeps
 	if daemon != "" {
-		conn, err = grpc.NewClient("unix://"+daemon, grpc.WithTransportCredentials(insecure.NewCredentials()))
-		if err != nil {
-			return fmt.Errorf("could not connect to the daemon: %w", err)
+		if d, err = dialDaemon(daemon, gcsIP, log); err != nil {
+			return err
 		}
-		defer conn.Close()
+		defer d.Close()
 	} else {
 		log.Warn().Msg("no daemon socket; vehicles can't be controlled")
 	}
-	controller := control.New(grpcConn(conn), control.DefaultTimeout, log)
-	controlRoutes := httpapi.Unavailable((&control.Controller{}).Routes(), errNoDaemon.Error())
-	// Detections are placed on the map from the poses of the frames and
-	// telemetry the GCS receives; without a daemon there are none.
-	pinStore := pins.NewStore()
-	poses := pins.NewPoseHistory()
-	vehicles := httpapi.Unavailable((&fleet.Vehicles{}).Routes(), errNoDaemon.Error())
-	var tracker *fleet.Tracker
-	// Everything that lists the daemon's services shares one listing
-	var daemonClient daemonpb.DaemonServiceClient
-	if conn != nil {
-		daemonClient = fleet.NewCachedDaemon(daemonpb.NewDaemonServiceClient(conn), listCacheTTL, listTimeout)
-		tracker = fleet.NewTracker(conn, fleet.FlowSpec{Engine: engine}, log)
-		controller.OnHold(tracker.PushAfterHold)
-		controller.OnStart(tracker.MissionStarted)
-		// A vehicle is AUTO from when its mission starts until it is stopped
-		// or held
-		controller.OnStarted(func(vs []string) { tracker.SetAuto(vs, true) })
-		controller.OnStopped(func(vs []string) { tracker.SetAuto(vs, false) })
-		controlRoutes = controller.Routes()
-		vehicles = fleet.NewVehicles(daemonClient, tracker, log).Routes()
-	}
-
-	cfg, err := mission.ResolveConfig(a.Compiler)
-	var compiler mission.Compiler
-	if err != nil {
-		log.Error().Err(err).Msg("invalid compiler config; missions can't be compiled")
-		compiler = unavailableCompiler{err}
-	} else {
-		compiler = mission.NewSDKCompiler(cfg, 2)
-	}
-	gcsIP, _ := fleet.SplitName(engine)
-	var gcsHostname string
-	if conn != nil {
-		gcsHostname = daemonHostname(context.Background(), daemonClient, log)
-	}
-	var list flows.Lister
 	var catalog mission.CatalogFunc
 	var running mission.VehiclesFunc
-	if conn != nil {
-		list = daemonLister(daemonClient, gcsIP, gcsHostname)
-		catalog = func(ctx context.Context) (flows.Catalog, error) {
-			_, cat, err := list(ctx)
-			return cat, err
-		}
-		running = func(ctx context.Context) ([]fleet.Vehicle, error) {
-			vs, _, err := list(ctx)
-			return vs, err
-		}
+	var gcsHostname string
+	if d != nil {
+		catalog, running, gcsHostname = d.catalog, d.running, d.hostname
 	}
+
+	// Control page. Detections are placed on the map from the poses of the
+	// frames and telemetry the GCS receives; without a daemon there are none.
+	ctlRoutes, vehicles, tracker := controlRoutes(d, engine, log)
+	pinStore := pins.NewStore()
+	poses := pins.NewPoseHistory()
+
+	// Plan page
+	compiler, cfg := newCompiler(a.Compiler, log)
 	missions := mission.NewService(compiler, cfg, gcsIP, catalog, running, log)
 	defaultFlow := flows.DefaultFlow{Path: filesPath(a.DefaultFlow), Vehicle: a.DefaultFlowVehicle,
 		Started: strconv.FormatInt(time.Now().UnixNano(), 36)}
-	var uploads *mission.Uploads
-	var flowHandler *flows.Handler
-	if conn != nil {
-		uploads = mission.NewUploads(list, mission.NewSender(conn, 1<<20, 30*time.Second), missions, log)
-		flowHandler = flows.NewHandler(daemonClient, list, tracker, gcsIP, gcsHostname, log)
-	}
-	plan := planRoutes(missions, uploads, flowHandler, defaultFlow)
+	plan := planRoutes(d, missions, tracker, gcsIP, defaultFlow, log)
 
-	daemonsRoutes := httpapi.Unavailable((&daemons.Handler{}).Routes(), errNoDaemon.Error())
-	var daemonConfigs metrics.DaemonConfigs = noDaemonConfigs{}
-	if conn != nil {
-		h := daemons.NewHandler(daemonClient, daemons.Self{IP: gcsIP, Hostname: gcsHostname, Arch: runtime.GOARCH, OS: runtime.GOOS, Engine: engine}, log).
-			WithTransfers(daemons.NewTransfers(daemonpb.NewTransferServiceClient(conn), daemons.TransferChunkSize, log))
-		daemonsRoutes = h.Routes()
-		daemonConfigs = h
-	}
-
-	reg := prometheus.NewRegistry()
-	frameAge := metrics.NewFrameAge(reg)
-	prom, err := promapi.NewClient(promapi.Config{Address: a.PrometheusURL})
+	// Orchestrate and Metrics pages
+	daemonsRoutes, daemonConfigs := orchestrationRoutes(d,
+		daemons.Self{IP: gcsIP, Hostname: gcsHostname, Arch: runtime.GOARCH, OS: runtime.GOOS, Engine: engine}, log)
+	metricRoutes, frameAge, err := metricsRoutes(d, a.PrometheusURL, daemonConfigs, gcsIP, log)
 	if err != nil {
-		return fmt.Errorf("invalid prometheus_url %q: %w", a.PrometheusURL, err)
+		return err
 	}
-	flowOf := func(context.Context, string) ([]byte, error) { return nil, errNoDaemon }
-	if conn != nil {
-		flowOf = func(ctx context.Context, vehicle string) ([]byte, error) { return fleet.GetFlow(ctx, conn, vehicle) }
-	}
-	metricsRoutes := newMetricsRoutes(reg, metrics.NewTargetsHandler(daemonConfigs, log),
-		metrics.NewFlowHandler(flowOf, daemonConfigs, promv1.NewAPI(prom), gcsIP, log))
 
-	// The keys are files in the daemon's files directory, not args
-	mapbox, path, err := readSecret(mapboxKeyFile)
-	if err != nil {
-		log.Warn().Err(err).Msg("no Mapbox token; the maps have no basemap")
-	} else if mapbox == "" {
-		log.Warn().Str("file", path).Msg("no Mapbox token in this file; the maps have no basemap")
-	}
-	if key, path, err := readSecret(openAIKeyFile); err != nil {
-		log.Warn().Err(err).Msg("no OpenAI key file")
-	} else if key != "" && os.Getenv("OPENAI_API_KEY") == "" {
-		// Under a key saved in the AI panel, as the environment's is
-		os.Setenv("OPENAI_API_KEY", key)
-		log.Info().Str("file", path).Msg("OpenAI key read")
-	}
+	ui := readKeys(log)
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	register, inference := registerAI(ctx, engine, a.AI, missions, hub, log)
 	if inference != nil {
 		defer inference.Close()
-		wireInference(inference, conn, catalog, flowOf, missions, gcsIP, results)
-		if defaultFlow.Path != "" && catalog != nil {
+		wireInference(inference, d, missions, gcsIP, results)
+		if defaultFlow.Path != "" && d != nil {
 			// Inferred missions plan with the default flow, not whatever the
 			// Flow Builder in some browser has
 			inference.SetPlanningFlow(func(ctx context.Context, vehicle string) (flows.Template, bool, error) {
@@ -306,12 +143,10 @@ func run(engine, daemon, web, rawArgs string, log zerolog.Logger) error {
 			})
 		}
 	}
-	if conn != nil {
+	if d != nil {
 		// Detections of the engines on this machine are placed on the map
 		collector := pins.NewCollector(pinStore, poses, log)
-		go collector.Run(ctx, pins.Source(list), func(ctx context.Context, name string, handle func(feed.Result)) {
-			feed.SubscribeResults(ctx, name, log, handle)
-		})
+		go collector.Run(ctx, pins.Source(d.list), results)
 	}
 
 	ln, err := net.Listen("tcp", a.HTTPAddr)
@@ -319,7 +154,7 @@ func run(engine, daemon, web, rawArgs string, log zerolog.Logger) error {
 		return err
 	}
 	server := &http.Server{
-		Handler:           newHandler(hub, controlRoutes, vehicles, plan, daemonsRoutes, metricsRoutes, pinStore, uiConfig{Mapbox: mapbox}, web, log, register),
+		Handler:           newHandler(hub, ctlRoutes, vehicles, plan, daemonsRoutes, metricRoutes, pinStore, ui, web, log, register),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	errs := make(chan error, 2)
@@ -330,37 +165,10 @@ func run(engine, daemon, web, rawArgs string, log zerolog.Logger) error {
 		}
 	}()
 	go func() {
-		// The flows learn which vehicles' data is arriving, to push the GCS
-		// flow again to those whose data isn't, and keep the last telemetry
-		// for the vehicle list
-		publish := func(msg feed.Message) {
-			if msg.Telemetry != nil {
-				poses.Telemetry(msg.Vehicle, msg.Telemetry, time.Now())
-			} else if msg.Frame != nil {
-				poses.Frame(msg.Producer, msg.Session, msg.Seq, msg.Frame)
-			}
-			hub.Publish(msg)
-		}
-		if tracker != nil {
-			next := publish
-			publish = func(msg feed.Message) {
-				if msg.Telemetry != nil {
-					tracker.ReceivedTelemetry(msg.Vehicle, msg.Telemetry)
-				} else {
-					tracker.ReceivedFrame(msg.Vehicle)
-				}
-				next(msg)
-			}
-		}
-		{
-			next := publish
-			publish = func(msg feed.Message) {
-				if msg.Frame != nil {
-					frameAge.Observe(msg.Vehicle, msg.Frame, time.Now())
-				}
-				next(msg)
-			}
-		}
+		// Each frame and telemetry message goes through the pipeline (see
+		// pipeline.go); the dump directory is opened here, so a bad one
+		// stops the GCS
+		p := pipeline{frameAge: frameAge, tracker: tracker, poses: poses, hub: hub, inference: inference}
 		if a.DumpDir != "" {
 			recorder, err := dump.New(a.DumpDir, log)
 			if err != nil {
@@ -368,22 +176,9 @@ func run(engine, daemon, web, rawArgs string, log zerolog.Logger) error {
 				return
 			}
 			defer recorder.Close()
-			next := publish
-			publish = func(msg feed.Message) {
-				if msg.Frame != nil {
-					recorder.Write(msg.Producer, msg.Seq, msg.Frame, time.Now())
-				}
-				next(msg)
-			}
+			p.recorder = recorder
 		}
-		if inference != nil {
-			next := publish
-			publish = func(msg feed.Message) {
-				next(msg)
-				observeFeed(inference, msg)
-			}
-		}
-		if err := feed.Run(ctx, engine, a.MaxInputSize, log, publish); err != nil {
+		if err := feed.Run(ctx, engine, a.MaxInputSize, log, p.publisher()); err != nil {
 			errs <- err
 		}
 	}()
@@ -400,153 +195,4 @@ func run(engine, daemon, web, rawArgs string, log zerolog.Logger) error {
 		log.Warn().Err(shutdownErr).Msg("could not shut down web server")
 	}
 	return err
-}
-
-// listedClient is a daemon client whose ListServices answers with a listing
-// already made, so fleet.List can read it without listing again.
-type listedClient struct {
-	daemonpb.DaemonServiceClient
-	resp *daemonpb.ListServicesResponse
-}
-
-func (c listedClient) ListServices(context.Context, *daemonpb.ListServicesRequest, ...grpc.CallOption) (*daemonpb.ListServicesResponse, error) {
-	return c.resp, nil
-}
-
-// daemonLister lists the running vehicles and the flow catalog from one
-// ListServices call. gcsIP and gcsHostname are the IP and hostname of the
-// GCS's own daemon.
-func daemonLister(c daemonpb.DaemonServiceClient, gcsIP, gcsHostname string) flows.Lister {
-	return func(ctx context.Context) ([]fleet.Vehicle, flows.Catalog, error) {
-		resp, err := c.ListServices(ctx, &daemonpb.ListServicesRequest{})
-		if err != nil {
-			return nil, flows.Catalog{}, err
-		}
-		snap, err := fleet.List(ctx, listedClient{c, resp})
-		if err != nil {
-			return nil, flows.Catalog{}, err
-		}
-		return snap.Vehicles, flows.BuildCatalog(resp, gcsIP, gcsHostname), nil
-	}
-}
-
-// defaultHostname is the hostname eagled uses if its config sets none.
-const defaultHostname = "eagled"
-
-// daemonHostname returns the hostname the GCS's own daemon goes by, from its
-// config, which is how other daemons and flows name it. If the config can't be
-// read it warns and falls back to the machine's hostname.
-func daemonHostname(ctx context.Context, c daemonpb.DaemonServiceClient, log zerolog.Logger) string {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	resp, err := c.GetConfiguration(ctx, &daemonpb.GetConfigurationRequest{})
-	if err == nil {
-		var cfg *config.DaemonConfig
-		if cfg, err = config.ParseDaemonConfigFromBytes(resp.GetConfigToml()); err == nil {
-			if cfg.Daemon.Hostname == "" {
-				return defaultHostname
-			}
-			return cfg.Daemon.Hostname
-		}
-	}
-	host, _ := os.Hostname()
-	log.Warn().Err(err).Str("hostname", host).Msg("could not read the daemon's hostname; using the machine's")
-	return host
-}
-
-// grpcConn returns conn as a connection interface, which is nil if conn is.
-func grpcConn(conn *grpc.ClientConn) grpc.ClientConnInterface {
-	if conn == nil {
-		return nil
-	}
-	return conn
-}
-
-// unavailableCompiler is the compiler when its config can't be resolved: it
-// fails every call with that error, so the compiler routes say why.
-type unavailableCompiler struct{ err error }
-
-func (c unavailableCompiler) Registry(context.Context, []byte) (map[string]any, error) {
-	return nil, c.err
-}
-
-func (c unavailableCompiler) Build(context.Context, mission.BuildRequest) ([]byte, error) {
-	return nil, c.err
-}
-
-// planRoutes returns the Plan page's routes: the compiler's (missions),
-// which need no daemon; uploading and deploying missions (uploads), and the
-// flow catalog and pushing a flow (flowHandler), which do, and answer 503
-// when they are nil, as they are without a daemon; and the Flow Builder's
-// routes that need no daemon, with def as its default flow.
-func planRoutes(missions *mission.Service, uploads *mission.Uploads, flowHandler *flows.Handler, def flows.DefaultFlow) []httpapi.Route {
-	uploadRoutes := httpapi.Unavailable((&mission.Uploads{}).Routes(), errNoDaemon.Error())
-	if uploads != nil {
-		uploadRoutes = uploads.Routes()
-	}
-	flowRoutes := httpapi.Unavailable((&flows.Handler{}).Routes(), errNoDaemon.Error())
-	if flowHandler != nil {
-		flowRoutes = flowHandler.Routes()
-	}
-	return slices.Concat(missions.Routes(), uploadRoutes, flowRoutes, flows.OfflineRoutes(def))
-}
-
-// newMetricsRoutes are the Metrics page's routes, targets (the daemons
-// Prometheus scrapes) and flow (a vehicle's flow with its numbers), and the
-// GCS's own metrics, which Prometheus scrapes from reg.
-func newMetricsRoutes(reg *prometheus.Registry, targets, flow http.Handler) map[string]http.Handler {
-	return map[string]http.Handler{
-		"GET /metrics":             promhttp.HandlerFor(reg, promhttp.HandlerOpts{}),
-		"GET /api/metrics/targets": targets,
-		"GET /api/metrics/flow":    flow,
-	}
-}
-
-// errNoDaemon is what calls to the daemon fail with when the GCS has no
-// daemon socket.
-var errNoDaemon = errors.New("the GCS has no connection to the daemon")
-
-// noDaemonConfigs stands in for the daemons without a daemon socket: it can
-// list none, so Prometheus is given no daemons to scrape.
-type noDaemonConfigs struct{}
-
-func (noDaemonConfigs) List(context.Context) ([]daemons.Daemon, error) {
-	return nil, errNoDaemon
-}
-
-func (noDaemonConfigs) ReadConfig(context.Context, string) ([]byte, error) {
-	return nil, errNoDaemon
-}
-
-// uiConfig is the web UI's settings from the plugin's args, served at
-// /api/config.
-type uiConfig struct {
-	Mapbox string `json:"mapbox"`
-}
-
-// newHandler serves the API (see registerAPI, in routes.go), and the web UI
-// from the directory web.
-func newHandler(hub *rtc.Hub, control, vehicles, plan, orchestration []httpapi.Route, metricsRoutes map[string]http.Handler, pinStore *pins.Store, ui uiConfig, web string, log zerolog.Logger, extensions ...func(httpapi.Mux)) http.Handler {
-	mux := http.NewServeMux()
-	registerAPI(mux, hub, control, vehicles, plan, orchestration, metricsRoutes, pinStore, ui, log, extensions...)
-	if _, err := os.Stat(filepath.Join(web, "index.html")); err != nil {
-		log.Warn().Err(err).Str("web", web).Msg("no web UI to serve; serving only the API")
-		return mux
-	}
-	mux.Handle("/", spaHandler(web))
-	return mux
-}
-
-// spaHandler serves the files of the single page app in dir, and its
-// index.html for paths that aren't files, which the app routes itself.
-func spaHandler(dir string) http.Handler {
-	files := http.FileServer(http.Dir(dir))
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		name := filepath.Join(dir, filepath.FromSlash(path.Clean("/"+r.URL.Path)))
-		if info, err := os.Stat(name); err != nil || info.IsDir() {
-			http.ServeFile(w, r, filepath.Join(dir, "index.html"))
-			return
-		}
-		files.ServeHTTP(w, r)
-	})
 }

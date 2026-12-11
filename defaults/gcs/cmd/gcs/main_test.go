@@ -273,7 +273,7 @@ func testMissions() *mission.Service {
 // testPlan returns the Plan page's routes for a GCS with no daemon, no
 // default flow, and missions as its mission service.
 func testPlan(missions *mission.Service) []httpapi.Route {
-	return planRoutes(missions, nil, nil, flows.DefaultFlow{})
+	return planRoutes(nil, missions, nil, "100.64.0.1", flows.DefaultFlow{}, zerolog.Nop())
 }
 
 // testVehicles returns the vehicle list's route for a GCS with no daemon.
@@ -414,12 +414,12 @@ func TestDaemonListerListsOnce(t *testing.T) {
 	}
 }
 
-// configDaemon is a daemon client whose GetConfiguration answers with toml or
 // testControl returns the control routes of a GCS without a daemon.
 func testControl() []httpapi.Route {
 	return httpapi.Unavailable((&control.Controller{}).Routes(), errNoDaemon.Error())
 }
 
+// configDaemon is a daemon client whose GetConfiguration answers with toml or
 // err.
 type configDaemon struct {
 	daemonpb.DaemonServiceClient
@@ -496,5 +496,77 @@ func TestServesNoTargetsWithoutADaemon(t *testing.T) {
 	body, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != http.StatusOK || strings.TrimSpace(string(body)) != "[]" {
 		t.Errorf("GET /api/metrics/targets = %d %q, want 200 []", resp.StatusCode, body)
+	}
+}
+
+func TestReadKeys(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, mapboxKeyFile), []byte("tok\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(filesEnv, dir)
+	t.Setenv("OPENAI_API_KEY", "set")
+	if got := readKeys(zerolog.Nop()); got != (uiConfig{Mapbox: "tok"}) {
+		t.Errorf("readKeys = %+v, want Mapbox tok", got)
+	}
+}
+
+// TestNewDaemonDepsListsOnceForCatalogAndVehicles ensures that the catalog
+// and the running vehicles each come from one listing of the daemon.
+func TestNewDaemonDepsListsOnceForCatalogAndVehicles(t *testing.T) {
+	client := &countingDaemon{}
+	d := newDaemonDeps(nil, client, "100.64.0.1", "eagled")
+	cat, err := d.catalog(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := cat.Engine("100.64.0.1.yolo"); !ok {
+		t.Errorf("catalog = %+v", cat)
+	}
+	vs, err := d.running(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(vs) != 1 || vs[0].Name != "100.64.0.1.alpha" {
+		t.Errorf("vehicles = %+v", vs)
+	}
+	if client.calls != 2 {
+		t.Errorf("ListServices called %d times, want 2 (one per call)", client.calls)
+	}
+}
+
+// TestPageRoutesWithoutDaemon ensures that, without a daemon, each page's
+// builder serves its daemon routes as 503s under the same patterns.
+func TestPageRoutesWithoutDaemon(t *testing.T) {
+	patterns := func(routes []httpapi.Route) []string {
+		var out []string
+		for _, r := range routes {
+			out = append(out, r.Pattern)
+		}
+		return out
+	}
+	unavailable := func(name string, got, want []httpapi.Route) {
+		t.Helper()
+		if !slices.Equal(patterns(got), patterns(want)) {
+			t.Errorf("%s patterns = %v, want %v", name, patterns(got), patterns(want))
+		}
+		for _, r := range got {
+			rec := httptest.NewRecorder()
+			r.Handler(rec, httptest.NewRequest("GET", "/", nil))
+			if body := rec.Body.String(); rec.Code != http.StatusServiceUnavailable || body != `{"detail":"the GCS has no connection to the daemon"}`+"\n" {
+				t.Errorf("%s %s = %d %q, want 503 and the detail", name, r.Pattern, rec.Code, body)
+			}
+		}
+	}
+	ctl, vehicles, tracker := controlRoutes(nil, "100.64.0.1.gcs", zerolog.Nop())
+	unavailable("control", ctl, (&control.Controller{}).Routes())
+	unavailable("vehicles", vehicles, (&fleet.Vehicles{}).Routes())
+	if tracker != nil {
+		t.Error("tracker without a daemon")
+	}
+	orchestration, configs := orchestrationRoutes(nil, daemons.Self{}, zerolog.Nop())
+	unavailable("orchestration", orchestration, (&daemons.Handler{}).Routes())
+	if _, ok := configs.(noDaemonConfigs); !ok {
+		t.Errorf("configs = %T, want noDaemonConfigs", configs)
 	}
 }

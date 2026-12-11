@@ -23,7 +23,6 @@ import (
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/nl2dsl"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/rtc"
 	"github.com/rs/zerolog"
-	"google.golang.org/grpc"
 )
 
 func aiProvider(args aiconfig.Options, key func(provider string) string) (nl2dsl.Provider, nl2dsl.Provider) {
@@ -241,41 +240,40 @@ func detectorOptions(cat flows.Catalog, gcsIP, vehicle string) []inferredmission
 	return options
 }
 
-// wireInference gives Inferred Mission its detectors, through the daemon at
-// conn (nil without one), and its vehicles to deploy to.
-func wireInference(inference *inferredmission.Service, conn *grpc.ClientConn, catalog mission.CatalogFunc,
-	flowOf func(context.Context, string) ([]byte, error), missions *mission.Service, gcsIP string,
+// wireInference gives Inferred Mission its detectors and its vehicles to
+// deploy to, through the daemon d; without one (d nil) it has neither.
+func wireInference(inference *inferredmission.Service, d *daemonDeps, missions *mission.Service, gcsIP string,
 	results func(context.Context, string, func(feed.Result))) {
-	if catalog != nil {
-		inference.SetLiveDetectionSource(func(ctx context.Context, vehicle, producer string) (string, error) {
-			raw, err := flowOf(ctx, vehicle)
-			if err != nil || len(raw) == 0 {
-				return "", err
-			}
-			flow, err := config.ParseFlowConfigFromBytes(raw)
-			if err != nil {
-				return "", err
-			}
-			cat, err := catalog(ctx)
-			if err != nil {
-				return "", err
-			}
-			return liveDetector(cat, flow, gcsIP, vehicle, producer), nil
-		}, func(name string) string {
-			if ip, _ := fleet.SplitName(name); ip != "" {
-				return name
-			}
-			return gcsIP + "." + name
-		}, results)
-		inference.SetDetectorCatalog(func(ctx context.Context, vehicle string) ([]inferredmission.DetectorOption, error) {
-			cat, err := catalog(ctx)
-			if err != nil {
-				return nil, err
-			}
-			return detectorOptions(cat, gcsIP, vehicle), nil
-		})
+	if d == nil {
+		return
 	}
-	if conn != nil {
-		inference.SetDeployer(vehicleDeployer{mission.NewSender(conn, 1<<20, 30*time.Second), missions})
-	}
+	catalog, flowOf := d.catalog, d.flowOf
+	inference.SetLiveDetectionSource(func(ctx context.Context, vehicle, producer string) (string, error) {
+		raw, err := flowOf(ctx, vehicle)
+		if err != nil || len(raw) == 0 {
+			return "", err
+		}
+		flow, err := config.ParseFlowConfigFromBytes(raw)
+		if err != nil {
+			return "", err
+		}
+		cat, err := catalog(ctx)
+		if err != nil {
+			return "", err
+		}
+		return liveDetector(cat, flow, gcsIP, vehicle, producer), nil
+	}, func(name string) string {
+		if ip, _ := fleet.SplitName(name); ip != "" {
+			return name
+		}
+		return gcsIP + "." + name
+	}, results)
+	inference.SetDetectorCatalog(func(ctx context.Context, vehicle string) ([]inferredmission.DetectorOption, error) {
+		cat, err := catalog(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return detectorOptions(cat, gcsIP, vehicle), nil
+	})
+	inference.SetDeployer(vehicleDeployer{d.sender(), missions})
 }

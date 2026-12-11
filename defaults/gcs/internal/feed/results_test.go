@@ -212,3 +212,23 @@ func TestOfferedWallTime(t *testing.T) {
 		}
 	}
 }
+
+func TestSubscriberStopsWithContext(t *testing.T) {
+	sub := Subscriber(zerolog.Nop())
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	called := false
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		sub(ctx, "100.64.0.1.nothing", func(Result) { called = true })
+	}()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Subscriber did not return after its context was cancelled")
+	}
+	if called {
+		t.Error("handle was called")
+	}
+}

@@ -31,10 +31,12 @@ type Message struct {
 	Producer string
 	// Vehicle is the vehicle the producer belongs to.
 	Vehicle string
-	// Seq is the input's sequence number from its producer, in the
-	// producer's Session: seqs start again when it restarts.
+	// Session is the producer's session: it starts a new one when it
+	// restarts.
 	Session uint64
-	Seq     uint64
+	// Seq is the input's sequence number from its producer, which starts
+	// again in each Session.
+	Seq uint64
 	// Exactly one of Frame and Telemetry is set.
 	Frame     *framepb.EncodedFrame
 	Telemetry *telemetrypb.Telemetry

@@ -3,7 +3,11 @@ package main
 import (
 	"context"
 	"fmt"
+	"os"
+	"path"
+	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -24,6 +28,11 @@ const (
 	mockVehiclePackage = "github.com/cmusatyalab/steeleagle_plugins//mock/vehicle"
 	mockYoloPackage    = "github.com/cmusatyalab/steeleagle_plugins//mock/yolo"
 	mockGCSPackage     = "github.com/cmusatyalab/steeleagle_plugins//defaults/gcs"
+
+	// pluginsRepo starts the URI of every package of steeleagle_plugins.
+	pluginsRepo = "github.com/cmusatyalab/steeleagle_plugins//"
+	// pluginSuffix ends the name of every plugin file.
+	pluginSuffix = ".plugin.toml"
 )
 
 // daemonStore holds each mock daemon's config and packages, by daemon IP.
@@ -31,10 +40,13 @@ const (
 // change only makes a daemon restart, or fail if it names a package the
 // daemon doesn't have.
 type daemonStore struct {
-	mu      sync.Mutex
-	now     func() time.Time
-	gcsIP   string
-	deny    map[string]bool
+	mu    sync.Mutex
+	now   func() time.Time
+	gcsIP string
+	deny  map[string]bool
+	// repo is the local checkout of steeleagle_plugins that installs of its
+	// packages are read from; empty for none.
+	repo    string
 	daemons map[string]*storedDaemon
 	// stopped holds the services stopped by request, by full name, which
 	// stay stopped until they are restarted.
@@ -62,6 +74,7 @@ func newDaemonStore(top Topology, gcs mockGCSConfig) (*daemonStore, error) {
 	s := &daemonStore{
 		now:     time.Now,
 		gcsIP:   top.GCSIP,
+		repo:    top.Repo,
 		deny:    top.DenyConfig,
 		daemons: map[string]*storedDaemon{},
 		stopped: map[string]bool{},
@@ -90,7 +103,7 @@ func newDaemonStore(top Topology, gcs mockGCSConfig) (*daemonStore, error) {
 			if pkgs[uri] == nil {
 				pkgs[uri] = &storedPackage{plugins: map[string][]byte{}, modified: s.now()}
 			}
-			pkgs[uri].plugins[plugin] = conf
+			pkgs[uri].plugins[pluginName(plugin)] = conf
 		}
 		service := func(name string, t config.ServiceType, auth config.Auth, plugin, uri string) {
 			dc.Services = append(dc.Services, config.ServiceField{Name: name, Type: t, Auth: auth,
@@ -196,7 +209,7 @@ func (s *daemonStore) down(ip string) string {
 		if !ok {
 			return fmt.Sprintf("daemon failed to start services: package %s not installed", svc.Plugin.Package)
 		}
-		if _, ok := pkg.plugins[svc.Plugin.Plugin]; !ok {
+		if _, ok := pkg.plugins[pluginName(svc.Plugin.Plugin)]; !ok {
 			return fmt.Sprintf("daemon failed to start services: package %s has no plugin %s", svc.Plugin.Package, svc.Plugin.Plugin)
 		}
 	}
@@ -262,7 +275,9 @@ func (d *Daemon) ListPackages(ctx context.Context, _ *daemonpb.ListPackagesReque
 	return daemonpb.ListPackagesResponse_builder{Packages: out}.Build(), nil
 }
 
-// InstallPackage adds a package holding one engine plugin, "plugin". Unlike
+// InstallPackage adds a package. A package of steeleagle_plugins that is in
+// the local checkout (see Topology.Repo) holds the plugins of its files; any
+// other holds one engine plugin, named after the URI's last element. Unlike
 // the daemon's, it takes effect at once.
 func (d *Daemon) InstallPackage(ctx context.Context, req *daemonpb.InstallPackageRequest) (*daemonpb.InstallPackageResponse, error) {
 	s := d.store
@@ -275,11 +290,16 @@ func (d *Daemon) InstallPackage(ctx context.Context, req *daemonpb.InstallPackag
 	if req.GetUri() == "" {
 		return nil, status.Error(codes.InvalidArgument, "no package uri")
 	}
-	conf, err := engineConfig("plugin", "generic", []string{rawFrameID}, "")
-	if err != nil {
-		return nil, status.Error(codes.Internal, err.Error())
+	plugins, ok := repoPlugins(s.repo, req.GetUri())
+	if !ok {
+		name := path.Base(req.GetUri())
+		conf, err := engineConfig(name, "generic", []string{rawFrameID}, "")
+		if err != nil {
+			return nil, status.Error(codes.Internal, err.Error())
+		}
+		plugins = map[string][]byte{name: conf}
 	}
-	sd.packages[req.GetUri()] = &storedPackage{plugins: map[string][]byte{"plugin": conf}, modified: s.now()}
+	sd.packages[req.GetUri()] = &storedPackage{plugins: plugins, modified: s.now()}
 	return &daemonpb.InstallPackageResponse{}, nil
 }
 
@@ -297,4 +317,38 @@ func (d *Daemon) RemovePackage(ctx context.Context, req *daemonpb.RemovePackageR
 	}
 	delete(sd.packages, req.GetUri())
 	return &daemonpb.RemovePackageResponse{}, nil
+}
+
+// pluginName is the name a package lists plugin by: without the .plugin.toml
+// suffix, which a config may give or leave out, as the daemon allows.
+func pluginName(plugin string) string {
+	return strings.TrimSuffix(plugin, pluginSuffix)
+}
+
+// repoPlugins reads the plugins of the package uri, if it is a package of
+// steeleagle_plugins in the checkout repo, as the daemon does: each plugin
+// file at the package's root, by its name without the suffix.
+func repoPlugins(repo, uri string) (map[string][]byte, bool) {
+	dir, ok := strings.CutPrefix(uri, pluginsRepo)
+	if !ok || repo == "" {
+		return nil, false
+	}
+	dir = filepath.Join(repo, filepath.FromSlash(dir))
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, false
+	}
+	plugins := map[string][]byte{}
+	for _, e := range entries {
+		name, ok := strings.CutSuffix(e.Name(), pluginSuffix)
+		if !ok || !e.Type().IsRegular() {
+			continue
+		}
+		content, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		if err != nil {
+			return nil, false
+		}
+		plugins[name] = content
+	}
+	return plugins, true
 }

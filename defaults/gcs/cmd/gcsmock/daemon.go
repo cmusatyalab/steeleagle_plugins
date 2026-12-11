@@ -60,6 +60,9 @@ type Topology struct {
 	// and package changes with PermissionDenied, as a daemon does for a GCS
 	// without admin auth.
 	DenyConfig map[string]bool
+	// Repo is the local checkout of steeleagle_plugins whose packages
+	// InstallPackage reads; empty for none.
+	Repo string
 }
 
 const (

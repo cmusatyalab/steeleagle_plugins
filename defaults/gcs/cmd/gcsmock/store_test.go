@@ -1,6 +1,10 @@
 package main
 
 import (
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -206,5 +210,89 @@ func TestMockConfigUnknownRouteKey(t *testing.T) {
 	got, err := client.GetConfiguration(routed(""), &daemonpb.GetConfigurationRequest{})
 	if err != nil || !strings.Contains(string(got.GetConfigToml()), `name = "gcs"`) {
 		t.Errorf("own config = %q, %v", got.GetConfigToml(), err)
+	}
+}
+
+// packagePlugins returns the plugins of each package the daemon at ip lists,
+// by URI.
+func packagePlugins(t *testing.T, h *harness, ip string) map[string]map[string][]byte {
+	t.Helper()
+	resp, err := daemonpb.NewDaemonServiceClient(h.conn).ListPackages(routed(ip), &daemonpb.ListPackagesRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]map[string][]byte{}
+	for _, p := range resp.GetPackages() {
+		out[p.GetUri()] = p.GetPlugins()
+	}
+	return out
+}
+
+// TestSeededEncoderPackageListsBareName ensures that the encoder's package
+// lists its plugin as the daemon does, without the .plugin.toml suffix.
+func TestSeededEncoderPackageListsBareName(t *testing.T) {
+	h := newHarness(t)
+	got := slices.Sorted(maps.Keys(packagePlugins(t, h, "100.64.0.1")[encoderURI]))
+	if !slices.Equal(got, []string{"encoder"}) {
+		t.Errorf("encoder package plugins = %v, want [encoder]", got)
+	}
+}
+
+// TestConfigMayNameThePluginEitherWay ensures that a service's plugin may be
+// named with or without the .plugin.toml suffix, as the daemon allows.
+func TestConfigMayNameThePluginEitherWay(t *testing.T) {
+	h := newHarness(t)
+	c := withClock(h)
+	client := daemonpb.NewDaemonServiceClient(h.conn)
+	got, err := client.GetConfiguration(routed("100.64.0.1"), &daemonpb.GetConfigurationRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seeded := string(got.GetConfigToml())
+	if !strings.Contains(seeded, `"encoder.plugin.toml"`) {
+		t.Fatalf("seeded config has no encoder.plugin.toml: %s", seeded)
+	}
+	for _, conf := range []string{seeded, strings.ReplaceAll(seeded, `"encoder.plugin.toml"`, `"encoder"`)} {
+		if _, err := client.Configure(routed("100.64.0.1"), daemonpb.ConfigureRequest_builder{ConfigToml: conf}.Build()); err != nil {
+			t.Fatal(err)
+		}
+		c.t = c.t.Add(4 * time.Second)
+		if r, _ := remote(t, h, "100.64.0.1"); r.GetError() != "" {
+			t.Errorf("error %q with config\n%s", r.GetError(), conf)
+		}
+	}
+}
+
+// TestInstallRepoPackageReadsItsPlugins ensures that installing a package of
+// this repo lists its real plugin files.
+func TestInstallRepoPackageReadsItsPlugins(t *testing.T) {
+	const repo = "../../../.."
+	h := newHarness(t, func(top *Topology) { top.Repo = repo })
+	uri := pluginsRepo + "defaults/h264"
+	if _, err := daemonpb.NewDaemonServiceClient(h.conn).InstallPackage(routed("100.64.0.2"), daemonpb.InstallPackageRequest_builder{Uri: uri}.Build()); err != nil {
+		t.Fatal(err)
+	}
+	plugins := packagePlugins(t, h, "100.64.0.2")[uri]
+	if got := slices.Sorted(maps.Keys(plugins)); !slices.Equal(got, []string{"decoder", "encoder"}) {
+		t.Fatalf("plugins = %v, want [decoder encoder]", got)
+	}
+	want, err := os.ReadFile(filepath.Join(repo, "defaults/h264/encoder.plugin.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(plugins["encoder"]) != string(want) {
+		t.Errorf("encoder plugin = %q, want the file", plugins["encoder"])
+	}
+}
+
+// TestInstallUnknownPackageNamesPluginAfterURI ensures that a package the
+// mock can't read lists one plugin, named after the URI's last element.
+func TestInstallUnknownPackageNamesPluginAfterURI(t *testing.T) {
+	h := newHarness(t)
+	if _, err := daemonpb.NewDaemonServiceClient(h.conn).InstallPackage(routed("100.64.0.2"), daemonpb.InstallPackageRequest_builder{Uri: "github.com/example/pkg"}.Build()); err != nil {
+		t.Fatal(err)
+	}
+	if got := slices.Sorted(maps.Keys(packagePlugins(t, h, "100.64.0.2")["github.com/example/pkg"])); !slices.Equal(got, []string{"pkg"}) {
+		t.Errorf("plugins = %v, want [pkg]", got)
 	}
 }

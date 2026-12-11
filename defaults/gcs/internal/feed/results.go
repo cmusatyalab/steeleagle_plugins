@@ -113,6 +113,14 @@ func SubscribeResults(ctx context.Context, name string, log zerolog.Logger, hand
 	}
 }
 
+// Subscriber is SubscribeResults with log, in the form the hub, the pins
+// collector and Inferred Mission take.
+func Subscriber(log zerolog.Logger) func(ctx context.Context, name string, handle func(Result)) {
+	return func(ctx context.Context, name string, handle func(Result)) {
+		SubscribeResults(ctx, name, log, handle)
+	}
+}
+
 func subscribeResults(ctx context.Context, name string, log zerolog.Logger, handle func(Result)) error {
 	sub, err := uriel.SubscribeEngine(name)
 	if err != nil {

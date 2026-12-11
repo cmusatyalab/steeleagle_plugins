@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/rs/zerolog"
 )
 
 // Keys are read from files in the daemon's files directory, never from the
@@ -41,4 +43,25 @@ func readSecret(name string) (string, string, error) {
 		return "", path, fmt.Errorf("could not read %s: %w", path, err)
 	}
 	return strings.TrimSpace(string(data)), path, nil
+}
+
+// readKeys reads the keys in the daemon's files directory: the Mapbox token,
+// which the web UI is given, and the OpenAI key, which is put in the
+// environment unless the environment has one.
+func readKeys(log zerolog.Logger) uiConfig {
+	// The keys are files in the daemon's files directory, not args
+	mapbox, path, err := readSecret(mapboxKeyFile)
+	if err != nil {
+		log.Warn().Err(err).Msg("no Mapbox token; the maps have no basemap")
+	} else if mapbox == "" {
+		log.Warn().Str("file", path).Msg("no Mapbox token in this file; the maps have no basemap")
+	}
+	if key, path, err := readSecret(openAIKeyFile); err != nil {
+		log.Warn().Err(err).Msg("no OpenAI key file")
+	} else if key != "" && os.Getenv("OPENAI_API_KEY") == "" {
+		// Under a key saved in the AI panel, as the environment's is
+		os.Setenv("OPENAI_API_KEY", key)
+		log.Info().Str("file", path).Msg("OpenAI key read")
+	}
+	return uiConfig{Mapbox: mapbox}
 }

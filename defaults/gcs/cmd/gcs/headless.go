@@ -19,7 +19,6 @@ import (
 	"time"
 
 	framepb "github.com/cmusatyalab/steeleagle/api/go/steeleagle_protocol/v1/messages/frame"
-	daemonpb "github.com/cmusatyalab/steeleagle/api/go/steeleagle_protocol/v1/services/daemon"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/aiconfig"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/feed"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/fleet"
@@ -28,8 +27,6 @@ import (
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/mission"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/nl2dsl"
 	"github.com/rs/zerolog"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
 )
 
 const (
@@ -165,28 +162,18 @@ func runHeadless(engine, daemon, rawArgs string, log zerolog.Logger) error {
 		plan.GeoJSON = string(data)
 	}
 
-	conn, err := grpc.NewClient("unix://"+daemon, grpc.WithTransportCredentials(insecure.NewCredentials()))
-	if err != nil {
-		return fmt.Errorf("could not connect to the daemon: %w", err)
-	}
-	defer conn.Close()
-	daemonClient := fleet.NewCachedDaemon(daemonpb.NewDaemonServiceClient(conn), listCacheTTL, listTimeout)
 	cfg, err := mission.ResolveConfig(a.Compiler)
 	if err != nil {
 		return fmt.Errorf("invalid compiler config: %w", err)
 	}
 	gcsIP, _ := fleet.SplitName(engine)
-	list := daemonLister(daemonClient, gcsIP, daemonHostname(context.Background(), daemonClient, log))
-	catalog := func(ctx context.Context) (flows.Catalog, error) {
-		_, cat, err := list(ctx)
-		return cat, err
+	d, err := dialDaemon(daemon, gcsIP, log)
+	if err != nil {
+		return err
 	}
-	running := func(ctx context.Context) ([]fleet.Vehicle, error) {
-		vs, _, err := list(ctx)
-		return vs, err
-	}
-	missions := mission.NewService(mission.NewSDKCompiler(cfg, 2), cfg, gcsIP, catalog, running, log)
-	flowOf := func(ctx context.Context, vehicle string) ([]byte, error) { return fleet.GetFlow(ctx, conn, vehicle) }
+	defer d.Close()
+	catalog := d.catalog
+	missions := mission.NewService(mission.NewSDKCompiler(cfg, 2), cfg, gcsIP, catalog, d.running, log)
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
@@ -210,10 +197,7 @@ func runHeadless(engine, daemon, rawArgs string, log zerolog.Logger) error {
 		return err
 	}
 	defer inference.Close()
-	results := func(ctx context.Context, name string, handle func(feed.Result)) {
-		feed.SubscribeResults(ctx, name, log, handle)
-	}
-	wireInference(inference, conn, catalog, flowOf, missions, gcsIP, results)
+	wireInference(inference, d, missions, gcsIP, feed.Subscriber(log))
 	settings := a.AI.InferredMission
 	log.Info().Str("vehicle", a.Vehicle).Str("camera", a.Camera).Str("flow", a.Flow).Str("detector", settings.Detector).
 		Str("local_detector", settings.LocalDetector).Str("verifier", settings.Verifier).Bool("auto_deploy", settings.AutoDeploy).
