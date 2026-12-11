@@ -91,7 +91,7 @@ cmd = "go vet ./..."
 depends-on = ["uriel"]
 
 [tasks.web-lint]
-cmd = "npm run lint"
+cmd = "npm run lint && npm run format:check"
 cwd = "web"
 depends-on = ["web-deps"]
 

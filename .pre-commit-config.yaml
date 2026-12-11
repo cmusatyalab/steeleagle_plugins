@@ -58,6 +58,12 @@ repos:
         entry: bash -c 'cd defaults/gcs/web && pixi=$(command -v pixi || echo "$HOME/.pixi/bin/pixi") && "$pixi" run -q web-deps >/dev/null && "$pixi" run npx --no-install eslint --no-warn-ignored "${@#defaults/gcs/web/}"' --
         language: system
         files: ^defaults/gcs/web/src/.*\.jsx?$
+      - id: gcs-prettier
+        name: prettier (gcs/web)
+        entry: bash -c 'cd defaults/gcs/web && pixi=$(command -v pixi || echo "$HOME/.pixi/bin/pixi") && "$pixi" run -q web-deps >/dev/null && "$pixi" run npx --no-install prettier --check "${@#defaults/gcs/web/}"' --
+        language: system
+        files: ^defaults/gcs/web/src/.*\.(jsx?|css|json)$
+        exclude: ^defaults/gcs/web/src/.*/testdata/
 
 #  - repo: https://github.com/fsfe/reuse-tool
 #    rev: v1.0.0
