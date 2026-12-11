@@ -14,12 +14,19 @@ function render(props) {
     const container = document.createElement('div');
     document.body.appendChild(container);
     const root = createRoot(container);
-    const all = { daemon: { ip: '100.64.0.2', state: 'up' }, uploads: [], onStart: () => {}, onCancel: () => {}, ...props };
+    const all = {
+        daemon: { ip: '100.64.0.2', state: 'up' },
+        uploads: [],
+        onStart: () => {},
+        onCancel: () => {},
+        ...props,
+    };
     act(() => root.render(<FilesTab {...all} />));
     return { container, root, rerender: (p) => act(() => root.render(<FilesTab {...all} {...p} />)) };
 }
 
-const button = (container, label) => [...container.querySelectorAll('button')].find((b) => b.textContent.includes(label));
+const button = (container, label) =>
+    [...container.querySelectorAll('button')].find((b) => b.textContent.includes(label));
 
 function choose(container, file) {
     const input = container.querySelector('input[type=file]');
@@ -73,8 +80,24 @@ describe('FilesTab', () => {
     it('shows each upload with its bytes, and cancels a running one', () => {
         const onCancel = vi.fn();
         const uploads = [
-            { id: 2, name: 'yolov8n.onnx', kind: 'model', size: 13002342, sent: 6 * 1024 * 1024, status: 'uploading', detail: '' },
-            { id: 1, name: 'labels.txt', kind: 'model', size: 4198, sent: 0, status: 'failed', detail: 'permission denied' },
+            {
+                id: 2,
+                name: 'yolov8n.onnx',
+                kind: 'model',
+                size: 13002342,
+                sent: 6 * 1024 * 1024,
+                status: 'uploading',
+                detail: '',
+            },
+            {
+                id: 1,
+                name: 'labels.txt',
+                kind: 'model',
+                size: 4198,
+                sent: 0,
+                status: 'failed',
+                detail: 'permission denied',
+            },
         ];
         const { container, root } = render({ uploads, onCancel });
         expect(container.textContent).toContain('6.0 MB / 12.4 MB · 48%');

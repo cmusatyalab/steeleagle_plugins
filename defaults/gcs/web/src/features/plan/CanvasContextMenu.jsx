@@ -7,9 +7,15 @@ function CanvasContextMenu({ position, items, onClose }) {
     return (
         <div
             style={{
-                position: 'fixed', left: position.x, top: position.y,
-                background: '#1e2a38', border: '1px solid var(--menu-accent, #4a7a9b)', borderRadius: 6,
-                zIndex: 1000, minWidth: 160, boxShadow: '0 4px 12px #00000088',
+                position: 'fixed',
+                left: position.x,
+                top: position.y,
+                background: '#1e2a38',
+                border: '1px solid var(--menu-accent, #4a7a9b)',
+                borderRadius: 6,
+                zIndex: 1000,
+                minWidth: 160,
+                boxShadow: '0 4px 12px #00000088',
             }}
             onClick={(e) => e.stopPropagation()}
             onContextMenu={(e) => e.preventDefault()}
@@ -17,10 +23,22 @@ function CanvasContextMenu({ position, items, onClose }) {
             {items.map((item) => (
                 <div
                     key={item.label}
-                    style={{ padding: '8px 12px', cursor: 'pointer', fontSize: 12, color: item.danger ? '#e88080' : undefined }}
-                    onMouseEnter={(e) => { e.currentTarget.style.background = '#2a3a50'; }}
-                    onMouseLeave={(e) => { e.currentTarget.style.background = ''; }}
-                    onClick={() => { item.onClick(); onClose(); }}
+                    style={{
+                        padding: '8px 12px',
+                        cursor: 'pointer',
+                        fontSize: 12,
+                        color: item.danger ? '#e88080' : undefined,
+                    }}
+                    onMouseEnter={(e) => {
+                        e.currentTarget.style.background = '#2a3a50';
+                    }}
+                    onMouseLeave={(e) => {
+                        e.currentTarget.style.background = '';
+                    }}
+                    onClick={() => {
+                        item.onClick();
+                        onClose();
+                    }}
                 >
                     {item.label}
                 </div>

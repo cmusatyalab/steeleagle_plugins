@@ -7,8 +7,19 @@ import { hasMapboxToken, mapboxToken } from '../../../shared/map/mapboxToken.js'
 import '@mapbox/mapbox-gl-draw/dist/mapbox-gl-draw.css';
 import { Button } from 'primereact/button';
 import { Dropdown } from 'primereact/dropdown';
-import { defaultFeatureName, featuresToGeoJson, featuresToKml, parseImportFile, bboxFromFeature } from '../../../shared/map/mapUtils.js';
-import { STYLE_URLS, STYLE_OPTIONS, applyBasemapConfig, applySatelliteLayerVisibility } from '../../../shared/map/mapStyles.js';
+import {
+    defaultFeatureName,
+    featuresToGeoJson,
+    featuresToKml,
+    parseImportFile,
+    bboxFromFeature,
+} from '../../../shared/map/mapUtils.js';
+import {
+    STYLE_URLS,
+    STYLE_OPTIONS,
+    applyBasemapConfig,
+    applySatelliteLayerVisibility,
+} from '../../../shared/map/mapStyles.js';
 import FeatureList from './FeatureList.jsx';
 import { useToast } from '../../../shared/toast.jsx';
 
@@ -89,11 +100,19 @@ function MapDrawMap({ features, setFeatures }) {
     const [mapStyle, setMapStyle] = useState('streets');
 
     const hasFeatures = useMemo(() => {
-        try { return JSON.parse(features).features.length > 0; } catch { return false; }
+        try {
+            return JSON.parse(features).features.length > 0;
+        } catch {
+            return false;
+        }
     }, [features]);
 
     const featureArray = useMemo(() => {
-        try { return JSON.parse(features).features ?? []; } catch { return []; }
+        try {
+            return JSON.parse(features).features ?? [];
+        } catch {
+            return [];
+        }
     }, [features]);
 
     // Stores what's drawn; an effect event, so the map's draw listeners,
@@ -133,14 +152,18 @@ function MapDrawMap({ features, setFeatures }) {
             applySatelliteLayerVisibility(mapRef.current);
         });
 
-        draw.current = new MapboxDraw({ displayControlsDefault: true, defaultMode: 'draw_polygon', styles: DRAW_STYLES });
+        draw.current = new MapboxDraw({
+            displayControlsDefault: true,
+            defaultMode: 'draw_polygon',
+            styles: DRAW_STYLES,
+        });
         mapRef.current.addControl(draw.current);
 
         function updateFeatures(e) {
             let temp = draw.current.get(e.features[0].id);
             temp.id = e.features[0].geometry.type + '-' + numFeaturesRef.current++;
             if (!temp.properties?.name) {
-                const others = draw.current.getAll().features.filter(f => f.id !== e.features[0].id);
+                const others = draw.current.getAll().features.filter((f) => f.id !== e.features[0].id);
                 temp.properties = { ...(temp.properties || {}), name: defaultFeatureName(temp.geometry.type, others) };
             }
             draw.current.add(temp);
@@ -167,16 +190,27 @@ function MapDrawMap({ features, setFeatures }) {
         mapRef.current.on('draw.update', updateFeatures);
         mapRef.current.on('draw.selectionchange', selectFeature);
 
-        const timer = setTimeout(() => { mapRef.current?.resize(); }, 100);
-        const ro = new ResizeObserver(() => { mapRef.current?.resize(); });
+        const timer = setTimeout(() => {
+            mapRef.current?.resize();
+        }, 100);
+        const ro = new ResizeObserver(() => {
+            mapRef.current?.resize();
+        });
         ro.observe(mapContainerRef.current);
 
-        return () => { clearTimeout(timer); ro.disconnect(); mapRef.current.remove(); };
+        return () => {
+            clearTimeout(timer);
+            ro.disconnect();
+            mapRef.current.remove();
+        };
     }, []);
 
     useEffect(() => {
         if (!mapRef.current) return;
-        if (isFirstStyleEffect.current) { isFirstStyleEffect.current = false; return; }
+        if (isFirstStyleEffect.current) {
+            isFirstStyleEffect.current = false;
+            return;
+        }
         mapRef.current.setStyle(STYLE_URLS[mapStyle]);
     }, [mapStyle]);
 
@@ -253,7 +287,7 @@ function MapDrawMap({ features, setFeatures }) {
                     type="file"
                     accept=".kml,.geojson,.json"
                     style={{ display: 'none' }}
-                    onChange={e => handleImport(e.target.files[0])}
+                    onChange={(e) => handleImport(e.target.files[0])}
                 />
                 <Button
                     label="Import"
@@ -281,7 +315,7 @@ function MapDrawMap({ features, setFeatures }) {
                 <Dropdown
                     value={mapStyle}
                     options={STYLE_OPTIONS}
-                    onChange={e => setMapStyle(e.value)}
+                    onChange={(e) => setMapStyle(e.value)}
                     className="p-inputtext-sm"
                     style={{ width: 130 }}
                 />

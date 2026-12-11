@@ -28,7 +28,9 @@ function memoryStorage() {
     const items = new Map();
     return {
         getItem: (k) => (items.has(k) ? items.get(k) : null),
-        setItem: (k, v) => { items.set(k, String(v)); },
+        setItem: (k, v) => {
+            items.set(k, String(v));
+        },
     };
 }
 
@@ -36,7 +38,10 @@ afterEach(() => vi.unstubAllGlobals());
 
 function stubFetch(status, body) {
     vi.stubGlobal('window', { location: { protocol: 'http:', host: 'gcs:8000' } });
-    vi.stubGlobal('fetch', vi.fn(async () => ({ status, json: async () => body })));
+    vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => ({ status, json: async () => body })),
+    );
 }
 
 describe('default flow versions', () => {
@@ -65,7 +70,14 @@ describe('fetchDefaultFlow', () => {
 
 describe('without storage', () => {
     it('loads every time', () => {
-        vi.stubGlobal('localStorage', { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } });
+        vi.stubGlobal('localStorage', {
+            getItem: () => {
+                throw new Error('blocked');
+            },
+            setItem: () => {
+                throw new Error('blocked');
+            },
+        });
         markDefaultFlowLoaded('a1');
         expect(defaultFlowLoaded('a1')).toBe(false);
     });

@@ -11,7 +11,10 @@ import { InputTextarea } from 'primereact/inputtextarea';
 function DslTab({ dsl, hasNodes, onExport, onApply, applying }) {
     return (
         <div className="flex flex-column" style={{ height: 'calc(100vh - 180px)' }}>
-            <div className="flex gap-2 align-items-center p-2" style={{ borderBottom: '1px solid #2a3a4a', flexShrink: 0 }}>
+            <div
+                className="flex gap-2 align-items-center p-2"
+                style={{ borderBottom: '1px solid #2a3a4a', flexShrink: 0 }}
+            >
                 <Button
                     label="Export DSL"
                     icon="pi pi-file-export"
@@ -47,7 +50,7 @@ function DslTab({ dsl, hasNodes, onExport, onApply, applying }) {
             <InputTextarea
                 style={{ flex: 1, width: '100%', fontFamily: 'monospace', fontSize: 12, resize: 'none' }}
                 value={dsl.displayDsl}
-                onChange={e => dsl.edit(e.target.value)}
+                onChange={(e) => dsl.edit(e.target.value)}
             />
         </div>
     );

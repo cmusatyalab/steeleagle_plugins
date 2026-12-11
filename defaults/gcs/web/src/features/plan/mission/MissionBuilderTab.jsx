@@ -22,19 +22,55 @@ import { engineChoices } from '../flow/flowEngines.js';
 import { runValidation } from './validation.js';
 import { getNamedAreas } from './layout.js';
 
-function MissionBuilderTab({ graph, actions, schema, setSchema, flow, setFlow, catalog, vehicles, squadList, theme, active }) {
+function MissionBuilderTab({
+    graph,
+    actions,
+    schema,
+    setSchema,
+    flow,
+    setFlow,
+    catalog,
+    vehicles,
+    squadList,
+    theme,
+    active,
+}) {
     const {
-        nodes, setNodes, edges, setEdges, eventInstances, setEventInstances, startNodeId, setStartNodeId,
-        features, panelNodeId, setPanelNodeId, canUndo, canRedo, undo, redo, pushSnapshot,
-        updateNodeParams, updateNodeId, updateEventParams, deleteEdge, deleteNodeById,
+        nodes,
+        setNodes,
+        edges,
+        setEdges,
+        eventInstances,
+        setEventInstances,
+        startNodeId,
+        setStartNodeId,
+        features,
+        panelNodeId,
+        setPanelNodeId,
+        canUndo,
+        canRedo,
+        undo,
+        redo,
+        pushSnapshot,
+        updateNodeParams,
+        updateNodeId,
+        updateEventParams,
+        deleteEdge,
+        deleteNodeById,
     } = graph;
     const fileInputRef = useRef(null);
-    const panelNode = panelNodeId ? nodes.find(n => n.id === panelNodeId) : null;
+    const panelNode = panelNodeId ? nodes.find((n) => n.id === panelNodeId) : null;
     const [panelEdgeId, setPanelEdgeId] = useState(null);
-    const panelEdge = panelEdgeId ? edges.find(e => e.id === panelEdgeId) : null;
-    const panelEventInstance = panelEdge ? eventInstances.find(ev => ev.instance_id === panelEdge.data?.eventId) : null;
-    const panelEdgeSourceLabel = panelEdge ? (nodes.find(n => n.id === panelEdge.source)?.data.instance_id ?? panelEdge.source) : '';
-    const panelEdgeTargetLabel = panelEdge ? (nodes.find(n => n.id === panelEdge.target)?.data.instance_id ?? panelEdge.target) : '';
+    const panelEdge = panelEdgeId ? edges.find((e) => e.id === panelEdgeId) : null;
+    const panelEventInstance = panelEdge
+        ? eventInstances.find((ev) => ev.instance_id === panelEdge.data?.eventId)
+        : null;
+    const panelEdgeSourceLabel = panelEdge
+        ? (nodes.find((n) => n.id === panelEdge.source)?.data.instance_id ?? panelEdge.source)
+        : '';
+    const panelEdgeTargetLabel = panelEdge
+        ? (nodes.find((n) => n.id === panelEdge.target)?.data.instance_id ?? panelEdge.target)
+        : '';
     const [deployDialogVisible, setDeployDialogVisible] = useState(false);
     const [deployTargets, setDeployTargets] = useState([]);
     const [deployName, setDeployName] = useState('');
@@ -49,20 +85,21 @@ function MissionBuilderTab({ graph, actions, schema, setSchema, flow, setFlow, c
         return () => clearTimeout(timer);
     }, [nodes, startNodeId, schema]);
     const nodesWithWarnings = useMemo(
-        () => nodes.map(n => ({
-            ...n,
-            data: { ...n.data, _warnings: validationIssues[n.id] ?? [] },
-        })),
-        [nodes, validationIssues]
+        () =>
+            nodes.map((n) => ({
+                ...n,
+                data: { ...n.data, _warnings: validationIssues[n.id] ?? [] },
+            })),
+        [nodes, validationIssues],
     );
     const totalWarnings = useMemo(
         () => Object.values(validationIssues).reduce((s, arr) => s + arr.length, 0),
-        [validationIssues]
+        [validationIssues],
     );
 
     // Engine fields offer the flow's engines of the field's engine type.
     const engines = useCallback((engineType) => engineChoices(flow, catalog, engineType), [flow, catalog]);
-    const startNode = nodes.find(n => n.id === startNodeId);
+    const startNode = nodes.find((n) => n.id === startNodeId);
 
     async function handleLoadDsl(file) {
         if (!file) return;
@@ -88,158 +125,177 @@ function MissionBuilderTab({ graph, actions, schema, setSchema, flow, setFlow, c
             <DeployDialog
                 visible={deployDialogVisible}
                 onHide={() => setDeployDialogVisible(false)}
-                targets={deployTargets} setTargets={setDeployTargets}
-                name={deployName} setName={setDeployName}
+                targets={deployTargets}
+                setTargets={setDeployTargets}
+                name={deployName}
+                setName={setDeployName}
                 vehicles={vehicles}
                 flow={flow}
                 onDeploy={() => actions.deploy([...deployTargets], deployName, () => setDeployDialogVisible(false))}
             />
-        <div className="flex flex-column" style={{ height: 'calc(100vh - 180px)' }}>
-            {/* Hidden file input — outside toolbar div */}
-            <input
-                ref={fileInputRef}
-                type="file"
-                accept=".dsl,.txt"
-                style={{ display: 'none' }}
-                onChange={e => handleLoadDsl(e.target.files[0])}
+            <div className="flex flex-column" style={{ height: 'calc(100vh - 180px)' }}>
+                {/* Hidden file input — outside toolbar div */}
+                <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".dsl,.txt"
+                    style={{ display: 'none' }}
+                    onChange={(e) => handleLoadDsl(e.target.files[0])}
+                />
+
+                {/* Toolbar — now at top with borderBottom */}
+                <div
+                    className="flex gap-2 align-items-center p-2"
+                    style={{ borderBottom: '1px solid #2a3a4a', flexShrink: 0 }}
+                >
+                    <VehiclePicker group="mission-vehicle" flow={flow} setFlow={setFlow} catalog={catalog} />
+                    <Button
+                        icon="pi pi-undo"
+                        size="small"
+                        outlined
+                        disabled={!canUndo}
+                        onClick={undo}
+                        tooltip="Undo (Ctrl+Z)"
+                        tooltipOptions={{ position: 'top' }}
+                    />
+                    <Button
+                        icon="pi pi-refresh"
+                        size="small"
+                        outlined
+                        disabled={!canRedo}
+                        onClick={redo}
+                        tooltip="Redo (Ctrl+Shift+Z)"
+                        tooltipOptions={{ position: 'top' }}
+                    />
+                    <Button
+                        label="New"
+                        icon="pi pi-file"
+                        size="small"
+                        outlined
+                        disabled={nodes.length === 0 && edges.length === 0}
+                        onClick={actions.newMission}
+                        tooltip="Clear canvas and start a new mission"
+                        tooltipOptions={{ position: 'top' }}
+                    />
+                    <Button
+                        label="Load DSL"
+                        icon="pi pi-folder-open"
+                        size="small"
+                        outlined
+                        loading={actions.loadingDsl}
+                        onClick={() => fileInputRef.current?.click()}
+                    />
+                    <Button
+                        label="Export DSL"
+                        icon="pi pi-file-export"
+                        size="small"
+                        outlined
+                        disabled={nodes.length === 0}
+                        onClick={actions.exportDsl}
+                    />
+                    <Button
+                        label="Compile"
+                        icon="pi pi-cog"
+                        size="small"
+                        loading={actions.compiling}
+                        onClick={actions.compile}
+                    />
+                    <SplitButton
+                        label={actions.building ? `Building ${actions.building}…` : 'Download amd64'}
+                        icon="pi pi-download"
+                        size="small"
+                        outlined
+                        disabled={!actions.missionCompiled}
+                        loading={!!actions.building}
+                        onClick={() => actions.downloadBinary('amd64')}
+                        model={buildArchOptions}
+                    />
+                    <Button
+                        label="Deploy"
+                        icon="pi pi-send"
+                        size="small"
+                        disabled={!actions.missionCompiled || actions.deploying}
+                        loading={actions.deploying}
+                        onClick={openDeployDialog}
+                        tooltip="Build and upload to vehicles"
+                        tooltipOptions={{ position: 'top' }}
+                    />
+                </div>
+
+                {/* Canvas — middle */}
+                <div className="flex flex-1" style={{ overflow: 'hidden', ...canvasThemeVars(theme) }}>
+                    <FsmPalette vehicle={flow.vehicle} onSchemaLoaded={setSchema} />
+                    <ReactFlowProvider>
+                        <FsmCanvas
+                            active={active}
+                            nodes={nodesWithWarnings}
+                            edges={edges}
+                            setNodes={setNodes}
+                            setEdges={setEdges}
+                            eventInstances={eventInstances}
+                            setEventInstances={setEventInstances}
+                            startNodeId={startNodeId}
+                            setStartNodeId={setStartNodeId}
+                            schema={schema}
+                            features={features}
+                            panelNode={panelNode}
+                            setPanelNode={setPanelNodeId}
+                            setPanelEdgeId={setPanelEdgeId}
+                            pushSnapshot={pushSnapshot}
+                            theme={theme}
+                            engines={engines}
+                        />
+                    </ReactFlowProvider>
+                </div>
+
+                {/* Status bar — separate div at bottom with borderTop */}
+                <div
+                    className="flex align-items-center px-2 py-1"
+                    style={{ borderTop: '1px solid #2a3a4a', flexShrink: 0 }}
+                >
+                    <span className="text-sm ml-auto" style={{ color: '#888' }}>
+                        {nodes.length} actions · {eventInstances.length} events
+                        {startNode ? (
+                            ` · start: ${startNode.data.instance_id}`
+                        ) : (
+                            <span style={{ color: '#e8c87a' }}> · ⚠ no start set</span>
+                        )}
+                        {totalWarnings > 0 && (
+                            <span style={{ color: '#e8c87a' }}>
+                                {' '}
+                                · ⚠ {totalWarnings} warning{totalWarnings !== 1 ? 's' : ''}
+                            </span>
+                        )}
+                    </span>
+                </div>
+            </div>
+
+            <TaskNodePanel
+                visible={!!panelNode}
+                onHide={() => setPanelNodeId(null)}
+                node={panelNode}
+                schema={panelNode ? schema.actions[panelNode.data.type_name] : null}
+                namedAreas={getNamedAreas(features)}
+                engines={engines}
+                enums={schema.enums}
+                onUpdate={updateNodeParams}
+                onUpdateId={updateNodeId}
+                onDelete={deleteNodeById}
             />
 
-            {/* Toolbar — now at top with borderBottom */}
-            <div className="flex gap-2 align-items-center p-2" style={{ borderBottom: '1px solid #2a3a4a', flexShrink: 0 }}>
-                <VehiclePicker group="mission-vehicle" flow={flow} setFlow={setFlow} catalog={catalog} />
-                <Button
-                    icon="pi pi-undo"
-                    size="small"
-                    outlined
-                    disabled={!canUndo}
-                    onClick={undo}
-                    tooltip="Undo (Ctrl+Z)"
-                    tooltipOptions={{ position: 'top' }}
-                />
-                <Button
-                    icon="pi pi-refresh"
-                    size="small"
-                    outlined
-                    disabled={!canRedo}
-                    onClick={redo}
-                    tooltip="Redo (Ctrl+Shift+Z)"
-                    tooltipOptions={{ position: 'top' }}
-                />
-                <Button
-                    label="New"
-                    icon="pi pi-file"
-                    size="small"
-                    outlined
-                    disabled={nodes.length === 0 && edges.length === 0}
-                    onClick={actions.newMission}
-                    tooltip="Clear canvas and start a new mission"
-                    tooltipOptions={{ position: 'top' }}
-                />
-                <Button
-                    label="Load DSL"
-                    icon="pi pi-folder-open"
-                    size="small"
-                    outlined
-                    loading={actions.loadingDsl}
-                    onClick={() => fileInputRef.current?.click()}
-                />
-                <Button
-                    label="Export DSL"
-                    icon="pi pi-file-export"
-                    size="small"
-                    outlined
-                    disabled={nodes.length === 0}
-                    onClick={actions.exportDsl}
-                />
-                <Button
-                    label="Compile"
-                    icon="pi pi-cog"
-                    size="small"
-                    loading={actions.compiling}
-                    onClick={actions.compile}
-                />
-                <SplitButton
-                    label={actions.building ? `Building ${actions.building}…` : 'Download amd64'}
-                    icon="pi pi-download"
-                    size="small"
-                    outlined
-                    disabled={!actions.missionCompiled}
-                    loading={!!actions.building}
-                    onClick={() => actions.downloadBinary('amd64')}
-                    model={buildArchOptions}
-                />
-                <Button
-                    label="Deploy"
-                    icon="pi pi-send"
-                    size="small"
-                    disabled={!actions.missionCompiled || actions.deploying}
-                    loading={actions.deploying}
-                    onClick={openDeployDialog}
-                    tooltip="Build and upload to vehicles"
-                    tooltipOptions={{ position: 'top' }}
-                />
-            </div>
-
-            {/* Canvas — middle */}
-            <div className="flex flex-1" style={{ overflow: 'hidden', ...canvasThemeVars(theme) }}>
-                <FsmPalette vehicle={flow.vehicle} onSchemaLoaded={setSchema} />
-                <ReactFlowProvider>
-                    <FsmCanvas
-                        active={active}
-                        nodes={nodesWithWarnings} edges={edges}
-                        setNodes={setNodes} setEdges={setEdges}
-                        eventInstances={eventInstances} setEventInstances={setEventInstances}
-                        startNodeId={startNodeId} setStartNodeId={setStartNodeId}
-                        schema={schema} features={features}
-                        panelNode={panelNode} setPanelNode={setPanelNodeId}
-                        setPanelEdgeId={setPanelEdgeId}
-                        pushSnapshot={pushSnapshot}
-                        theme={theme}
-                        engines={engines}
-                    />
-                </ReactFlowProvider>
-            </div>
-
-            {/* Status bar — separate div at bottom with borderTop */}
-            <div className="flex align-items-center px-2 py-1" style={{ borderTop: '1px solid #2a3a4a', flexShrink: 0 }}>
-                <span className="text-sm ml-auto" style={{ color: '#888' }}>
-                    {nodes.length} actions · {eventInstances.length} events
-                    {startNode
-                        ? ` · start: ${startNode.data.instance_id}`
-                        : <span style={{ color: '#e8c87a' }}> · ⚠ no start set</span>}
-                    {totalWarnings > 0 && (
-                        <span style={{ color: '#e8c87a' }}> · ⚠ {totalWarnings} warning{totalWarnings !== 1 ? 's' : ''}</span>
-                    )}
-                </span>
-            </div>
-        </div>
-
-        <TaskNodePanel
-            visible={!!panelNode}
-            onHide={() => setPanelNodeId(null)}
-            node={panelNode}
-            schema={panelNode ? schema.actions[panelNode.data.type_name] : null}
-            namedAreas={getNamedAreas(features)}
-            engines={engines}
-            enums={schema.enums}
-            onUpdate={updateNodeParams}
-            onUpdateId={updateNodeId}
-            onDelete={deleteNodeById}
-        />
-
-        <EdgePanel
-            visible={!!panelEdge}
-            onHide={() => setPanelEdgeId(null)}
-            edge={panelEdge}
-            eventInstance={panelEventInstance}
-            eventSchema={panelEventInstance ? schema.events[panelEventInstance.type_name] : null}
-            engines={engines}
-            enums={schema.enums}
-            sourceLabel={panelEdgeSourceLabel}
-            targetLabel={panelEdgeTargetLabel}
-            onUpdateEvent={updateEventParams}
-            onDeleteEdge={deleteEdge}
-        />
+            <EdgePanel
+                visible={!!panelEdge}
+                onHide={() => setPanelEdgeId(null)}
+                edge={panelEdge}
+                eventInstance={panelEventInstance}
+                eventSchema={panelEventInstance ? schema.events[panelEventInstance.type_name] : null}
+                engines={engines}
+                enums={schema.enums}
+                sourceLabel={panelEdgeSourceLabel}
+                targetLabel={panelEdgeTargetLabel}
+                onUpdateEvent={updateEventParams}
+                onDeleteEdge={deleteEdge}
+            />
         </>
     );
 }

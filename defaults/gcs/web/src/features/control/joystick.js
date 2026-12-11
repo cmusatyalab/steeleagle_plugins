@@ -23,7 +23,9 @@ export function velocityFrom({ keys, axes, planar, angular }) {
     const held = [...keys].filter((k) => MOVEMENT_KEYS[k]);
     if (held.length > 0) {
         const sum = { x: 0, y: 0, z: 0, a: 0 };
-        held.forEach((k) => { sum[MOVEMENT_KEYS[k].axis] += MOVEMENT_KEYS[k].sign; });
+        held.forEach((k) => {
+            sum[MOVEMENT_KEYS[k].axis] += MOVEMENT_KEYS[k].sign;
+        });
         const clamp = (n) => Math.max(-1, Math.min(1, n));
         return {
             xvel: clean(planar * clamp(sum.x)),
@@ -44,7 +46,12 @@ export function velocityFrom({ keys, axes, planar, angular }) {
 const isZero = (v) => v.xvel === 0 && v.yvel === 0 && v.zvel === 0 && v.angularvel === 0;
 const same = (a, b) => a.xvel === b.xvel && a.yvel === b.yvel && a.zvel === b.zvel && a.angularvel === b.angularvel;
 
-export function createJoystickSender({ send, intervalMs = 150, setInterval: setIv = globalThis.setInterval, clearInterval: clearIv = globalThis.clearInterval }) {
+export function createJoystickSender({
+    send,
+    intervalMs = 150,
+    setInterval: setIv = globalThis.setInterval,
+    clearInterval: clearIv = globalThis.clearInterval,
+}) {
     let timer = null;
     let latest = null;
 
@@ -148,7 +155,11 @@ export function createSerialPoster(post) {
         // Resolves once nothing is in flight (the queue is drained too, so
         // clear() first if pending entries should not be waited for).
         idle() {
-            return inFlight ? new Promise((resolve) => { waiters.push(resolve); }) : Promise.resolve();
+            return inFlight
+                ? new Promise((resolve) => {
+                      waiters.push(resolve);
+                  })
+                : Promise.resolve();
         },
     };
 }

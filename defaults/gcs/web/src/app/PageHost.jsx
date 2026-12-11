@@ -28,7 +28,11 @@ function PageHost({ pages, selected, ctx }) {
     return pages.map((page) => {
         const shown = page.id === selected;
         if (page.mount === 'shown') {
-            return shown ? <Suspense key={page.id} fallback={<PageLoading />}>{page.render(ctx, { shown })}</Suspense> : null;
+            return shown ? (
+                <Suspense key={page.id} fallback={<PageLoading />}>
+                    {page.render(ctx, { shown })}
+                </Suspense>
+            ) : null;
         }
         if (page.mount === 'lazy' && !visited.has(page.id) && !shown) return null;
         return (

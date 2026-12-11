@@ -26,7 +26,10 @@ function KeyValueEditor({ rows, onChange, disabled = false, addLabel = 'Add arg'
                             style={{ width: '10rem' }}
                         />
                         {row.type === 'other' ? (
-                            <span className="text-sm text-color-secondary flex-1 overflow-hidden text-overflow-ellipsis" style={{ fontFamily: 'monospace' }}>
+                            <span
+                                className="text-sm text-color-secondary flex-1 overflow-hidden text-overflow-ellipsis"
+                                style={{ fontFamily: 'monospace' }}
+                            >
                                 {JSON.stringify(row.value)} (edit in Raw TOML)
                             </span>
                         ) : (
@@ -34,13 +37,19 @@ function KeyValueEditor({ rows, onChange, disabled = false, addLabel = 'Add arg'
                                 <Dropdown
                                     value={row.type}
                                     options={KV_TYPES}
-                                    onChange={(e) => onChange(rows.map((r) => (r.id === row.id ? retype(r, e.value) : r)))}
+                                    onChange={(e) =>
+                                        onChange(rows.map((r) => (r.id === row.id ? retype(r, e.value) : r)))
+                                    }
                                     disabled={disabled}
                                     style={{ width: '8rem' }}
                                 />
                                 {row.type === 'boolean' ? (
                                     <div className="flex-1">
-                                        <InputSwitch checked={row.value} onChange={(e) => update(row.id, { value: e.value })} disabled={disabled} />
+                                        <InputSwitch
+                                            checked={row.value}
+                                            onChange={(e) => update(row.id, { value: e.value })}
+                                            disabled={disabled}
+                                        />
                                     </div>
                                 ) : (
                                     <InputText
@@ -68,7 +77,14 @@ function KeyValueEditor({ rows, onChange, disabled = false, addLabel = 'Add arg'
                 </div>
             ))}
             <div>
-                <Button label={addLabel} icon="pi pi-plus" text size="small" onClick={() => onChange([...rows, newRow()])} disabled={disabled} />
+                <Button
+                    label={addLabel}
+                    icon="pi pi-plus"
+                    text
+                    size="small"
+                    onClick={() => onChange([...rows, newRow()])}
+                    disabled={disabled}
+                />
             </div>
         </div>
     );

@@ -23,12 +23,16 @@ async function render(element) {
 }
 
 describe('useToast', () => {
-    it('shows a message on the provider\'s toast', async () => {
+    it("shows a message on the provider's toast", async () => {
         function Shower() {
             const show = useToast();
             return <button onClick={() => show({ severity: 'info', summary: 'hello' })}>go</button>;
         }
-        const container = await render(<ToastProvider><Shower /></ToastProvider>);
+        const container = await render(
+            <ToastProvider>
+                <Shower />
+            </ToastProvider>,
+        );
         await act(async () => container.querySelector('button').click());
         expect(document.body.textContent).toContain('hello');
     });
@@ -36,10 +40,16 @@ describe('useToast', () => {
     it('shows a message sent from a mount effect', async () => {
         function OnMount() {
             const show = useToast();
-            useEffect(() => { show({ severity: 'warn', summary: 'from mount' }); }, [show]);
+            useEffect(() => {
+                show({ severity: 'warn', summary: 'from mount' });
+            }, [show]);
             return null;
         }
-        await render(<ToastProvider><OnMount /></ToastProvider>);
+        await render(
+            <ToastProvider>
+                <OnMount />
+            </ToastProvider>,
+        );
         expect(document.body.textContent).toContain('from mount');
     });
 
@@ -49,8 +59,18 @@ describe('useToast', () => {
             seen.push(useToast());
             return <span>{n}</span>;
         }
-        await render(<ToastProvider><Probe n={1} /></ToastProvider>);
-        await act(async () => root.render(<ToastProvider><Probe n={2} /></ToastProvider>));
+        await render(
+            <ToastProvider>
+                <Probe n={1} />
+            </ToastProvider>,
+        );
+        await act(async () =>
+            root.render(
+                <ToastProvider>
+                    <Probe n={2} />
+                </ToastProvider>,
+            ),
+        );
         expect(seen.length).toBeGreaterThan(1);
         expect(new Set(seen).size).toBe(1);
     });

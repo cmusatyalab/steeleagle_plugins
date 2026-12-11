@@ -26,9 +26,7 @@ export function createSession(title = 'New conversation') {
         createdAt: now,
         updatedAt: now,
         currentDraft: null,
-        messages: [
-            makeMessage('system', WELCOME_MESSAGE, { author: ASSISTANT_NAME }),
-        ],
+        messages: [makeMessage('system', WELCOME_MESSAGE, { author: ASSISTANT_NAME })],
     };
 }
 
@@ -66,9 +64,7 @@ export function updateMessage(session, messageId, patch) {
     return {
         ...session,
         updatedAt: Date.now(),
-        messages: session.messages.map((m) =>
-            m.id === messageId ? { ...m, ...patch } : m
-        ),
+        messages: session.messages.map((m) => (m.id === messageId ? { ...m, ...patch } : m)),
     };
 }
 
@@ -80,17 +76,13 @@ export function isPristine(session) {
 // Replace (or insert) a session in the list, keeping list ordering stable.
 export function upsertSession(sessions, session) {
     const exists = sessions.some((s) => s.id === session.id);
-    return exists
-        ? sessions.map((s) => (s.id === session.id ? session : s))
-        : [session, ...sessions];
+    return exists ? sessions.map((s) => (s.id === session.id ? session : s)) : [session, ...sessions];
 }
 
 export function renameSession(sessions, id, title) {
     const clean = (title || '').trim();
     if (!clean) return sessions;
-    return sessions.map((s) =>
-        s.id === id ? { ...s, title: clean, updatedAt: Date.now() } : s
-    );
+    return sessions.map((s) => (s.id === id ? { ...s, title: clean, updatedAt: Date.now() } : s));
 }
 
 // Remove a session and compute which session should become active next.

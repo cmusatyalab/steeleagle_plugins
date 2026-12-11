@@ -27,37 +27,60 @@ export const DEFAULT_PAGE = 'orchestrate';
 
 export const PAGES = [
     {
-        id: 'control', label: 'Control', icon: 'pi pi-sliders-v',
+        id: 'control',
+        label: 'Control',
+        icon: 'pi pi-sliders-v',
         // Its map, video and pin polling stop when left; what it must keep
         // (selected vehicle, manual control) is in App
         mount: 'shown',
         render: (ctx) => (
-            <ControlPage vehicles={ctx.vehicles}
-                selectedVehicle={ctx.control.selectedVehicle} setSelectedVehicle={ctx.control.setSelectedVehicle}
-                resultsEngine={ctx.control.resultsEngine} setResultsEngine={ctx.control.setResultsEngine}
-                tracking={ctx.control.tracking} setTracking={ctx.control.setTracking}
-                onCommand={ctx.control.onCommand} setManualControl={ctx.control.setManualControl}
+            <ControlPage
+                vehicles={ctx.vehicles}
+                selectedVehicle={ctx.control.selectedVehicle}
+                setSelectedVehicle={ctx.control.setSelectedVehicle}
+                resultsEngine={ctx.control.resultsEngine}
+                setResultsEngine={ctx.control.setResultsEngine}
+                tracking={ctx.control.tracking}
+                setTracking={ctx.control.setTracking}
+                onCommand={ctx.control.onCommand}
+                setManualControl={ctx.control.setManualControl}
                 takeOffAltitude={ctx.control.settings.takeoff}
-                squadList={ctx.squadList} setSquadList={ctx.setSquadList} controlGroups={ctx.controlGroups}
-                uploadState={ctx.uploadState} setUploadState={ctx.setUploadState} />
+                squadList={ctx.squadList}
+                setSquadList={ctx.setSquadList}
+                controlGroups={ctx.controlGroups}
+                uploadState={ctx.uploadState}
+                setUploadState={ctx.setUploadState}
+            />
         ),
     },
     {
-        id: 'plan', label: 'Plan', icon: 'pi pi-pencil',
+        id: 'plan',
+        label: 'Plan',
+        icon: 'pi pi-pencil',
         mount: 'lazy',
         render: (ctx, { shown }) => (
-            <PlanPage vehicles={ctx.vehicles} squadList={ctx.squadList} theme={ctx.theme} visible={shown}
-                uploadState={ctx.uploadState} setUploadState={ctx.setUploadState} />
+            <PlanPage
+                vehicles={ctx.vehicles}
+                squadList={ctx.squadList}
+                theme={ctx.theme}
+                visible={shown}
+                uploadState={ctx.uploadState}
+                setUploadState={ctx.setUploadState}
+            />
         ),
     },
     {
-        id: 'orchestrate', label: 'Orchestrate', icon: 'pi pi-sitemap',
+        id: 'orchestrate',
+        label: 'Orchestrate',
+        icon: 'pi pi-sitemap',
         // The selected daemon, tab and uploads survive switching pages
         mount: 'always',
         render: () => <OrchestrationPage />,
     },
     {
-        id: 'metrics', label: 'Metrics', icon: 'pi pi-chart-bar',
+        id: 'metrics',
+        label: 'Metrics',
+        icon: 'pi pi-chart-bar',
         // The chosen vehicle and window survive switching pages; it polls
         // only while shown
         mount: 'always',

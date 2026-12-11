@@ -11,17 +11,21 @@ function MetricsNode({ data }) {
     const { kind, label, host, metrics, bottleneck } = data;
     const color = bottleneck ? ERROR_COLOR : NODE_COLOR;
     return (
-        <div style={{
-            background: 'var(--node-bg)',
-            border: `2px solid ${color}`,
-            borderRadius: 8,
-            padding: '8px 12px',
-            width: NODE_WIDTH,
-            boxSizing: 'border-box',
-            userSelect: 'none',
-        }}>
+        <div
+            style={{
+                background: 'var(--node-bg)',
+                border: `2px solid ${color}`,
+                borderRadius: 8,
+                padding: '8px 12px',
+                width: NODE_WIDTH,
+                boxSizing: 'border-box',
+                userSelect: 'none',
+            }}
+        >
             {kind === 'engine' && <Handle type="target" position={Position.Left} isConnectable={false} />}
-            <div style={{ fontSize: 9, color: 'var(--node-id-color)', textTransform: 'uppercase', letterSpacing: 1 }}>{host}</div>
+            <div style={{ fontSize: 9, color: 'var(--node-id-color)', textTransform: 'uppercase', letterSpacing: 1 }}>
+                {host}
+            </div>
             <div style={{ fontWeight: 'bold', fontSize: 12, color: 'var(--node-text)' }}>{label}</div>
             {kind === 'engine' && <EngineNumbers metrics={metrics} bottleneck={bottleneck} />}
             <Handle type="source" position={Position.Right} isConnectable={false} />
@@ -36,11 +40,15 @@ function EngineNumbers({ metrics, bottleneck }) {
     const small = { fontSize: 10, color: 'var(--node-chip-text)' };
     return (
         <>
-            <div title={`mean; median ${formatEstimate(metrics.p50_seconds)} · p95 ${formatEstimate(metrics.p95_seconds)}`}
-                style={{ fontSize: 18, fontWeight: 'bold', color: bottleneck ? ERROR_COLOR : 'var(--node-text)' }}>
+            <div
+                title={`mean; median ${formatEstimate(metrics.p50_seconds)} · p95 ${formatEstimate(metrics.p95_seconds)}`}
+                style={{ fontSize: 18, fontWeight: 'bold', color: bottleneck ? ERROR_COLOR : 'var(--node-text)' }}
+            >
                 {formatSeconds(metrics.mean_seconds)}
             </div>
-            <div style={small}>wait {formatSeconds(metrics.wait_seconds)} · {formatRate(metrics.inputs_per_second)}</div>
+            <div style={small}>
+                wait {formatSeconds(metrics.wait_seconds)} · {formatRate(metrics.inputs_per_second)}
+            </div>
             <div style={small}>skipped {formatShare(metrics.skipped_share)}</div>
             {bottleneck && (
                 <div style={{ ...small, color: ERROR_COLOR, fontWeight: 'bold' }}>

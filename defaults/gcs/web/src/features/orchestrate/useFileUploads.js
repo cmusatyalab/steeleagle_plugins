@@ -12,22 +12,29 @@ export default function useFileUploads(WebSocketImpl = WebSocket) {
     const running = useRef(new Map());
     const nextId = useRef(1);
 
-    const start = useCallback((ip, kind, name, file) => {
-        const id = nextId.current++;
-        const patch = (p) => setUploads((u) => patchUpload(u, ip, id, p));
-        setUploads((u) => addUpload(u, ip, { id, name, kind, size: file.size, sent: 0, status: 'uploading', detail: '' }));
-        const t = startTransfer({
-            url: wsUrl(transferPath(ip, kind, name, file.size)),
-            file,
-            onProgress: (sent) => patch({ sent }),
-            WebSocketImpl,
-        });
-        running.current.set(id, t.cancel);
-        t.done.then(
-            () => patch({ status: 'done' }),
-            (err) => patch(err.cancelled ? { status: 'cancelled' } : { status: 'failed', detail: err.message }),
-        ).finally(() => running.current.delete(id));
-    }, [WebSocketImpl]);
+    const start = useCallback(
+        (ip, kind, name, file) => {
+            const id = nextId.current++;
+            const patch = (p) => setUploads((u) => patchUpload(u, ip, id, p));
+            setUploads((u) =>
+                addUpload(u, ip, { id, name, kind, size: file.size, sent: 0, status: 'uploading', detail: '' }),
+            );
+            const t = startTransfer({
+                url: wsUrl(transferPath(ip, kind, name, file.size)),
+                file,
+                onProgress: (sent) => patch({ sent }),
+                WebSocketImpl,
+            });
+            running.current.set(id, t.cancel);
+            t.done
+                .then(
+                    () => patch({ status: 'done' }),
+                    (err) => patch(err.cancelled ? { status: 'cancelled' } : { status: 'failed', detail: err.message }),
+                )
+                .finally(() => running.current.delete(id));
+        },
+        [WebSocketImpl],
+    );
 
     const cancel = useCallback((id) => running.current.get(id)?.(), []);
 

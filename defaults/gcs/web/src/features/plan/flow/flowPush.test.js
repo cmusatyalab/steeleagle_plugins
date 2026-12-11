@@ -16,14 +16,19 @@ function stubFetch(status, body) {
 
 describe('pushButtonState', () => {
     const catalog = catalogFixture();
-    const state = (flow, cat = catalog) => pushButtonState(flow, cat, cat ? validateFlow(flow, cat) : { errors: [], warnings: [] });
+    const state = (flow, cat = catalog) =>
+        pushButtonState(flow, cat, cat ? validateFlow(flow, cat) : { errors: [], warnings: [] });
 
     it("names the flow's vehicle, and is enabled for a valid flow", () => {
         expect(state(flowB())).toEqual({ label: 'Push flow to harpy', disabled: false, tooltip: undefined });
     });
 
     it('is disabled until a vehicle is picked', () => {
-        expect(state(emptyFlow())).toMatchObject({ label: 'Push flow', disabled: true, tooltip: 'Select a vehicle first' });
+        expect(state(emptyFlow())).toMatchObject({
+            label: 'Push flow',
+            disabled: true,
+            tooltip: 'Select a vehicle first',
+        });
     });
 
     it('is disabled until the catalog loads', () => {
@@ -31,7 +36,10 @@ describe('pushButtonState', () => {
     });
 
     it('is disabled for an empty flow', () => {
-        expect(state({ ...flowB(), nodes: [], edges: [] })).toMatchObject({ disabled: true, tooltip: 'Add nodes to the flow first' });
+        expect(state({ ...flowB(), nodes: [], edges: [] })).toMatchObject({
+            disabled: true,
+            tooltip: 'Add nodes to the flow first',
+        });
     });
 
     it('is disabled while the flow has errors', () => {
@@ -60,7 +68,13 @@ describe('pushFlow', () => {
 
     it("resolves to why the template can't be built, without posting", async () => {
         const fetch = stubFetch(200, {});
-        const flow = { ...flowB(), nodes: [...flowB().nodes, { id: 'e3', kind: 'engine', engine: '100.64.0.3.yolo', position: { x: 0, y: 0 } }] };
+        const flow = {
+            ...flowB(),
+            nodes: [
+                ...flowB().nodes,
+                { id: 'e3', kind: 'engine', engine: '100.64.0.3.yolo', position: { x: 0, y: 0 } },
+            ],
+        };
         expect(await pushFlow(flow, catalog)).toMatch('is neither on');
         expect(fetch).not.toHaveBeenCalled();
     });

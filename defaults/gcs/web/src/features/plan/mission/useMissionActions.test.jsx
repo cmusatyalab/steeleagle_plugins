@@ -10,15 +10,25 @@ import { emptyFlow } from '../../../shared/flows/flowModel.js';
 const show = vi.hoisted(() => vi.fn());
 vi.mock('../../../shared/toast.jsx', () => ({ useToast: () => show }));
 vi.mock('../api.js', () => ({
-    compileMission: vi.fn(), buildMission: vi.fn(), renderDsl: vi.fn(), parseDsl: vi.fn(), deployMission: vi.fn(),
+    compileMission: vi.fn(),
+    buildMission: vi.fn(),
+    renderDsl: vi.fn(),
+    parseDsl: vi.fn(),
+    deployMission: vi.fn(),
 }));
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const graph = {
     nodes: [{ id: 'n1', data: { instance_id: 'take_off', type_name: 'TakeOff', params: {} } }],
-    edges: [], eventInstances: [], startNodeId: 'n1', features: '{}',
-    highlightErrorNodes: vi.fn(), clearErrorNodes: vi.fn(), loadFromParsed: vi.fn(), newMission: vi.fn(),
+    edges: [],
+    eventInstances: [],
+    startNodeId: 'n1',
+    features: '{}',
+    highlightErrorNodes: vi.fn(),
+    clearErrorNodes: vi.fn(),
+    loadFromParsed: vi.fn(),
+    newMission: vi.fn(),
 };
 
 let root;
@@ -39,8 +49,27 @@ async function start(args) {
     const container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
-    const props = { graph, flow: emptyFlow(), catalog: null, dslFlow: null, uploadState: null, setUploadState: vi.fn(), onCanvasReplaced: vi.fn(), onShowMission: vi.fn(), ...args };
-    await act(async () => root.render(<Probe onValue={(v) => { seen = v; }} {...props} />));
+    const props = {
+        graph,
+        flow: emptyFlow(),
+        catalog: null,
+        dslFlow: null,
+        uploadState: null,
+        setUploadState: vi.fn(),
+        onCanvasReplaced: vi.fn(),
+        onShowMission: vi.fn(),
+        ...args,
+    };
+    await act(async () =>
+        root.render(
+            <Probe
+                onValue={(v) => {
+                    seen = v;
+                }}
+                {...props}
+            />,
+        ),
+    );
     return props;
 }
 
@@ -50,7 +79,9 @@ describe('useMissionActions', () => {
         const accepted = vi.fn();
         await act(async () => seen.deploy(['alpha'], 'survey', accepted));
         expect(accepted).toHaveBeenCalled();
-        expect(show).toHaveBeenCalledWith(expect.objectContaining({ severity: 'warn', summary: 'Upload already in progress' }));
+        expect(show).toHaveBeenCalledWith(
+            expect.objectContaining({ severity: 'warn', summary: 'Upload already in progress' }),
+        );
         expect(deployMission).not.toHaveBeenCalled();
         expect(props.setUploadState).not.toHaveBeenCalled();
     });
@@ -59,7 +90,9 @@ describe('useMissionActions', () => {
         const flow = { ...emptyFlow(), nodes: [{ id: 'p', kind: 'producer' }] };
         await start({ flow, catalog: { daemons: [], unavailable: [], error: 'down' } });
         await act(async () => seen.compile());
-        expect(show).toHaveBeenCalledWith(expect.objectContaining({ severity: 'warn', summary: 'Flow catalog unavailable' }));
+        expect(show).toHaveBeenCalledWith(
+            expect.objectContaining({ severity: 'warn', summary: 'Flow catalog unavailable' }),
+        );
         expect(compileMission).not.toHaveBeenCalled();
     });
 
@@ -84,9 +117,17 @@ describe('useMissionActions', () => {
     it('says why an AI reply has no draft to apply', async () => {
         await start();
         let failure;
-        await act(async () => { await seen.applyAIArtifact('fsm-builder', { payload: {} }).catch((e) => { failure = e; }); });
+        await act(async () => {
+            await seen.applyAIArtifact('fsm-builder', { payload: {} }).catch((e) => {
+                failure = e;
+            });
+        });
         expect(failure.message).toBe('This reply has no DSL draft to apply.');
-        expect(show).toHaveBeenCalledWith({ severity: 'error', summary: 'Could not apply draft', detail: 'This reply has no DSL draft to apply.' });
+        expect(show).toHaveBeenCalledWith({
+            severity: 'error',
+            summary: 'Could not apply draft',
+            detail: 'This reply has no DSL draft to apply.',
+        });
         expect(parseDsl).not.toHaveBeenCalled();
     });
 
@@ -98,6 +139,10 @@ describe('useMissionActions', () => {
         expect(graph.loadFromParsed).toHaveBeenCalledWith(parsed);
         expect(props.onCanvasReplaced).toHaveBeenCalled();
         expect(props.onShowMission).toHaveBeenCalled();
-        expect(show).toHaveBeenCalledWith({ severity: 'success', summary: 'DSL applied', detail: '1 actions, 0 events' });
+        expect(show).toHaveBeenCalledWith({
+            severity: 'success',
+            summary: 'DSL applied',
+            detail: '1 actions, 0 events',
+        });
     });
 });

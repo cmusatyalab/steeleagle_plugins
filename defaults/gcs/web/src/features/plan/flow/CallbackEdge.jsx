@@ -6,18 +6,39 @@ import { CALLBACK_COLOR, ERROR_COLOR } from '../../../shared/flows/flowView.js';
 // between the same two nodes are shifted apart (data.shift): along the
 // source's bottom edge and, inversely, the target's left edge, so their
 // paths nest instead of crossing, with their labels stacked.
-function CallbackEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, markerEnd, data, selected }) {
+function CallbackEdge({
+    id,
+    sourceX,
+    sourceY,
+    targetX,
+    targetY,
+    sourcePosition,
+    targetPosition,
+    markerEnd,
+    data,
+    selected,
+}) {
     const shift = data?.shift ?? 0;
     // The bend depth varies too, so the runs under the source don't overlap;
     // its sign keeps the nesting when the target is to the left.
     const [path, labelX, labelY] = getSmoothStepPath({
-        sourceX: sourceX + shift, sourceY, sourcePosition, targetX, targetY: targetY - shift, targetPosition,
+        sourceX: sourceX + shift,
+        sourceY,
+        sourcePosition,
+        targetX,
+        targetY: targetY - shift,
+        targetPosition,
         offset: 20 + (targetX < sourceX ? shift : -shift),
     });
     const color = data?.errors?.length ? ERROR_COLOR : CALLBACK_COLOR;
     return (
         <>
-            <BaseEdge id={id} path={path} markerEnd={markerEnd} style={{ stroke: color, strokeDasharray: '6 4', strokeWidth: selected ? 2.5 : 1.5 }} />
+            <BaseEdge
+                id={id}
+                path={path}
+                markerEnd={markerEnd}
+                style={{ stroke: color, strokeDasharray: '6 4', strokeWidth: selected ? 2.5 : 1.5 }}
+            />
             <EdgeLabelRenderer>
                 <div
                     className="nodrag nopan"

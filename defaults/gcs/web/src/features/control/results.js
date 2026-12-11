@@ -31,7 +31,8 @@ export function resultMessage(label, { data, error }) {
             failures.push(`${calls.length > 1 ? `${name} (${c.command})` : name}: ${c.details || 'failed'}`);
         }
     }
-    if (failures.length === 0) return { severity: 'success', summary: label, detail: `Sent to ${succeeded.join(', ')}` };
+    if (failures.length === 0)
+        return { severity: 'success', summary: label, detail: `Sent to ${succeeded.join(', ')}` };
     const failedCount = byVehicle.size - succeeded.length;
     if (succeeded.length === 0) {
         return { severity: 'error', summary: `${label} failed`, detail: `Failed: ${failures.join('; ')}` };

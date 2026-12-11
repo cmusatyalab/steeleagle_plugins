@@ -1,7 +1,20 @@
 import { describe, it, expect } from 'vitest';
 import {
-    CALLBACK_COLOR, CALLBACK_SPACING, ERROR_COLOR, NODE_COLOR, OUTPUT_COLOR, WARNING_COLOR,
-    applyFlowEdgeChanges, applyFlowNodeChanges, connectionKind, legendEntries, mergeNodes, nodeBorderColor, paletteTitle, statusText, toReactFlow,
+    CALLBACK_COLOR,
+    CALLBACK_SPACING,
+    ERROR_COLOR,
+    NODE_COLOR,
+    OUTPUT_COLOR,
+    WARNING_COLOR,
+    applyFlowEdgeChanges,
+    applyFlowNodeChanges,
+    connectionKind,
+    legendEntries,
+    mergeNodes,
+    nodeBorderColor,
+    paletteTitle,
+    statusText,
+    toReactFlow,
 } from './flowView.js';
 import { addEdge, validateFlow } from './flowModel.js';
 import { SWAP, TYPES, catalogFixture, flowB } from './flowFixtures.js';
@@ -22,7 +35,12 @@ describe('toReactFlow', () => {
         expect(nodes.map((n) => n.data.daemonName)).toEqual([null, null, 'swap', 'gcs']);
         // each producer may switch only to itself or an unplaced stream
         expect(nodes[1].data.streamChoices.map((c) => c.name)).toEqual(['frames', 'thermal', 'downward']);
-        expect(nodes[1].data.streamChoices[0]).toEqual({ name: 'frames', primary: true, disabled: false, reason: null });
+        expect(nodes[1].data.streamChoices[0]).toEqual({
+            name: 'frames',
+            primary: true,
+            disabled: false,
+            reason: null,
+        });
         expect(nodes[2].data.streamChoices).toEqual([]);
         expect(nodes.map((n) => n.data.forwarded)).toEqual([null, null, [TYPES.raw], [TYPES.telemetry, TYPES.raw]]);
     });
@@ -30,7 +48,9 @@ describe('toReactFlow', () => {
     it('leaves resolutions null while the catalog loads', () => {
         const { nodes } = toReactFlow(flowB(), null, clean, null);
         expect(nodes.every((n) => n.data.resolution === null)).toBe(true);
-        expect(nodes[1].data.streamChoices).toEqual([{ name: 'frames', primary: false, disabled: false, reason: null }]);
+        expect(nodes[1].data.streamChoices).toEqual([
+            { name: 'frames', primary: false, disabled: false, reason: null },
+        ]);
         expect(nodes.every((n) => n.data.forwarded === null)).toBe(true);
     });
 
@@ -44,9 +64,20 @@ describe('toReactFlow', () => {
     it('maps output and callback edges to their handles', () => {
         const flow = addEdge(flowB(), catalog, 'e1', 'p2', 'callback');
         const { edges } = toReactFlow(flow, catalog, clean, { edgeId: 'x4' });
-        expect(edges[0]).toMatchObject({ id: 'x1', type: 'smoothstep', sourceHandle: 'out', targetHandle: 'in', label: '2s', selected: false });
+        expect(edges[0]).toMatchObject({
+            id: 'x1',
+            type: 'smoothstep',
+            sourceHandle: 'out',
+            targetHandle: 'in',
+            label: '2s',
+            selected: false,
+        });
         expect(edges[3]).toMatchObject({
-            id: 'x4', type: 'callback', sourceHandle: 'cb', targetHandle: 'cb-in', selected: true,
+            id: 'x4',
+            type: 'callback',
+            sourceHandle: 'cb',
+            targetHandle: 'cb-in',
+            selected: true,
             markerEnd: { type: 'arrowclosed', color: CALLBACK_COLOR },
         });
         const toEngine = toReactFlow(addEdge(flowB(), catalog, 'e1', 'e2', 'callback'), catalog, clean, null).edges[3];
@@ -56,17 +87,26 @@ describe('toReactFlow', () => {
     it('spreads callbacks between the same two nodes apart', () => {
         const once = addEdge(flowB(), catalog, 'e1', 'p2', 'callback');
         const twice = addEdge(once, catalog, 'e1', 'p2', 'callback');
-        const shifts = (flow) => toReactFlow(flow, catalog, clean, null).edges
-            .filter((e) => e.type === 'callback').map((e) => [e.data.edge.event, e.data.shift]);
+        const shifts = (flow) =>
+            toReactFlow(flow, catalog, clean, null)
+                .edges.filter((e) => e.type === 'callback')
+                .map((e) => [e.data.edge.event, e.data.shift]);
         expect(shifts(once)).toEqual([['result', 0]]);
-        expect(shifts(twice)).toEqual([['result', -CALLBACK_SPACING / 2], ['dropped', CALLBACK_SPACING / 2]]);
+        expect(shifts(twice)).toEqual([
+            ['result', -CALLBACK_SPACING / 2],
+            ['dropped', CALLBACK_SPACING / 2],
+        ]);
         const outputs = toReactFlow(twice, catalog, clean, null).edges.filter((e) => e.type !== 'callback');
         expect(outputs.every((e) => e.data.shift === undefined)).toBe(true);
     });
 
     it('attaches validation issues to nodes and edges', () => {
         const validation = {
-            errors: [{ nodeId: 'e1', message: 'bad node' }, { edgeId: 'x2', message: 'bad edge' }, { message: 'global' }],
+            errors: [
+                { nodeId: 'e1', message: 'bad node' },
+                { edgeId: 'x2', message: 'bad edge' },
+                { message: 'global' },
+            ],
             warnings: [{ nodeId: 'e1', message: 'hmm' }],
         };
         const { nodes, edges } = toReactFlow(flowB(), catalog, validation, null);
@@ -83,7 +123,10 @@ describe('toReactFlow', () => {
 describe('change application', () => {
     it('keeps React Flow measurements across re-derivation', () => {
         const prev = [{ id: 'p1', measured: { width: 10, height: 5 }, dragging: true, position: { x: 0, y: 0 } }];
-        const next = [{ id: 'p1', position: { x: 3, y: 4 } }, { id: 'e1', position: { x: 0, y: 0 } }];
+        const next = [
+            { id: 'p1', position: { x: 3, y: 4 } },
+            { id: 'e1', position: { x: 0, y: 0 } },
+        ];
         expect(mergeNodes(prev, next)).toEqual([
             { id: 'p1', position: { x: 3, y: 4 }, measured: { width: 10, height: 5 }, dragging: true },
             { id: 'e1', position: { x: 0, y: 0 } },
@@ -136,7 +179,9 @@ describe('display helpers', () => {
         expect(statusText({ resolved: false, reason: 'gone' })).toBe('unresolved: gone');
         expect(statusText({ resolved: true, output: 'image', typed: true })).toBe('out: image');
         expect(statusText({ resolved: true, output: 'image', typed: false })).toBe('out: image (untyped)');
-        expect(statusText({ resolved: true, output: null, typed: true }, ['telemetry', 'image'])).toBe('fwd: telemetry, image');
+        expect(statusText({ resolved: true, output: null, typed: true }, ['telemetry', 'image'])).toBe(
+            'fwd: telemetry, image',
+        );
         expect(statusText({ resolved: true, output: null, typed: false }, [])).toBe('fwd: — (untyped)');
     });
 
@@ -151,9 +196,19 @@ describe('display helpers', () => {
     it('builds palette tooltips', () => {
         const yolo = catalog.daemons[1].engines.find((e) => e.name === `${SWAP.ip}.yolo`);
         expect(paletteTitle(yolo)).toBe('accepts RawFrame · forwards what it accepts · events: result, dropped');
-        expect(paletteTitle({ ...yolo, forwards: TYPES.raw })).toBe('accepts RawFrame · forwards RawFrame · events: result, dropped');
-        expect(paletteTitle({ ...yolo, forwards: TYPES.encoded })).toBe('accepts RawFrame · converts to EncodedFrame · events: result, dropped');
-        const untyped = { name: 'x', accepts: ['*'], events: [{ label: 'result', type: null }], typed: false, problem: 'no plugin file' };
+        expect(paletteTitle({ ...yolo, forwards: TYPES.raw })).toBe(
+            'accepts RawFrame · forwards RawFrame · events: result, dropped',
+        );
+        expect(paletteTitle({ ...yolo, forwards: TYPES.encoded })).toBe(
+            'accepts RawFrame · converts to EncodedFrame · events: result, dropped',
+        );
+        const untyped = {
+            name: 'x',
+            accepts: ['*'],
+            events: [{ label: 'result', type: null }],
+            typed: false,
+            problem: 'no plugin file',
+        };
         expect(paletteTitle(untyped)).toBe('accepts * · forwards what it accepts · events: result · no plugin file');
     });
 
@@ -164,7 +219,10 @@ describe('display helpers', () => {
 });
 
 describe('legendEntries', () => {
-    const STAR = { symbol: '★', text: 'Primary camera: only one per flow, since primary cameras cannot stream at the same time' };
+    const STAR = {
+        symbol: '★',
+        text: 'Primary camera: only one per flow, since primary cameras cannot stream at the same time',
+    };
 
     it('explains the star when the bound vehicle has primary cameras', () => {
         expect(legendEntries(flowB(), catalog)).toEqual([STAR]);
@@ -173,7 +231,16 @@ describe('legendEntries', () => {
     it('is empty without a vehicle, a catalog, or any primary camera', () => {
         expect(legendEntries({ ...flowB(), vehicle: null }, catalog)).toEqual([]);
         expect(legendEntries(flowB(), null)).toEqual([]);
-        const noPrimary = { ...catalog, daemons: catalog.daemons.map((d) => ({ ...d, vehicles: d.vehicles.map((v) => ({ ...v, streams: v.streams.map((st) => ({ ...st, primary: false })) })) })) };
+        const noPrimary = {
+            ...catalog,
+            daemons: catalog.daemons.map((d) => ({
+                ...d,
+                vehicles: d.vehicles.map((v) => ({
+                    ...v,
+                    streams: v.streams.map((st) => ({ ...st, primary: false })),
+                })),
+            })),
+        };
         expect(legendEntries(flowB(), noPrimary)).toEqual([]);
     });
 });

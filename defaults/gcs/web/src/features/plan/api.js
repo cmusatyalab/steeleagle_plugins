@@ -47,11 +47,15 @@ export async function parseDsl(dsl, planningContext) {
 // each event of the NDJSON progress stream (see missionUpload.js). Throws
 // the server's reason if the deploy is refused.
 export function deployMission(body, onEvent) {
-    return streamUpload('/api/deploy', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-    }, onEvent);
+    return streamUpload(
+        '/api/deploy',
+        {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+        },
+        onEvent,
+    );
 }
 
 // The GCS's default flow: {configured, name, vehicle, toml, version}.

@@ -19,7 +19,9 @@ function controlled() {
 
 function mount(fetcher, initialKey) {
     const seenRef = { current: null };
-    const report = (value) => { seenRef.current = value; };
+    const report = (value) => {
+        seenRef.current = value;
+    };
     function Probe({ k, onValue }) {
         onValue(useLatest(() => fetcher(k), [k]));
         return null;
@@ -59,7 +61,9 @@ describe('useLatest', () => {
         const { seenRef, root, ready } = mount(fetcher, 'a');
         await ready;
         await act(async () => pending[0].resolve({ data: ['a'], error: null }));
-        await act(async () => { seenRef.current.reload(); });
+        await act(async () => {
+            seenRef.current.reload();
+        });
         expect(seenRef.current.loading).toBe(true);
         await act(async () => pending[1].resolve({ data: null, error: 'down' }));
         expect(seenRef.current).toMatchObject({ data: null, error: 'down', loading: false });

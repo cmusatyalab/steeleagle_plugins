@@ -18,12 +18,18 @@ export function TimingMetrics({ label, metrics }) {
 export function ModelStages({ label, models, promptVersion }) {
     return (
         <div className="im-models" role="group" aria-label={label}>
-            <span>Vision analysis <strong>{models.vision_model || 'Unknown'}</strong>
+            <span>
+                Vision analysis <strong>{models.vision_model || 'Unknown'}</strong>
                 {promptVersion && ` · prompt ${promptVersion.toUpperCase()}`}
-                {models.vision_temperature != null && models.vision_temperature !== '' && ` · temperature ${models.vision_temperature}`}
+                {models.vision_temperature != null &&
+                    models.vision_temperature !== '' &&
+                    ` · temperature ${models.vision_temperature}`}
             </span>
-            <span>DSL generation <strong>{models.dsl_model || 'Unknown'}</strong>
-                {models.dsl_temperature != null && models.dsl_temperature !== '' && ` · temperature ${models.dsl_temperature}`}
+            <span>
+                DSL generation <strong>{models.dsl_model || 'Unknown'}</strong>
+                {models.dsl_temperature != null &&
+                    models.dsl_temperature !== '' &&
+                    ` · temperature ${models.dsl_temperature}`}
             </span>
         </div>
     );

@@ -11,18 +11,40 @@ import MapDraw from '../../features/plan/map/MapDraw.jsx';
 const tokens = vi.hoisted(() => []);
 vi.mock('mapbox-gl', async () => {
     // A map whose every method answers another such stand-in
-    const stub = () => new Proxy(function () {}, { get: (_, key) => (key === 'then' ? undefined : stub()), apply: () => stub() });
+    const stub = () =>
+        new Proxy(function () {}, { get: (_, key) => (key === 'then' ? undefined : stub()), apply: () => stub() });
     const gl = { accessToken: undefined };
-    gl.Map = function Map() { tokens.push(gl.accessToken); return stub(); };
-    gl.Marker = function Marker() { return stub(); };
-    gl.Popup = function Popup() { return stub(); };
-    gl.NavigationControl = function NavigationControl() { return stub(); };
-    gl.LngLatBounds = function LngLatBounds() { return stub(); };
+    gl.Map = function Map() {
+        tokens.push(gl.accessToken);
+        return stub();
+    };
+    gl.Marker = function Marker() {
+        return stub();
+    };
+    gl.Popup = function Popup() {
+        return stub();
+    };
+    gl.NavigationControl = function NavigationControl() {
+        return stub();
+    };
+    gl.LngLatBounds = function LngLatBounds() {
+        return stub();
+    };
     return { default: gl };
 });
-vi.mock('@mapbox/mapbox-gl-draw', () => ({ default: function Draw() { return new Proxy(function () {}, { get: () => () => ({ features: [] }) }); } }));
+vi.mock('@mapbox/mapbox-gl-draw', () => ({
+    default: function Draw() {
+        return new Proxy(function () {}, { get: () => () => ({ features: [] }) });
+    },
+}));
 vi.mock('../toast.jsx', () => ({ useToast: () => vi.fn() }));
-vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+vi.stubGlobal(
+    'ResizeObserver',
+    class {
+        observe() {}
+        disconnect() {}
+    },
+);
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -32,7 +54,7 @@ afterEach(async () => {
     tokens.length = 0;
 });
 
-const render = async el => {
+const render = async (el) => {
     root = createRoot(document.createElement('div'));
     await act(async () => root.render(el));
 };

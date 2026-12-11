@@ -51,6 +51,12 @@ describe('retype', () => {
 
 describe('typeOf', () => {
     it('classifies values', () => {
-        expect([typeOf('s'), typeOf(1), typeOf(false), typeOf([]), typeOf(null)]).toEqual(['string', 'number', 'boolean', 'other', 'other']);
+        expect([typeOf('s'), typeOf(1), typeOf(false), typeOf([]), typeOf(null)]).toEqual([
+            'string',
+            'number',
+            'boolean',
+            'other',
+            'other',
+        ]);
     });
 });

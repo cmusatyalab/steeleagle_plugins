@@ -23,30 +23,29 @@ export function useInferredMission({ activeTab }) {
     const [detail, setDetail] = useState(null);
     const [now, setNow] = useState(() => Date.now() / 1000);
     const session = snapshot?.id === sessionId ? snapshot : null;
-    const visibleRuns = runs.filter(run => Boolean(run.archived_at) === showArchived);
+    const visibleRuns = runs.filter((run) => Boolean(run.archived_at) === showArchived);
     const showNewRun = !showArchived && (newRunOpen ?? visibleRuns.length === 0);
     const active = Boolean(session && ACTIVE.has(session.status));
     const sections = useMemo(() => orderedSections(session), [session]);
-    const queuedCount = sections.filter(row => row.status === 'queued').length;
+    const queuedCount = sections.filter((row) => row.status === 'queued').length;
     const { runElapsed, averageVision, averageDSL } = summarizeRun(session, now);
     const index = selectedIndex ?? latestSection(sections, session);
-    const summary = sections.find(row => row.index === index);
+    const summary = sections.find((row) => row.index === index);
     const detailStatus = summary?.status;
 
     useEffect(() => {
         const controller = new AbortController();
-        Promise.all([api.fetchStatus(controller.signal), api.listRuns(controller.signal)])
-            .then(([settings, saved]) => {
-                if (controller.signal.aborted) return;
-                const failure = settings.error || saved.error;
-                if (failure) {
-                    setError(failure);
-                    return;
-                }
-                setConfig(settings.data);
-                setRuns(saved.data);
-                setSessionId(saved.data.find(run => !run.archived_at)?.id || '');
-            });
+        Promise.all([api.fetchStatus(controller.signal), api.listRuns(controller.signal)]).then(([settings, saved]) => {
+            if (controller.signal.aborted) return;
+            const failure = settings.error || saved.error;
+            if (failure) {
+                setError(failure);
+                return;
+            }
+            setConfig(settings.data);
+            setRuns(saved.data);
+            setSessionId(saved.data.find((run) => !run.archived_at)?.id || '');
+        });
         return () => controller.abort();
     }, []);
 
@@ -69,7 +68,7 @@ export function useInferredMission({ activeTab }) {
         api.fetchRun(sessionId, controller.signal).then(({ data: next, error }) => {
             if (controller.signal.aborted) return;
             if (error) setError(error);
-            else setSnapshot(previous => latestSnapshot(previous, next));
+            else setSnapshot((previous) => latestSnapshot(previous, next));
         });
         return () => controller.abort();
     }, [sessionId]);
@@ -77,9 +76,9 @@ export function useInferredMission({ activeTab }) {
     useEffect(() => {
         if (!sessionId || !active) return undefined;
         const events = new EventSource(api.runEventsUrl(sessionId));
-        const update = event => {
+        const update = (event) => {
             const next = JSON.parse(event.data);
-            setSnapshot(previous => latestSnapshot(previous, next));
+            setSnapshot((previous) => latestSnapshot(previous, next));
         };
         events.addEventListener('update', update);
         return () => {
@@ -130,7 +129,7 @@ export function useInferredMission({ activeTab }) {
 
     // Shows a run just started, first in the list.
     function addRun(run) {
-        setRuns(previous => [run, ...previous]);
+        setRuns((previous) => [run, ...previous]);
         setSnapshot(run);
         setSessionId(run.id);
         setSelectedIndex(null);
@@ -140,7 +139,7 @@ export function useInferredMission({ activeTab }) {
     function switchArchiveView() {
         const next = !showArchived;
         setShowArchived(next);
-        setSessionId(runs.find(run => Boolean(run.archived_at) === next)?.id || '');
+        setSessionId(runs.find((run) => Boolean(run.archived_at) === next)?.id || '');
         setSelectedIndex(null);
         setNewRunOpen(null);
         setError('');
@@ -150,7 +149,7 @@ export function useInferredMission({ activeTab }) {
     function changeRun(action) {
         return task(async () => {
             const next = api.must(await api.changeRun(sessionId, action));
-            setSnapshot(previous => latestSnapshot(previous, next));
+            setSnapshot((previous) => latestSnapshot(previous, next));
         });
     }
 
@@ -159,12 +158,14 @@ export function useInferredMission({ activeTab }) {
     function updateRun(changes) {
         return task(async () => {
             const updated = api.must(await api.updateRun(sessionId, changes));
-            setRuns(previous => previous.map(run => run.id === updated.id ? updated : run));
-            setSnapshot(previous => previous?.id === updated.id && !(previous.revision > updated.revision)
-                ? { ...previous, ...updated }
-                : previous);
+            setRuns((previous) => previous.map((run) => (run.id === updated.id ? updated : run)));
+            setSnapshot((previous) =>
+                previous?.id === updated.id && !(previous.revision > updated.revision)
+                    ? { ...previous, ...updated }
+                    : previous,
+            );
             if (changes.archived !== undefined) {
-                setSessionId(visibleRuns.find(run => run.id !== updated.id)?.id || '');
+                setSessionId(visibleRuns.find((run) => run.id !== updated.id)?.id || '');
                 setSelectedIndex(null);
                 setNewRunOpen(false);
             }
@@ -172,10 +173,34 @@ export function useInferredMission({ activeTab }) {
     }
 
     return {
-        config, runs, visibleRuns, showArchived, showNewRun, sessionId, session, active, sections, queuedCount,
-        runElapsed, averageVision, averageDSL, index, summary, selectedIndex, now, busy, error,
+        config,
+        runs,
+        visibleRuns,
+        showArchived,
+        showNewRun,
+        sessionId,
+        session,
+        active,
+        sections,
+        queuedCount,
+        runElapsed,
+        averageVision,
+        averageDSL,
+        index,
+        summary,
+        selectedIndex,
+        now,
+        busy,
+        error,
         row: detail?.sessionId === sessionId && detail?.row.index === index ? detail.row : null,
-        task, setError, setNewRunOpen, selectRun, selectSection: setSelectedIndex, addRun, switchArchiveView,
-        changeRun, updateRun,
+        task,
+        setError,
+        setNewRunOpen,
+        selectRun,
+        selectSection: setSelectedIndex,
+        addRun,
+        switchArchiveView,
+        changeRun,
+        updateRun,
     };
 }

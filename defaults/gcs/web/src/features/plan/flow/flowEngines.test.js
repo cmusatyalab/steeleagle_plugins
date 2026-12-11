@@ -23,13 +23,25 @@ describe('engineTypeOf', () => {
 
 describe('engineChoices', () => {
     it('offers local detection engines for DetectionEngine', () => {
-        expect(engineChoices(flow(), catalogFixture(), 'DetectionEngine')).toEqual([{ label: '100.64.0.2.yolo (local)', value: '100.64.0.2.yolo' }]);
+        expect(engineChoices(flow(), catalogFixture(), 'DetectionEngine')).toEqual([
+            { label: '100.64.0.2.yolo (local)', value: '100.64.0.2.yolo' },
+        ]);
     });
 
     it('labels and values engines by the template name the node stores', () => {
-        const byName = { ...flow(), nodes: flow().nodes.map((n) => ({ ...n, engine: n.engine.replace(SWAP.ip, 'swap').replace(GCS.ip, 'gcs') })) };
-        expect(engineChoices(byName, catalogFixture(), 'DetectionEngine')).toEqual([{ label: 'swap.yolo (local)', value: 'swap.yolo' }]);
-        expect(engineChoices(byName, catalogFixture(), 'GenericEngine')).toEqual([{ label: 'gcs.telemetry (remote)', value: 'gcs.telemetry' }]);
+        const byName = {
+            ...flow(),
+            nodes: flow().nodes.map((n) => ({
+                ...n,
+                engine: n.engine.replace(SWAP.ip, 'swap').replace(GCS.ip, 'gcs'),
+            })),
+        };
+        expect(engineChoices(byName, catalogFixture(), 'DetectionEngine')).toEqual([
+            { label: 'swap.yolo (local)', value: 'swap.yolo' },
+        ]);
+        expect(engineChoices(byName, catalogFixture(), 'GenericEngine')).toEqual([
+            { label: 'gcs.telemetry (remote)', value: 'gcs.telemetry' },
+        ]);
     });
 
     it('offers remote engines for GenericEngine', () => {

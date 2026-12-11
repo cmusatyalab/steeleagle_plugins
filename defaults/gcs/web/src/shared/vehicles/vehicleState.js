@@ -27,11 +27,35 @@ export function vehicleBadges(v) {
 
 // Each alert's levels, mildest first, with their toast severity and text.
 const ALERTS = [
-    ['battery', [['LOW', 'warn', 'battery low'], ['CRITICAL', 'error', 'battery critical']]],
-    ['gps', [['WEAK_SIGNAL', 'warn', 'weak GPS signal'], ['NO_FIX', 'error', 'no GPS fix']]],
+    [
+        'battery',
+        [
+            ['LOW', 'warn', 'battery low'],
+            ['CRITICAL', 'error', 'battery critical'],
+        ],
+    ],
+    [
+        'gps',
+        [
+            ['WEAK_SIGNAL', 'warn', 'weak GPS signal'],
+            ['NO_FIX', 'error', 'no GPS fix'],
+        ],
+    ],
     ['magnetometer', [['PERTURBATIONS', 'warn', 'magnetometer perturbation']]],
-    ['connection', [['WEAK_CONNECTION', 'warn', 'weak connection'], ['DISCONNECTED', 'error', 'connection lost']]],
-    ['compass', [['WEAK_LOCK', 'warn', 'weak compass lock'], ['NO_LOCK', 'error', 'no compass lock']]],
+    [
+        'connection',
+        [
+            ['WEAK_CONNECTION', 'warn', 'weak connection'],
+            ['DISCONNECTED', 'error', 'connection lost'],
+        ],
+    ],
+    [
+        'compass',
+        [
+            ['WEAK_LOCK', 'warn', 'weak compass lock'],
+            ['NO_LOCK', 'error', 'no compass lock'],
+        ],
+    ],
 ];
 
 // The level's rank among the alert's levels (1 mildest), 0 if none or unknown.
@@ -55,5 +79,7 @@ export function alertEvents(prev, alerts) {
 // The vehicle's badges as HTML, for the map's labels; styled in app/App.css.
 // Labels and kinds are fixed strings, so there's nothing to escape.
 export function badgesHTML(v) {
-    return vehicleBadges(v).map((b) => `<span class="vehicle-badge vehicle-badge-${b.kind}">${b.label}</span>`).join('');
+    return vehicleBadges(v)
+        .map((b) => `<span class="vehicle-badge vehicle-badge-${b.kind}">${b.label}</span>`)
+        .join('');
 }

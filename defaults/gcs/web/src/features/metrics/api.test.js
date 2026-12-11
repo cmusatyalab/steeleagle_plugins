@@ -25,6 +25,15 @@ it("gives the server's reason on failure", async () => {
 it('resolves an aborted call with no error', async () => {
     const controller = new AbortController();
     controller.abort();
-    vi.stubGlobal('fetch', vi.fn(async () => { throw new DOMException('aborted', 'AbortError'); }));
-    expect(await fetchFlowMetrics('alpha', '1m', controller.signal)).toEqual({ data: null, error: null, aborted: true });
+    vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => {
+            throw new DOMException('aborted', 'AbortError');
+        }),
+    );
+    expect(await fetchFlowMetrics('alpha', '1m', controller.signal)).toEqual({
+        data: null,
+        error: null,
+        aborted: true,
+    });
 });

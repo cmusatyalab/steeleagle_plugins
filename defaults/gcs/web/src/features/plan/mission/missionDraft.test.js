@@ -1,7 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
-    MISSION_DRAFT_KEY, MISSION_DRAFT_VERSION, emptyMissionDraft,
-    loadMissionDraft, saveMissionDraft, highestNodeNumber,
+    MISSION_DRAFT_KEY,
+    MISSION_DRAFT_VERSION,
+    emptyMissionDraft,
+    loadMissionDraft,
+    saveMissionDraft,
+    highestNodeNumber,
 } from './missionDraft.js';
 
 function memoryStorage() {
@@ -22,9 +26,17 @@ afterEach(() => {
 });
 
 const draft = {
-    nodes: [{ id: 'node-3', type: 'taskNode', position: { x: 10, y: 20 },
-              data: { type_name: 'Takeoff', instance_id: 'takeoff_1', params: { altitude: 10 }, isStart: true } }],
-    edges: [{ id: 'e1', source: 'node-3', target: 'node-3', type: 'selfLoop', data: { eventId: 'done' }, label: 'done' }],
+    nodes: [
+        {
+            id: 'node-3',
+            type: 'taskNode',
+            position: { x: 10, y: 20 },
+            data: { type_name: 'Takeoff', instance_id: 'takeoff_1', params: { altitude: 10 }, isStart: true },
+        },
+    ],
+    edges: [
+        { id: 'e1', source: 'node-3', target: 'node-3', type: 'selfLoop', data: { eventId: 'done' }, label: 'done' },
+    ],
     eventInstances: [{ instance_id: 'done', type_name: 'Done', params: {} }],
     startNodeId: 'node-3',
     features: JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: { name: 'a' } }] }),
@@ -49,7 +61,9 @@ describe('missionDraft', () => {
             Camera2: 'Camera_front',
             Options: actualObject,
         };
-        saved.eventInstances[0].params = { Engine: { label: '(add a matching engine on the Flow Builder tab)', value: null } };
+        saved.eventInstances[0].params = {
+            Engine: { label: '(add a matching engine on the Flow Builder tab)', value: null },
+        };
         saveMissionDraft(saved);
         const restored = loadMissionDraft();
         expect(restored.nodes[0].data.params).toEqual({ Camera: null, Camera2: 'Camera_front', Options: actualObject });
@@ -66,12 +80,16 @@ describe('missionDraft', () => {
     });
 
     it('survives a storage that refuses writes', () => {
-        localStorage.setItem = () => { throw new Error('QuotaExceededError'); };
+        localStorage.setItem = () => {
+            throw new Error('QuotaExceededError');
+        };
         expect(() => saveMissionDraft(draft)).not.toThrow();
     });
 
     it('finds the highest node-N id, ignoring other ids', () => {
         expect(highestNodeNumber([])).toBe(0);
-        expect(highestNodeNumber([{ id: 'node-2' }, { id: 'takeoff_1' }, { id: 'node-11' }, { id: 'node-x' }])).toBe(11);
+        expect(highestNodeNumber([{ id: 'node-2' }, { id: 'takeoff_1' }, { id: 'node-11' }, { id: 'node-x' }])).toBe(
+            11,
+        );
     });
 });

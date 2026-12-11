@@ -1,17 +1,28 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
-    splitNdjson, readNdjson, streamUpload, initialUploadState,
-    applyUploadEvent, isUploadFinished, progressPercent, finishUpload, vehicleStatusText,
-    validMissionName, defaultMissionName,
+    splitNdjson,
+    readNdjson,
+    streamUpload,
+    initialUploadState,
+    applyUploadEvent,
+    isUploadFinished,
+    progressPercent,
+    finishUpload,
+    vehicleStatusText,
+    validMissionName,
+    defaultMissionName,
 } from './missionUpload.js';
 
-const streamOf = (...parts) => new Response(new ReadableStream({
-    start(controller) {
-        const enc = new TextEncoder();
-        parts.forEach(p => controller.enqueue(enc.encode(p)));
-        controller.close();
-    },
-}));
+const streamOf = (...parts) =>
+    new Response(
+        new ReadableStream({
+            start(controller) {
+                const enc = new TextEncoder();
+                parts.forEach((p) => controller.enqueue(enc.encode(p)));
+                controller.close();
+            },
+        }),
+    );
 
 describe('splitNdjson', () => {
     it('returns complete lines and keeps the partial tail', () => {
@@ -24,7 +35,10 @@ describe('splitNdjson', () => {
 describe('readNdjson', () => {
     it('reassembles events split across network chunks', async () => {
         const seen = [];
-        await readNdjson(streamOf('{"type":"sta', 'ge","stage":"uploading"}\n{"type":"result"', ',"vehicle":"d1"}'), e => seen.push(e));
+        await readNdjson(
+            streamOf('{"type":"sta', 'ge","stage":"uploading"}\n{"type":"result"', ',"vehicle":"d1"}'),
+            (e) => seen.push(e),
+        );
         expect(seen).toEqual([
             { type: 'stage', stage: 'uploading' },
             { type: 'result', vehicle: 'd1' },
@@ -36,14 +50,20 @@ describe('streamUpload', () => {
     afterEach(() => vi.unstubAllGlobals());
 
     it('throws the server detail on a non-2xx response', async () => {
-        vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ detail: 'Select at least one vehicle' }), { status: 400 })));
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => new Response(JSON.stringify({ detail: 'Select at least one vehicle' }), { status: 400 })),
+        );
         await expect(streamUpload('/api/upload', {}, () => {})).rejects.toThrow('Select at least one vehicle');
     });
 
     it('relays events on success', async () => {
-        vi.stubGlobal('fetch', vi.fn(async () => streamOf('{"type":"stage","stage":"uploading"}\n')));
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => streamOf('{"type":"stage","stage":"uploading"}\n')),
+        );
         const seen = [];
-        await streamUpload('/api/upload', {}, e => seen.push(e));
+        await streamUpload('/api/upload', {}, (e) => seen.push(e));
         expect(seen).toEqual([{ type: 'stage', stage: 'uploading' }]);
     });
 });
@@ -147,12 +167,15 @@ describe('defaultMissionName', () => {
 
 describe('vehicleStatusText', () => {
     it('shows bytes uploaded of the total while uploading', () => {
-        expect(vehicleStatusText({ status: 'uploading', sent: 6 * 1024 * 1024, total: 13002342, details: '' }))
-            .toBe('6.0 MB / 12.4 MB · 48%');
+        expect(vehicleStatusText({ status: 'uploading', sent: 6 * 1024 * 1024, total: 13002342, details: '' })).toBe(
+            '6.0 MB / 12.4 MB · 48%',
+        );
     });
 
     it('shows the result once there is one', () => {
-        expect(vehicleStatusText({ status: 'success', sent: 0, total: 0, details: 'uploaded and loaded' })).toBe('✓ uploaded and loaded');
+        expect(vehicleStatusText({ status: 'success', sent: 0, total: 0, details: 'uploaded and loaded' })).toBe(
+            '✓ uploaded and loaded',
+        );
         expect(vehicleStatusText({ status: 'failed', sent: 0, total: 0, details: '' })).toBe('✗ Failed');
         expect(vehicleStatusText({ status: 'pending', sent: 0, total: 0, details: '' })).toBe('Waiting…');
     });

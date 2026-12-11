@@ -24,8 +24,26 @@ vi.mock('./api.js', () => ({
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-const up = { ip: '100.64.0.1', hostname: 'gcs-host', arch: 'amd64', os: 'linux', state: 'up', error: '', services: [], local: true };
-const down = { ip: '100.64.0.2', hostname: 'drone-host', arch: '', os: '', state: 'unreachable', error: 'no route', services: [], local: false };
+const up = {
+    ip: '100.64.0.1',
+    hostname: 'gcs-host',
+    arch: 'amd64',
+    os: 'linux',
+    state: 'up',
+    error: '',
+    services: [],
+    local: true,
+};
+const down = {
+    ip: '100.64.0.2',
+    hostname: 'drone-host',
+    arch: '',
+    os: '',
+    state: 'unreachable',
+    error: 'no route',
+    services: [],
+    local: false,
+};
 
 let root;
 let container;

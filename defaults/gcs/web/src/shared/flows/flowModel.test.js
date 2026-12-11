@@ -1,10 +1,36 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import {
-    addEngine, addEngineProducer, addProducer, availableStreams, emptyFlow, exportName, fileBaseName, flowName, isEnginePlaced,
-    engineProducerProblem, isEngineProducerPlaced,
-    nodeLabel, parseFlowJson, removeEdge, removeNode, serializeFlow, setVehicle, updateEdge, updateNode,
-    acceptsAll, addEdge, canConnect, forwardedTypes, streamChoices, toFlowToml, toTemplate, validateFlow,
-    fromTemplate, importFlowToml, nodeById, templateIfValid,
+    addEngine,
+    addEngineProducer,
+    addProducer,
+    availableStreams,
+    emptyFlow,
+    exportName,
+    fileBaseName,
+    flowName,
+    isEnginePlaced,
+    engineProducerProblem,
+    isEngineProducerPlaced,
+    nodeLabel,
+    parseFlowJson,
+    removeEdge,
+    removeNode,
+    serializeFlow,
+    setVehicle,
+    updateEdge,
+    updateNode,
+    acceptsAll,
+    addEdge,
+    canConnect,
+    forwardedTypes,
+    streamChoices,
+    toFlowToml,
+    toTemplate,
+    validateFlow,
+    fromTemplate,
+    importFlowToml,
+    nodeById,
+    templateIfValid,
 } from './flowModel.js';
 import { GCS, HARPY, HEISENBERG, LAB, SWAP, TYPES, catalogFixture, flowB } from './flowFixtures.js';
 
@@ -14,9 +40,11 @@ const yolo = (daemon) => `${daemon.ip}.yolo`;
 // The catalog with `fn` applied to every daemon.
 const mapDaemons = (cat, fn) => ({ ...cat, daemons: cat.daemons.map(fn) });
 // The catalog with `fn` applied to the engines named `bare` (on every daemon).
-const mapEngines = (cat, bare, fn) => mapDaemons(cat, (d) => ({
-    ...d, engines: d.engines.map((e) => (e.name === `${d.ip}.${bare}` ? fn(e) : e)),
-}));
+const mapEngines = (cat, bare, fn) =>
+    mapDaemons(cat, (d) => ({
+        ...d,
+        engines: d.engines.map((e) => (e.name === `${d.ip}.${bare}` ? fn(e) : e)),
+    }));
 
 describe('document operations', () => {
     it('starts empty with no vehicle', () => {
@@ -74,8 +102,9 @@ describe('document operations', () => {
     it('rejects an engine on a third daemon, or any engine without a vehicle', () => {
         const catalog = catalogFixture();
         const base = setVehicle(emptyFlow(), HARPY);
-        expect(() => addEngine(base, catalog, yolo(LAB), AT))
-            .toThrow("lab.yolo is neither on harpy's daemon nor on the orchestrator");
+        expect(() => addEngine(base, catalog, yolo(LAB), AT)).toThrow(
+            "lab.yolo is neither on harpy's daemon nor on the orchestrator",
+        );
         expect(() => addEngine(emptyFlow(), catalog, yolo(GCS), AT)).toThrow('Select a vehicle first');
     });
 
@@ -117,8 +146,12 @@ describe('document operations', () => {
         const flow = flowB();
         expect(nodeLabel(flow, flow.nodes[1])).toBe('harpy.frames');
         expect(nodeLabel(flow, flow.nodes[2])).toBe('100.64.0.2.yolo');
-        expect(flow.nodes.map((n) => exportName(flow, catalogFixture(), n)))
-            .toEqual(['harpy.telemetry', 'harpy.frames', '100.64.0.2.yolo', '100.64.0.1.telemetry']);
+        expect(flow.nodes.map((n) => exportName(flow, catalogFixture(), n))).toEqual([
+            'harpy.telemetry',
+            'harpy.frames',
+            '100.64.0.2.yolo',
+            '100.64.0.1.telemetry',
+        ]);
     });
 
     it('derives a safe export file name', () => {
@@ -153,19 +186,40 @@ describe('JSON import/export', () => {
     it.each([
         ['{not json', /not valid JSON/],
         ['[]', 'not a flow document'],
-        [JSON.stringify({ ...flowB(), schemaVersion: 2 }), "This flow was saved by an older Flow Builder and can't be loaded; rebuild it or load its TOML export"],
+        [
+            JSON.stringify({ ...flowB(), schemaVersion: 2 }),
+            "This flow was saved by an older Flow Builder and can't be loaded; rebuild it or load its TOML export",
+        ],
         [JSON.stringify({ ...flowB(), schemaVersion: 4 }), 'unsupported schemaVersion 4 (expected 3)'],
         [JSON.stringify({ ...flowB(), name: 7 }), 'name must be a string'],
         [JSON.stringify({ ...flowB(), vehicle: { name: 'harpy' } }), 'vehicle must be null or a full vehicle name'],
         [JSON.stringify({ ...flowB(), nodes: {} }), 'nodes and edges must be arrays'],
         [JSON.stringify({ ...flowB(), nodes: [...flowB().nodes, flowB().nodes[0]] }), 'duplicate node id p1'],
-        [JSON.stringify({ ...flowB(), nodes: [{ ...flowB().nodes[0], kind: 'sink' }], edges: [] }), 'node p1: unknown kind "sink"'],
-        [JSON.stringify({ ...flowB(), nodes: [{ ...flowB().nodes[2], engine: 7 }], edges: [] }), 'node e1: engine nodes need an engine template name'],
-        [JSON.stringify({ ...flowB(), nodes: [{ ...flowB().nodes[0], position: null }], edges: [] }), 'node p1: position must be {x, y}'],
-        [JSON.stringify({ ...flowB(), edges: [{ ...flowB().edges[0], target: 'zz' }] }), 'edge x1 references a missing node'],
+        [
+            JSON.stringify({ ...flowB(), nodes: [{ ...flowB().nodes[0], kind: 'sink' }], edges: [] }),
+            'node p1: unknown kind "sink"',
+        ],
+        [
+            JSON.stringify({ ...flowB(), nodes: [{ ...flowB().nodes[2], engine: 7 }], edges: [] }),
+            'node e1: engine nodes need an engine template name',
+        ],
+        [
+            JSON.stringify({ ...flowB(), nodes: [{ ...flowB().nodes[0], position: null }], edges: [] }),
+            'node p1: position must be {x, y}',
+        ],
+        [
+            JSON.stringify({ ...flowB(), edges: [{ ...flowB().edges[0], target: 'zz' }] }),
+            'edge x1 references a missing node',
+        ],
         [JSON.stringify({ ...flowB(), edges: [...flowB().edges, flowB().edges[0]] }), 'duplicate edge id x1'],
-        [JSON.stringify({ ...flowB(), edges: [{ id: 'x9', kind: 'callback', source: 'e1', target: 'p2' }] }), 'edge x9: callback edges need an event'],
-        [JSON.stringify({ ...flowB(), edges: [{ id: 'x9', kind: 'magic', source: 'e1', target: 'p2' }] }), 'edge x9: unknown kind "magic"'],
+        [
+            JSON.stringify({ ...flowB(), edges: [{ id: 'x9', kind: 'callback', source: 'e1', target: 'p2' }] }),
+            'edge x9: callback edges need an event',
+        ],
+        [
+            JSON.stringify({ ...flowB(), edges: [{ id: 'x9', kind: 'magic', source: 'e1', target: 'p2' }] }),
+            'edge x9: unknown kind "magic"',
+        ],
     ])('rejects %s', (text, message) => {
         expect(() => parseFlowJson(text)).toThrow(message);
     });
@@ -194,7 +248,10 @@ describe('forwardedTypes', () => {
     });
 
     it('terminates on a cycle in an imported flow', () => {
-        const flow = { ...flowB(), edges: [...flowB().edges, { id: 'x9', kind: 'output', source: 'e2', target: 'e1', timeout: '1s' }] };
+        const flow = {
+            ...flowB(),
+            edges: [...flowB().edges, { id: 'x9', kind: 'output', source: 'e2', target: 'e1', timeout: '1s' }],
+        };
         expect(forwardedTypes(flow, catalog, 'e1')).toEqual([TYPES.raw, TYPES.telemetry]);
     });
 });
@@ -227,7 +284,9 @@ describe('output edges', () => {
     it('allows many producer inputs but only one engine input', () => {
         const flow = addEdge(addEdge(bare(), catalog, 'p1', 'e2', 'output'), catalog, 'e1', 'e2', 'output');
         // detector forwards nothing yet, so only the engine-input rule refuses
-        expect(canConnect(flow, catalog, 'e3', 'e2', 'output')).toBe('100.64.0.1.telemetry already has an engine input');
+        expect(canConnect(flow, catalog, 'e3', 'e2', 'output')).toBe(
+            '100.64.0.1.telemetry already has an engine input',
+        );
         // a second producer input is still fine
         const twoCams = addEdge(bare(), catalog, 'p2', 'e1', 'output');
         expect(canConnect(twoCams, catalog, 'p2', 'e3', 'output')).toBeNull();
@@ -270,18 +329,22 @@ describe('output edges', () => {
 
     it('downstream re-check: refuses an input that would push an unaccepted type down the chain', () => {
         let flow = addEdge(bare(), catalog, 'p2', 'e2', 'output'); // e2 forwards image
-        flow = addEdge(flow, catalog, 'e2', 'e3', 'output');       // detector accepts image
-        expect(canConnect(flow, catalog, 'p1', 'e2', 'output'))
-            .toBe('this would forward Telemetry to swap.detector, which does not accept it');
+        flow = addEdge(flow, catalog, 'e2', 'e3', 'output'); // detector accepts image
+        expect(canConnect(flow, catalog, 'p1', 'e2', 'output')).toBe(
+            'this would forward Telemetry to swap.detector, which does not accept it',
+        );
         expect(() => addEdge(flow, catalog, 'p1', 'e2', 'output')).toThrow('which does not accept it');
     });
 
     it('downstream re-check only blames types the new edge introduces', () => {
         // Stale/imported: e2 already forwards telemetry to image-only detector.
-        const stale = { ...bare(), edges: [
-            { id: 'x1', kind: 'output', source: 'p1', target: 'e2', timeout: '1s' },
-            { id: 'x2', kind: 'output', source: 'e2', target: 'e3', timeout: '1s' },
-        ] };
+        const stale = {
+            ...bare(),
+            edges: [
+                { id: 'x1', kind: 'output', source: 'p1', target: 'e2', timeout: '1s' },
+                { id: 'x2', kind: 'output', source: 'e2', target: 'e3', timeout: '1s' },
+            ],
+        };
         // Adding frames only adds image, which detector accepts: allowed
         // (the existing x2 problem stays flagged by validateFlow).
         expect(canConnect(stale, catalog, 'p2', 'e2', 'output')).toBeNull();
@@ -298,7 +361,9 @@ describe('callback edges', () => {
             { id: 'x4', kind: 'callback', source: 'e1', target: 'p2', event: 'result' },
             { id: 'x5', kind: 'callback', source: 'e1', target: 'p2', event: 'dropped' },
         ]);
-        expect(canConnect(flow, catalog, 'e1', 'p2', 'callback')).toBe('every event of 100.64.0.2.yolo already has a callback to harpy.frames');
+        expect(canConnect(flow, catalog, 'e1', 'p2', 'callback')).toBe(
+            'every event of 100.64.0.2.yolo already has a callback to harpy.frames',
+        );
     });
 
     it('may target any other node', () => {
@@ -322,51 +387,76 @@ describe('primary cameras', () => {
 
     it('offers primary cameras until one is placed', () => {
         expect(availableStreams(harpy(), catalog)).toEqual(['telemetry', 'frames', 'thermal', 'downward']);
-        expect(availableStreams(addProducer(harpy(), catalog, 'frames', AT), catalog)).toEqual(['telemetry', 'downward']);
+        expect(availableStreams(addProducer(harpy(), catalog, 'frames', AT), catalog)).toEqual([
+            'telemetry',
+            'downward',
+        ]);
     });
 
     it('marks the blocked primary camera with a reason', () => {
         const flow = addProducer(harpy(), catalog, 'frames', AT);
         expect(choice(streamChoices(flow, catalog), 'thermal')).toEqual({
-            name: 'thermal', primary: true, disabled: true, reason: 'harpy.frames is already streaming a primary camera',
+            name: 'thermal',
+            primary: true,
+            disabled: true,
+            reason: 'harpy.frames is already streaming a primary camera',
         });
-        expect(choice(streamChoices(flow, catalog), 'downward')).toEqual({ name: 'downward', primary: false, disabled: false, reason: null });
+        expect(choice(streamChoices(flow, catalog), 'downward')).toEqual({
+            name: 'downward',
+            primary: false,
+            disabled: false,
+            reason: null,
+        });
     });
 
     it('lets the primary producer switch to another primary camera', () => {
-        let flow = addProducer(harpy(), catalog, 'frames', AT);     // p1
-        flow = addProducer(flow, catalog, 'telemetry', AT);         // p2
+        let flow = addProducer(harpy(), catalog, 'frames', AT); // p1
+        flow = addProducer(flow, catalog, 'telemetry', AT); // p2
         expect(choice(streamChoices(flow, catalog, 'p1'), 'thermal')).toMatchObject({ disabled: false, reason: null });
         expect(choice(streamChoices(flow, catalog, 'p1'), 'frames')).toMatchObject({ primary: true, disabled: false });
         expect(choice(streamChoices(flow, catalog, 'p2'), 'thermal')).toMatchObject({ disabled: true });
     });
 
-    it('keeps a producer\'s own stream even when the catalog lacks it', () => {
+    it("keeps a producer's own stream even when the catalog lacks it", () => {
         const flow = addProducer(harpy(), catalog, 'lidar', AT);
-        expect(choice(streamChoices(flow, catalog, 'p1'), 'lidar')).toEqual({ name: 'lidar', primary: false, disabled: false, reason: null });
+        expect(choice(streamChoices(flow, catalog, 'p1'), 'lidar')).toEqual({
+            name: 'lidar',
+            primary: false,
+            disabled: false,
+            reason: null,
+        });
     });
 
     it('reports two primary producers in an imported flow', () => {
-        const flow = { ...harpy(), nodes: [
-            { id: 'p1', kind: 'producer', stream: 'frames', tokens: 1, position: AT },
-            { id: 'p2', kind: 'producer', stream: 'thermal', tokens: 1, position: AT },
-        ] };
-        const primaryErrors = validateFlow(flow, catalog).errors.filter((e) => e.message.includes('both primary cameras'));
+        const flow = {
+            ...harpy(),
+            nodes: [
+                { id: 'p1', kind: 'producer', stream: 'frames', tokens: 1, position: AT },
+                { id: 'p2', kind: 'producer', stream: 'thermal', tokens: 1, position: AT },
+            ],
+        };
+        const primaryErrors = validateFlow(flow, catalog).errors.filter((e) =>
+            e.message.includes('both primary cameras'),
+        );
         expect(primaryErrors).toEqual([
-            { nodeId: 'p2', message: 'harpy.thermal and harpy.frames are both primary cameras; only one can stream at a time' },
+            {
+                nodeId: 'p2',
+                message: 'harpy.thermal and harpy.frames are both primary cameras; only one can stream at a time',
+            },
         ]);
     });
 });
 
 describe('catalog problems', () => {
-    const withProblems = (vehicleProblem, engineChange) => mapDaemons(catalogFixture(), (d) => ({
-        ...d,
-        vehicles: d.vehicles.map((v) => (v.name === HARPY ? { ...v, problem: vehicleProblem } : v)),
-        engines: d.engines.map((e) => (e.name === yolo(SWAP) ? { ...e, ...engineChange } : e)),
-    }));
+    const withProblems = (vehicleProblem, engineChange) =>
+        mapDaemons(catalogFixture(), (d) => ({
+            ...d,
+            vehicles: d.vehicles.map((v) => (v.name === HARPY ? { ...v, problem: vehicleProblem } : v)),
+            engines: d.engines.map((e) => (e.name === yolo(SWAP) ? { ...e, ...engineChange } : e)),
+        }));
     const messages = (flow, catalog) => validateFlow(flow, catalog).warnings.map((w) => w.message);
 
-    it('warns about the bound vehicle\'s problem once, even with no producers', () => {
+    it("warns about the bound vehicle's problem once, even with no producers", () => {
         const catalog = withProblems('camera "rgb" has no type; skipped', {});
         const flow = { ...emptyFlow(), vehicle: HARPY };
         expect(messages(flow, catalog)).toEqual(['harpy: camera "rgb" has no type; skipped']);
@@ -374,11 +464,18 @@ describe('catalog problems', () => {
     });
 
     it('says why an engine is untyped', () => {
-        const catalog = withProblems(null, { typed: false, problem: 'no plugin file', accepts: ['*'], events: [{ label: 'result', type: null }] });
-        expect(messages(flowB(), catalog)).toContain('100.64.0.2.yolo: no type information (no plugin file); connections are not type-checked');
+        const catalog = withProblems(null, {
+            typed: false,
+            problem: 'no plugin file',
+            accepts: ['*'],
+            events: [{ label: 'result', type: null }],
+        });
+        expect(messages(flowB(), catalog)).toContain(
+            '100.64.0.2.yolo: no type information (no plugin file); connections are not type-checked',
+        );
     });
 
-    it('reports a typed engine\'s dropped entries', () => {
+    it("reports a typed engine's dropped entries", () => {
         const catalog = withProblems(null, { problem: 'an event has no label; skipped' });
         expect(messages(flowB(), catalog)).toContain('100.64.0.2.yolo: an event has no label; skipped');
     });
@@ -394,9 +491,16 @@ describe('result events', () => {
         expect(flow.edges.at(-1).event).toBe('dropped');
     });
 
-    it('flags an old flow\'s detections callback', () => {
-        const flow = { ...flowB(), edges: [...flowB().edges, { id: 'x4', kind: 'callback', source: 'e1', target: 'p2', event: 'detections' }] };
-        expect(validateFlow(flow, catalog).errors.map((e) => e.message).join(' | ')).toContain('does not emit detections');
+    it("flags an old flow's detections callback", () => {
+        const flow = {
+            ...flowB(),
+            edges: [...flowB().edges, { id: 'x4', kind: 'callback', source: 'e1', target: 'p2', event: 'detections' }],
+        };
+        expect(
+            validateFlow(flow, catalog)
+                .errors.map((e) => e.message)
+                .join(' | '),
+        ).toContain('does not emit detections');
     });
 });
 
@@ -409,7 +513,10 @@ describe('validateFlow', () => {
     });
 
     it('reports a local engine whose export name collides with a producer', () => {
-        const flow = { ...flowB(), nodes: [...flowB().nodes, { id: 'e3', kind: 'engine', engine: 'harpy.frames', position: AT }] };
+        const flow = {
+            ...flowB(),
+            nodes: [...flowB().nodes, { id: 'e3', kind: 'engine', engine: 'harpy.frames', position: AT }],
+        };
         expect(messages(validateFlow(flow, catalog).errors)).toContain(
             'harpy.frames and harpy.frames would both be named "harpy.frames" in the flow',
         );
@@ -417,9 +524,14 @@ describe('validateFlow', () => {
 
     it('catches a second engine input on an imported flow', () => {
         const base = addEngine(flowB(), catalog, `${SWAP.ip}.detector`, AT);
-        const flow = { ...base, edges: [...base.edges, { id: 'x9', kind: 'output', source: 'e3', target: 'e2', timeout: '1s' }] };
+        const flow = {
+            ...base,
+            edges: [...base.edges, { id: 'x9', kind: 'output', source: 'e3', target: 'e2', timeout: '1s' }],
+        };
         const { errors } = validateFlow(flow, catalog);
-        expect(errors.some((e) => ['x9', 'x3'].includes(e.edgeId) && e.message.endsWith('already has an engine input'))).toBe(true);
+        expect(
+            errors.some((e) => ['x9', 'x3'].includes(e.edgeId) && e.message.endsWith('already has an engine input')),
+        ).toBe(true);
     });
 
     it('requires a vehicle', () => {
@@ -433,7 +545,10 @@ describe('validateFlow', () => {
             unavailable: [{ ip: GCS.ip, hostname: 'gcs', reason: 'timeout' }],
         };
         const { errors } = validateFlow(flowB(), down);
-        expect(errors).toContainEqual({ nodeId: 'e2', message: '100.64.0.1.telemetry: daemon gcs is unavailable: timeout' });
+        expect(errors).toContainEqual({
+            nodeId: 'e2',
+            message: '100.64.0.1.telemetry: daemon gcs is unavailable: timeout',
+        });
         // edges touching an unresolved node aren't double-reported
         expect(errors.filter((e) => e.edgeId)).toEqual([]);
     });
@@ -444,7 +559,8 @@ describe('validateFlow', () => {
             nodes: [...flowB().nodes, { id: 'e3', kind: 'engine', engine: yolo(LAB), position: AT }],
         };
         expect(validateFlow(flow, catalog).errors).toContainEqual({
-            nodeId: 'e3', message: "100.64.0.3.yolo: neither on harpy's daemon nor on the orchestrator",
+            nodeId: 'e3',
+            message: "100.64.0.3.yolo: neither on harpy's daemon nor on the orchestrator",
         });
     });
 
@@ -459,10 +575,7 @@ describe('validateFlow', () => {
         const wild = mapDaemons(catalog, (d) => ({ ...d, engines: d.engines.map((e) => ({ ...e, accepts: ['*'] })) }));
         const flow = {
             ...flowB(),
-            edges: [
-                ...flowB().edges,
-                { id: 'x4', kind: 'output', source: 'e2', target: 'e1', timeout: '1s' },
-            ],
+            edges: [...flowB().edges, { id: 'x4', kind: 'output', source: 'e2', target: 'e1', timeout: '1s' }],
         };
         const msgs = messages(validateFlow(flow, wild).errors);
         expect(msgs.some((m) => m.endsWith('this would create a cycle'))).toBe(true);
@@ -483,7 +596,10 @@ describe('validateFlow', () => {
     });
 
     it('checks callback events against the catalog', () => {
-        const flow = { ...flowB(), edges: [...flowB().edges, { id: 'x4', kind: 'callback', source: 'e1', target: 'p2', event: 'exploded' }] };
+        const flow = {
+            ...flowB(),
+            edges: [...flowB().edges, { id: 'x4', kind: 'callback', source: 'e1', target: 'p2', event: 'exploded' }],
+        };
         expect(messages(validateFlow(flow, catalog).errors)).toEqual([
             '100.64.0.2.yolo → harpy.frames: 100.64.0.2.yolo does not emit exploded',
         ]);
@@ -491,14 +607,19 @@ describe('validateFlow', () => {
 
     it('reports nodes placed twice by an imported file', () => {
         const flow = { ...flowB(), nodes: [...flowB().nodes, { ...flowB().nodes[2], id: 'e9' }] };
-        expect(validateFlow(flow, catalog).errors).toContainEqual({ nodeId: 'e9', message: '100.64.0.2.yolo appears more than once' });
+        expect(validateFlow(flow, catalog).errors).toContainEqual({
+            nodeId: 'e9',
+            message: '100.64.0.2.yolo appears more than once',
+        });
     });
 
     it('reports export-name collisions', () => {
         // a producer and an engine with the same template name
         const cassowary = `${GCS.ip}.cassowary`;
         const streams = [{ name: 'yolo', kind: 'telemetry', type: TYPES.telemetry, primary: false }];
-        const cat = mapDaemons(catalog, (d) => (d.ip === GCS.ip ? { ...d, vehicles: [{ name: cassowary, streams, typed: true }] } : d));
+        const cat = mapDaemons(catalog, (d) =>
+            d.ip === GCS.ip ? { ...d, vehicles: [{ name: cassowary, streams, typed: true }] } : d,
+        );
         const flow = {
             ...emptyFlow(),
             vehicle: cassowary,
@@ -528,7 +649,10 @@ describe('validateFlow', () => {
     });
 
     it('warns about engines with no input and untyped nodes', () => {
-        const untyped = mapDaemons(catalog, (d) => ({ ...d, engines: [...d.engines, { name: `${d.ip}.tracker`, accepts: ['*'], events: [], typed: false }] }));
+        const untyped = mapDaemons(catalog, (d) => ({
+            ...d,
+            engines: [...d.engines, { name: `${d.ip}.tracker`, accepts: ['*'], events: [], typed: false }],
+        }));
         const flow = addEngine(flowB(), untyped, `${SWAP.ip}.tracker`, AT);
         expect(validateFlow(flow, untyped).warnings).toEqual([
             { nodeId: 'e3', message: 'swap.tracker: no type information; connections are not type-checked' },
@@ -572,7 +696,10 @@ describe('toTemplate', () => {
         const flow = addEdge(flowB(), catalog, 'e1', 'p2', 'callback');
         expect(toTemplate(flow, catalog)).toEqual({
             vehicle: HARPY,
-            producers: [{ name: 'harpy.telemetry', tokens: 1 }, { name: 'harpy.frames', tokens: 1 }],
+            producers: [
+                { name: 'harpy.telemetry', tokens: 1 },
+                { name: 'harpy.frames', tokens: 1 },
+            ],
             engines: [{ name: '100.64.0.2.yolo' }, { name: '100.64.0.1.telemetry' }],
             edges: [
                 { from: 'harpy.telemetry', to: '100.64.0.1.telemetry', timeout: '2s' },
@@ -583,7 +710,10 @@ describe('toTemplate', () => {
     });
 
     it('refuses an unreachable engine', () => {
-        const flow = { ...flowB(), nodes: [...flowB().nodes, { id: 'e3', kind: 'engine', engine: yolo(LAB), position: AT }] };
+        const flow = {
+            ...flowB(),
+            nodes: [...flowB().nodes, { id: 'e3', kind: 'engine', engine: yolo(LAB), position: AT }],
+        };
         expect(() => toTemplate(flow, catalog)).toThrow('is neither on');
     });
 });
@@ -598,7 +728,14 @@ describe('templateIfValid', () => {
     it.each([
         ['an empty flow', emptyFlow(), catalog],
         ['no catalog', flowB(), null],
-        ['a flow with errors', { ...flowB(), nodes: [...flowB().nodes, { id: 'e9', kind: 'engine', engine: 'heisenberg.yolo', position: AT }] }, catalog],
+        [
+            'a flow with errors',
+            {
+                ...flowB(),
+                nodes: [...flowB().nodes, { id: 'e9', kind: 'engine', engine: 'heisenberg.yolo', position: AT }],
+            },
+            catalog,
+        ],
     ])('is null for %s', (_, flow, cat) => {
         expect(templateIfValid(flow, cat)).toBeNull();
     });
@@ -622,10 +759,12 @@ describe('toFlowToml', () => {
         expect(toml).not.toMatch(/harpy|swap|gcs|100\.64/);
     });
 
-    it('names the orchestrator\'s engines local for a vehicle on its daemon', () => {
+    it("names the orchestrator's engines local for a vehicle on its daemon", () => {
         const flow = { ...flowB(), vehicle: `${GCS.ip}.owl` };
         expect(flowName(flow, catalog, nodeById(flow, 'e2'))).toBe('local.telemetry');
-        expect(() => flowName(flow, catalog, nodeById(flow, 'e1'))).toThrow('is neither on the vehicle\'s daemon nor on the orchestrator');
+        expect(() => flowName(flow, catalog, nodeById(flow, 'e1'))).toThrow(
+            "is neither on the vehicle's daemon nor on the orchestrator",
+        );
     });
 
     // Left out, Uriel computes its own count rather than taking the default of 1
@@ -646,7 +785,11 @@ describe('toFlowToml', () => {
     });
 
     it('refuses a flow naming an unknown host', () => {
-        const flow = fromTemplate({ producers: [{ name: 'swap.frames' }], engines: [{ name: 'heisenberg.yolo' }], edges: null }, catalog, HARPY);
+        const flow = fromTemplate(
+            { producers: [{ name: 'swap.frames' }], engines: [{ name: 'heisenberg.yolo' }], edges: null },
+            catalog,
+            HARPY,
+        );
         expect(() => toFlowToml(flow, catalog)).toThrow('flow has 1 error(s)');
     });
 
@@ -663,12 +806,18 @@ describe('toFlowToml', () => {
 describe('fromTemplate', () => {
     const catalog = catalogFixture();
     const strip = (flow) => {
-        const name = (id) => nodeLabel(flow, flow.nodes.find((x) => x.id === id));
+        const name = (id) =>
+            nodeLabel(
+                flow,
+                flow.nodes.find((x) => x.id === id),
+            );
         return {
             vehicle: flow.vehicle,
-            nodes: flow.nodes.map((n) => (n.kind === 'producer'
-                ? { kind: n.kind, stream: n.stream, tokens: n.tokens }
-                : { kind: n.kind, engine: n.engine })),
+            nodes: flow.nodes.map((n) =>
+                n.kind === 'producer'
+                    ? { kind: n.kind, stream: n.stream, tokens: n.tokens }
+                    : { kind: n.kind, engine: n.engine },
+            ),
             edges: flow.edges.map((e) => ({ from: name(e.source), to: name(e.target), timeout: e.timeout })),
         };
     };
@@ -681,27 +830,43 @@ describe('fromTemplate', () => {
     });
 
     it('takes the stream from producer names, keeping engine names', () => {
-        const flow = fromTemplate({
-            producers: [{ name: '100.64.0.2.frames', tokens: 2 }],
-            engines: [{ name: 'gcs.telemetry' }],
-            edges: [{ from: '100.64.0.2.frames', to: 'gcs.telemetry', timeout: '1s' }],
-        }, catalog, HARPY);
-        expect(flow.nodes.map((n) => [n.stream, n.engine])).toEqual([['frames', undefined], [undefined, 'gcs.telemetry']]);
+        const flow = fromTemplate(
+            {
+                producers: [{ name: '100.64.0.2.frames', tokens: 2 }],
+                engines: [{ name: 'gcs.telemetry' }],
+                edges: [{ from: '100.64.0.2.frames', to: 'gcs.telemetry', timeout: '1s' }],
+            },
+            catalog,
+            HARPY,
+        );
+        expect(flow.nodes.map((n) => [n.stream, n.engine])).toEqual([
+            ['frames', undefined],
+            [undefined, 'gcs.telemetry'],
+        ]);
         expect(flow.nodes[0]).not.toHaveProperty('host');
         expect(flow.nodes[0].tokens).toBe(2);
         expect(flow.edges).toEqual([{ id: 'x1', kind: 'output', source: 'p1', target: 'e1', timeout: '1s' }]);
     });
 
     it('loads a flow saved with addresses once the daemon has a hostname', () => {
-        const flow = fromTemplate({
-            producers: [{ name: '100.64.0.2.frames' }], engines: [{ name: '100.64.0.2.yolo' }],
-            edges: [{ from: '100.64.0.2.frames', to: '100.64.0.2.yolo', timeout: '1s' }],
-        }, catalog, HARPY);
+        const flow = fromTemplate(
+            {
+                producers: [{ name: '100.64.0.2.frames' }],
+                engines: [{ name: '100.64.0.2.yolo' }],
+                edges: [{ from: '100.64.0.2.frames', to: '100.64.0.2.yolo', timeout: '1s' }],
+            },
+            catalog,
+            HARPY,
+        );
         expect(validateFlow(flow, catalog)).toEqual({ errors: [], warnings: [] });
     });
 
-    it('ignores a producer name\'s prefix: any vehicle\'s stream becomes the flow vehicle\'s', () => {
-        const flow = fromTemplate({ producers: [{ name: 'alpha.frames' }], engines: null, edges: null }, catalog, HARPY);
+    it("ignores a producer name's prefix: any vehicle's stream becomes the flow vehicle's", () => {
+        const flow = fromTemplate(
+            { producers: [{ name: 'alpha.frames' }], engines: null, edges: null },
+            catalog,
+            HARPY,
+        );
         expect(flow.nodes[0]).toEqual(expect.objectContaining({ kind: 'producer', stream: 'frames' }));
         expect(flow.nodes[0]).not.toHaveProperty('host');
         expect(nodeLabel(flow, flow.nodes[0])).toBe('harpy.frames');
@@ -711,23 +876,41 @@ describe('fromTemplate', () => {
     it('keeps a bare producer name as the stream and flags it without a vehicle', () => {
         const flow = fromTemplate({ producers: [{ name: 'frames' }], engines: null, edges: null }, catalog, '');
         expect(flow.nodes[0]).toMatchObject({ stream: 'frames' });
-        expect(validateFlow(flow, catalog).errors).toContainEqual({ nodeId: 'p1', message: 'frames: no vehicle selected' });
+        expect(validateFlow(flow, catalog).errors).toContainEqual({
+            nodeId: 'p1',
+            message: 'frames: no vehicle selected',
+        });
     });
 
     it.each([
         ['an unknown host', { ...catalogFixture() }, 'heisenberg.yolo: flow host heisenberg is not a known daemon'],
-        ['an unavailable daemon', { ...catalogFixture(), unavailable: [HEISENBERG] }, 'heisenberg.yolo: daemon heisenberg is unavailable: refused'],
+        [
+            'an unavailable daemon',
+            { ...catalogFixture(), unavailable: [HEISENBERG] },
+            'heisenberg.yolo: daemon heisenberg is unavailable: refused',
+        ],
     ])('loads %s and flags that node alone', (_, cat, message) => {
-        const flow = fromTemplate({
-            producers: [{ name: 'swap.frames' }], engines: [{ name: 'heisenberg.yolo' }],
-            edges: [{ from: 'swap.frames', to: 'heisenberg.yolo', timeout: '1s' }],
-        }, cat, HARPY);
+        const flow = fromTemplate(
+            {
+                producers: [{ name: 'swap.frames' }],
+                engines: [{ name: 'heisenberg.yolo' }],
+                edges: [{ from: 'swap.frames', to: 'heisenberg.yolo', timeout: '1s' }],
+            },
+            cat,
+            HARPY,
+        );
         expect(validateFlow(flow, cat).errors).toEqual([{ nodeId: 'e1', message }]);
     });
 
     it('reports an engine named twice under different spellings', () => {
-        const flow = fromTemplate({ producers: null, engines: [{ name: 'swap.yolo' }, { name: '100.64.0.2.yolo' }], edges: null }, catalog, HARPY);
-        expect(validateFlow(flow, catalog).errors).toEqual([{ nodeId: 'e2', message: '100.64.0.2.yolo appears more than once' }]);
+        const flow = fromTemplate(
+            { producers: null, engines: [{ name: 'swap.yolo' }, { name: '100.64.0.2.yolo' }], edges: null },
+            catalog,
+            HARPY,
+        );
+        expect(validateFlow(flow, catalog).errors).toEqual([
+            { nodeId: 'e2', message: '100.64.0.2.yolo appears more than once' },
+        ]);
     });
 
     it('lays nodes out in columns, producers first', () => {
@@ -748,21 +931,36 @@ describe('fromTemplate with null lists', () => {
     const catalog = catalogFixture();
 
     it('accepts a producers-only template (engines and edges null)', () => {
-        const flow = fromTemplate({ vehicle: '', producers: [{ name: 'swap.frames' }], engines: null, edges: null }, catalog, HARPY);
+        const flow = fromTemplate(
+            { vehicle: '', producers: [{ name: 'swap.frames' }], engines: null, edges: null },
+            catalog,
+            HARPY,
+        );
         expect(flow.nodes).toHaveLength(1);
         expect(flow.edges).toEqual([]);
     });
 
     it('accepts a template with no edges', () => {
-        const flow = fromTemplate({
-            vehicle: '', producers: [{ name: 'swap.frames' }], engines: [{ name: 'swap.yolo' }], edges: null,
-        }, catalog, HARPY);
+        const flow = fromTemplate(
+            {
+                vehicle: '',
+                producers: [{ name: 'swap.frames' }],
+                engines: [{ name: 'swap.yolo' }],
+                edges: null,
+            },
+            catalog,
+            HARPY,
+        );
         expect(flow.nodes).toHaveLength(2);
         expect(flow.edges).toEqual([]);
     });
 
     it('accepts an engines-only template (producers null)', () => {
-        const flow = fromTemplate({ vehicle: '', producers: null, engines: [{ name: 'swap.yolo' }], edges: null }, catalog, HARPY);
+        const flow = fromTemplate(
+            { vehicle: '', producers: null, engines: [{ name: 'swap.yolo' }], edges: null },
+            catalog,
+            HARPY,
+        );
         expect(flow.nodes).toHaveLength(1);
     });
 });
@@ -795,7 +993,10 @@ describe('importFlowToml', () => {
         // What the server's from_toml returns for toFlowToml's output
         stub(200, {
             vehicle: '',
-            producers: [{ name: 'vehicle.telemetry', tokens: 1 }, { name: 'vehicle.frames', tokens: 3 }],
+            producers: [
+                { name: 'vehicle.telemetry', tokens: 1 },
+                { name: 'vehicle.frames', tokens: 3 },
+            ],
             engines: [{ name: 'local.yolo' }, { name: 'remote.telemetry' }],
             edges: [
                 { from: 'vehicle.telemetry', to: 'remote.telemetry', timeout: '2s' },
@@ -805,7 +1006,12 @@ describe('importFlowToml', () => {
         });
         expect(toFlowToml(flow, catalog)).toContain('name = "vehicle.frames"\ntokens = 3');
         const back = await importFlowToml('x', catalog, HARPY);
-        expect(back.nodes.map((n) => nodeLabel(back, n))).toEqual(['harpy.telemetry', 'harpy.frames', 'swap.yolo', 'gcs.telemetry']);
+        expect(back.nodes.map((n) => nodeLabel(back, n))).toEqual([
+            'harpy.telemetry',
+            'harpy.frames',
+            'swap.yolo',
+            'gcs.telemetry',
+        ]);
         expect(validateFlow(back, catalog).errors).toEqual([]);
         expect(toFlowToml(back, catalog)).toBe(toFlowToml(flow, catalog));
     });
@@ -816,8 +1022,9 @@ describe('importFlowToml', () => {
         ['an empty prefix', 'local.'],
     ])('refuses %s', async (_, name) => {
         stub(200, { vehicle: '', producers: null, engines: [{ name }], edges: null });
-        await expect(importFlowToml('x', catalog, HARPY)).rejects
-            .toThrow(`flow node ${name} isn't named vehicle.<stream>, local.<engine> or remote.<engine>`);
+        await expect(importFlowToml('x', catalog, HARPY)).rejects.toThrow(
+            `flow node ${name} isn't named vehicle.<stream>, local.<engine> or remote.<engine>`,
+        );
     });
 
     it('throws the server detail on a 422', async () => {
@@ -834,28 +1041,64 @@ describe('forwards', () => {
     const catalog = catalogFixture();
     const ev = [{ label: 'result', type: null }];
     catalog.daemons[1].engines.push({
-        name: `${SWAP.ip}.enc`, category: 'filter', accepts: [TYPES.raw], forwards: '*', events: ev,
-        producers: [{ name: 'frames', type: TYPES.encoded }], typed: true, problem: null,
+        name: `${SWAP.ip}.enc`,
+        category: 'filter',
+        accepts: [TYPES.raw],
+        forwards: '*',
+        events: ev,
+        producers: [{ name: 'frames', type: TYPES.encoded }],
+        typed: true,
+        problem: null,
     });
     catalog.daemons[1].engines.push({
-        name: `${SWAP.ip}.pick`, category: 'filter', accepts: [TYPES.raw, TYPES.encoded], forwards: TYPES.raw, events: ev,
-        producers: [], typed: true, problem: null,
+        name: `${SWAP.ip}.pick`,
+        category: 'filter',
+        accepts: [TYPES.raw, TYPES.encoded],
+        forwards: TYPES.raw,
+        events: ev,
+        producers: [],
+        typed: true,
+        problem: null,
     });
     catalog.daemons[1].engines.push({
-        name: `${SWAP.ip}.h264`, category: 'filter', accepts: [TYPES.raw], forwards: TYPES.encoded, events: ev,
-        producers: [], typed: true, problem: null,
+        name: `${SWAP.ip}.h264`,
+        category: 'filter',
+        accepts: [TYPES.raw],
+        forwards: TYPES.encoded,
+        events: ev,
+        producers: [],
+        typed: true,
+        problem: null,
     });
     catalog.daemons[0].engines.push({
-        name: `${GCS.ip}.sink`, category: 'generic', accepts: [TYPES.encoded], forwards: '*', events: ev,
-        producers: [], typed: true, problem: null,
+        name: `${GCS.ip}.sink`,
+        category: 'generic',
+        accepts: [TYPES.encoded],
+        forwards: '*',
+        events: ev,
+        producers: [],
+        typed: true,
+        problem: null,
     });
     catalog.daemons[2].engines.push({
-        name: `${LAB.ip}.far`, category: 'generic', accepts: [TYPES.raw], forwards: '*', events: ev,
-        producers: [{ name: 'out', type: TYPES.encoded }], typed: true, problem: null,
+        name: `${LAB.ip}.far`,
+        category: 'generic',
+        accepts: [TYPES.raw],
+        forwards: '*',
+        events: ev,
+        producers: [{ name: 'out', type: TYPES.encoded }],
+        typed: true,
+        problem: null,
     });
     catalog.daemons[0].engines.push({
-        name: `${GCS.ip}.relay`, category: 'generic', accepts: [TYPES.raw], forwards: '*', events: ev,
-        producers: [{ name: 'keyframes', type: TYPES.encoded }], typed: true, problem: null,
+        name: `${GCS.ip}.relay`,
+        category: 'generic',
+        accepts: [TYPES.raw],
+        forwards: '*',
+        events: ev,
+        producers: [{ name: 'keyframes', type: TYPES.encoded }],
+        typed: true,
+        problem: null,
     });
     const withEncoder = () => {
         let flow = { ...emptyFlow(), vehicle: HARPY };
@@ -913,10 +1156,19 @@ describe('forwards', () => {
         let flow = withEncoder();
         flow = addEngineProducer(flow, catalog, `${SWAP.ip}.enc`, 'frames', AT);
         const node = flow.nodes.at(-1);
-        expect(node).toEqual({ id: 'p2', kind: 'producer', engine: 'swap.enc', producer: 'frames', tokens: 1, position: AT });
+        expect(node).toEqual({
+            id: 'p2',
+            kind: 'producer',
+            engine: 'swap.enc',
+            producer: 'frames',
+            tokens: 1,
+            position: AT,
+        });
         expect(nodeLabel(flow, node)).toBe('swap.enc.frames');
         expect(isEngineProducerPlaced(flow, catalog, `${SWAP.ip}.enc`, 'frames')).toBe(true);
-        expect(() => addEngineProducer(flow, catalog, `${SWAP.ip}.enc`, 'frames', AT)).toThrow('swap.enc.frames is already on the canvas');
+        expect(() => addEngineProducer(flow, catalog, `${SWAP.ip}.enc`, 'frames', AT)).toThrow(
+            'swap.enc.frames is already on the canvas',
+        );
         // Every stream of the vehicle stays available: an engine producer isn't one.
         expect(availableStreams(flow, catalog)).not.toContain('frames');
         expect(streamChoices(flow, catalog).map((c) => c.name)).toContain('telemetry');
@@ -926,7 +1178,11 @@ describe('forwards', () => {
             { name: 'harpy.frames', tokens: 1 },
             { name: 'swap.enc.frames', tokens: 1 },
         ]);
-        expect(toTemplate(flow, catalog).edges).toContainEqual({ from: 'swap.enc.frames', to: 'gcs.sink', timeout: '1s' });
+        expect(toTemplate(flow, catalog).edges).toContainEqual({
+            from: 'swap.enc.frames',
+            to: 'gcs.sink',
+            timeout: '1s',
+        });
         // And not into an engine that doesn't accept EncodedFrames.
         flow = addEngine(flow, catalog, `${SWAP.ip}.yolo`, AT);
         expect(canConnect(flow, catalog, 'p2', 'e3', 'output')).toBe('swap.yolo does not accept EncodedFrame');
@@ -935,10 +1191,12 @@ describe('forwards', () => {
     it("refuses and flags producers of engines off the vehicle's daemon, even the orchestrator's, or that don't exist", () => {
         const flow = { ...emptyFlow(), vehicle: HARPY };
         const only = "only producers of engines on the vehicle's daemon can be used";
-        expect(() => addEngineProducer(flow, catalog, `${GCS.ip}.relay`, 'keyframes', AT))
-            .toThrow(`gcs.relay is not on harpy's daemon; ${only}`);
-        expect(() => addEngineProducer(flow, catalog, `${LAB.ip}.far`, 'out', AT))
-            .toThrow(`lab.far is not on harpy's daemon; ${only}`);
+        expect(() => addEngineProducer(flow, catalog, `${GCS.ip}.relay`, 'keyframes', AT)).toThrow(
+            `gcs.relay is not on harpy's daemon; ${only}`,
+        );
+        expect(() => addEngineProducer(flow, catalog, `${LAB.ip}.far`, 'out', AT)).toThrow(
+            `lab.far is not on harpy's daemon; ${only}`,
+        );
         expect(engineProducerProblem(flow, catalog, 'swap.enc')).toBeNull();
         const stale = {
             ...flow,
@@ -966,12 +1224,22 @@ describe('forwards', () => {
         expect(moved.edges.map((e) => [e.source, e.target])).toEqual([['p2', 'e2']]);
 
         expect(parseFlowJson(serializeFlow(flow))).toEqual(flow);
-        expect(() => parseFlowJson(serializeFlow({ ...flow, nodes: [{ ...flow.nodes.at(-1), producer: 3 }] })))
-            .toThrow('engine producer nodes need an engine template name and a producer name');
+        expect(() => parseFlowJson(serializeFlow({ ...flow, nodes: [{ ...flow.nodes.at(-1), producer: 3 }] }))).toThrow(
+            'engine producer nodes need an engine template name and a producer name',
+        );
 
         expect(flowName(flow, catalog, nodeById(flow, 'p2'))).toBe('local.enc.frames');
-        const remote = { id: 'p9', kind: 'producer', engine: 'gcs.relay', producer: 'keyframes', tokens: 1, position: AT };
-        expect(() => flowName(flow, catalog, remote)).toThrow('gcs.relay.keyframes is a producer of an engine not on the vehicle\'s daemon');
+        const remote = {
+            id: 'p9',
+            kind: 'producer',
+            engine: 'gcs.relay',
+            producer: 'keyframes',
+            tokens: 1,
+            position: AT,
+        };
+        expect(() => flowName(flow, catalog, remote)).toThrow(
+            "gcs.relay.keyframes is a producer of an engine not on the vehicle's daemon",
+        );
 
         const back = fromTemplate(toTemplate(flow, catalog), catalog, HARPY);
         expect(back.nodes.filter((n) => n.kind === 'producer').map((n) => ({ ...n, position: undefined }))).toEqual([

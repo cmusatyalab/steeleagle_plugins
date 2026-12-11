@@ -3,11 +3,28 @@ import { formToState, stateToForm } from './configForm.js';
 import { newActor, newWaypoint, orphanService, parsePoint, prefillPlugin } from './simForm.js';
 
 const SIM_PKG = 'https://github.com/cmusatyalab/steeleagle_plugins//simulator@v4_backend_rework';
-const packages = [{ uri: SIM_PKG, plugins: [{ name: 'sim_detector', type: 'engine', args: [] }, { name: 'sim_vehicle', type: 'driver', args: [] }] }];
+const packages = [
+    {
+        uri: SIM_PKG,
+        plugins: [
+            { name: 'sim_detector', type: 'engine', args: [] },
+            { name: 'sim_vehicle', type: 'driver', args: [] },
+        ],
+    },
+];
 
 const service = (name, type, simulate = true) => ({
-    name, type, auth: '', simulate,
-    plugin: { plugin: type === 'vehicle' ? 'sim_vehicle' : 'sim_detector', package: SIM_PKG, isolation: '', args: null, extra: null },
+    name,
+    type,
+    auth: '',
+    simulate,
+    plugin: {
+        plugin: type === 'vehicle' ? 'sim_vehicle' : 'sim_detector',
+        package: SIM_PKG,
+        isolation: '',
+        args: null,
+        extra: null,
+    },
     extra: null,
 });
 
@@ -32,7 +49,12 @@ const roundTrip = (form) => stateToForm(formToState(form, packages));
 describe('parsePoint', () => {
     it('reads arrays and tables', () => {
         expect(parsePoint([1, 2])).toEqual({ lat: 1, lon: 2, alt: null, extra: null });
-        expect(parsePoint({ lat: 1, lon: 2, alt: 3, speed: 4 })).toEqual({ lat: 1, lon: 2, alt: 3, extra: { speed: 4 } });
+        expect(parsePoint({ lat: 1, lon: 2, alt: 3, speed: 4 })).toEqual({
+            lat: 1,
+            lon: 2,
+            alt: 3,
+            extra: { speed: 4 },
+        });
         expect(parsePoint([1, 2, 3, 4])).toBeNull();
         expect(parsePoint(['a', 2])).toBeNull();
     });
@@ -41,7 +63,10 @@ describe('parsePoint', () => {
 describe('simulator entries', () => {
     it('links each simulated service to its entry and writes the config back unchanged', () => {
         const st = formToState(simForm(mihir()), packages);
-        expect(st.services[0].sim).toMatchObject({ interface: 'steeleagle', origin: { lat: 40.33862, lon: -79.86521, alt: 0 } });
+        expect(st.services[0].sim).toMatchObject({
+            interface: 'steeleagle',
+            origin: { lat: 40.33862, lon: -79.86521, alt: 0 },
+        });
         expect(st.services[1].sim.interface).toBe('detection');
         expect(st.simulator.actors).toHaveLength(1);
         expect(st.simulator.orphans).toEqual([]);
@@ -69,7 +94,9 @@ describe('simulator entries', () => {
 
     it('needs a simulated vehicle to have an origin', () => {
         const st = formToState(simForm({}, [service('a', 'vehicle')]), packages);
-        expect(stateToForm(st).errors[`services.${st.services[0].key}.sim`]).toEqual({ origin: 'Latitude and longitude are required' });
+        expect(stateToForm(st).errors[`services.${st.services[0].key}.sim`]).toEqual({
+            origin: 'Latitude and longitude are required',
+        });
     });
 
     it('refuses simulated extras and simulated services without a simulator', () => {
@@ -84,14 +111,38 @@ describe('simulator entries', () => {
         const args = { ...mihir(), engines: [{ name: 'yolo_sim' }, { name: 'stray', range: 20 }] };
         const st = formToState(simForm(args), packages);
         expect(st.simulator.orphans).toMatchObject([{ kind: 'engine', entry: { name: 'stray', range: 20 } }]);
-        expect(stateToForm(st).form.simulator.args.engines).toEqual([{ name: 'yolo_sim' }, { name: 'stray', range: 20 }]);
+        expect(stateToForm(st).form.simulator.args.engines).toEqual([
+            { name: 'yolo_sim' },
+            { name: 'stray', range: 20 },
+        ]);
     });
 
     it('turns an orphan into a simulated service', () => {
         const st = formToState(simForm({ vehicles: [{ name: 'lost', origin: [1, 2, 3] }] }, []), packages);
-        const base = { key: 'k', origName: null, name: '', type: 'engine', auth: '', simulate: false, plugin: '', package: '', isolation: '', environment: '', args: { declared: [], rows: [] }, hadArgs: false, extra: null, pluginExtra: null };
+        const base = {
+            key: 'k',
+            origName: null,
+            name: '',
+            type: 'engine',
+            auth: '',
+            simulate: false,
+            plugin: '',
+            package: '',
+            isolation: '',
+            environment: '',
+            args: { declared: [], rows: [] },
+            hadArgs: false,
+            extra: null,
+            pluginExtra: null,
+        };
         const svc = orphanService(st.simulator.orphans[0], base, SIM_PKG, packages);
-        expect(svc).toMatchObject({ name: 'lost', type: 'vehicle', simulate: true, plugin: 'sim_vehicle', package: SIM_PKG });
+        expect(svc).toMatchObject({
+            name: 'lost',
+            type: 'vehicle',
+            simulate: true,
+            plugin: 'sim_vehicle',
+            package: SIM_PKG,
+        });
         st.services.push(svc);
         st.simulator.orphans = [];
         expect(stateToForm(st).form.simulator.args.vehicles).toEqual([{ name: 'lost', origin: [1, 2, 3] }]);
@@ -104,23 +155,38 @@ describe('simulator entries', () => {
     });
 
     it('keeps an origin it cannot show, and lat/lon keys become an origin', () => {
-        const args = { vehicles: [{ name: 'steppeeagle', origin: { lat: 1, lon: 2 } }], engines: [{ name: 'yolo_sim' }] };
+        const args = {
+            vehicles: [{ name: 'steppeeagle', origin: { lat: 1, lon: 2 } }],
+            engines: [{ name: 'yolo_sim' }],
+        };
         expect(roundTrip(simForm(args)).form.simulator.args.vehicles).toEqual(args.vehicles);
         const flat = { vehicles: [{ name: 'steppeeagle', lat: 1, lon: 2, alt: 3 }] };
-        expect(roundTrip(simForm(flat)).form.simulator.args.vehicles).toEqual([{ name: 'steppeeagle', origin: [1, 2, 3] }]);
+        expect(roundTrip(simForm(flat)).form.simulator.args.vehicles).toEqual([
+            { name: 'steppeeagle', origin: [1, 2, 3] },
+        ]);
     });
 
     it('keeps the other simulator args as rows, and refuses a row named like a list', () => {
         const st = formToState(simForm({ ...mihir(), seed: 7 }), packages);
         expect(st.simulator.argRows.map((r) => r.key)).toEqual(['seed']);
         st.simulator.argRows[0].key = 'actors';
-        expect(stateToForm(st).errors['simulator.args']).toEqual({ [st.simulator.argRows[0].id]: '"actors" is edited above' });
+        expect(stateToForm(st).errors['simulator.args']).toEqual({
+            [st.simulator.argRows[0].id]: '"actors" is edited above',
+        });
     });
 });
 
 describe('actors', () => {
     it('round-trips waypoints, as arrays or with speed and delay', () => {
-        const actors = [{ tag: 'car', name: 'c1', origin: [1, 2], waypoints: [[1, 2.5, 0], { lat: 1, lon: 3, speed: 5, delay: 2 }], args: { length: 4, waypoint_cycle: true } }];
+        const actors = [
+            {
+                tag: 'car',
+                name: 'c1',
+                origin: [1, 2],
+                waypoints: [[1, 2.5, 0], { lat: 1, lon: 3, speed: 5, delay: 2 }],
+                args: { length: 4, waypoint_cycle: true },
+            },
+        ];
         const { form, errors } = roundTrip(simForm({ ...mihir(), actors }));
         expect(errors).toEqual({});
         expect(form.simulator.args.actors).toEqual(actors);
@@ -131,7 +197,11 @@ describe('actors', () => {
         const actor = { ...newActor(), waypoints: [newWaypoint()] };
         st.simulator.actors.push(actor);
         expect(stateToForm(st).errors['simulator.actors']).toEqual({
-            [actor.key]: { tag: 'Required', origin: 'Latitude and longitude are required', waypoints: { [actor.waypoints[0].key]: 'Latitude and longitude are required' } },
+            [actor.key]: {
+                tag: 'Required',
+                origin: 'Latitude and longitude are required',
+                waypoints: { [actor.waypoints[0].key]: 'Latitude and longitude are required' },
+            },
         });
     });
 

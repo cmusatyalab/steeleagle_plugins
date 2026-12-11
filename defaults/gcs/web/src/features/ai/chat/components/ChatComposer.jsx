@@ -32,7 +32,7 @@ function ChatComposer({ onSend, onStop, isResponding, disabled }) {
                 submit();
             }
         },
-        [submit]
+        [submit],
     );
 
     const placeCaret = useCallback((pos) => {
@@ -69,7 +69,7 @@ function ChatComposer({ onSend, onStop, isResponding, disabled }) {
             interimLenRef.current = interimText.length;
             placeCaret(a + interimText.length);
         },
-        [placeCaret]
+        [placeCaret],
     );
 
     const handleResult = useCallback(
@@ -85,7 +85,7 @@ function ChatComposer({ onSend, onStop, isResponding, disabled }) {
                 render(text);
             }
         },
-        [render, prefixFragment]
+        [render, prefixFragment],
     );
 
     const { supported, listening, toggle } = useSpeechInput({
@@ -118,7 +118,7 @@ function ChatComposer({ onSend, onStop, isResponding, disabled }) {
                 interimLenRef.current = 0;
             }
         },
-        [listening]
+        [listening],
     );
 
     const onMicClick = useCallback(() => {

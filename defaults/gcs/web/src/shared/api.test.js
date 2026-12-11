@@ -12,7 +12,12 @@ function stubFetch(impl) {
 }
 
 const reply = (status, body) => async () => ({ status, json: async () => body });
-const notJSON = (status) => async () => ({ status, json: async () => { throw new SyntaxError('html'); } });
+const notJSON = (status) => async () => ({
+    status,
+    json: async () => {
+        throw new SyntaxError('html');
+    },
+});
 
 describe('request', () => {
     it('sends JSON to a relative path and resolves to the parsed answer', async () => {
@@ -38,11 +43,23 @@ describe('request', () => {
     });
 
     it.each([
-        ['a network failure', async () => { throw new Error('offline'); }, 0, 'Request failed: offline'],
+        [
+            'a network failure',
+            async () => {
+                throw new Error('offline');
+            },
+            0,
+            'Request failed: offline',
+        ],
         ['a non-JSON answer', notJSON(502), 502, 'Server returned a non-JSON response (status 502).'],
         ['a non-JSON success', notJSON(200), 200, 'Server returned a non-JSON response (status 200).'],
         ['a string detail', reply(403, { detail: 'needs admin' }), 403, 'needs admin'],
-        ['a located detail', reply(422, { detail: { message: 'bad', line: 2, column: 5 } }), 422, 'bad (line 2, column 5)'],
+        [
+            'a located detail',
+            reply(422, { detail: { message: 'bad', line: 2, column: 5 } }),
+            422,
+            'bad (line 2, column 5)',
+        ],
         ['an unlocated detail', reply(422, { detail: { message: 'bad' } }), 422, 'bad'],
         ['no detail', reply(500, { other: 1 }), 500, 'Request rejected (HTTP 500).'],
     ])('never rejects: %s', async (_name, impl, status, error) => {
@@ -53,7 +70,12 @@ describe('request', () => {
 
     it('keeps the data of a failed answer, for routes with more to say', async () => {
         stubFetch(reply(409, { detail: 'changed', conflict: true }));
-        expect(await post('/x', {})).toEqual({ ok: false, status: 409, data: { detail: 'changed', conflict: true }, error: 'changed' });
+        expect(await post('/x', {})).toEqual({
+            ok: false,
+            status: 409,
+            data: { detail: 'changed', conflict: true },
+            error: 'changed',
+        });
     });
 });
 
@@ -65,8 +87,13 @@ describe('aborting', () => {
         });
         const controller = new AbortController();
         controller.abort();
-        expect(await request('POST', '/x', { body: {}, signal: controller.signal }))
-            .toEqual({ ok: false, status: 0, data: null, error: null, aborted: true });
+        expect(await request('POST', '/x', { body: {}, signal: controller.signal })).toEqual({
+            ok: false,
+            status: 0,
+            data: null,
+            error: null,
+            aborted: true,
+        });
     });
 });
 
@@ -79,13 +106,28 @@ describe('postBlob', () => {
     });
 
     it('resolves, not rejects, when the download breaks off', async () => {
-        stubFetch(async () => ({ status: 200, blob: async () => { throw new TypeError('network error'); } }));
-        expect(await postBlob('/api/build', {})).toEqual({ ok: false, status: 200, data: null, error: 'Request failed: network error' });
+        stubFetch(async () => ({
+            status: 200,
+            blob: async () => {
+                throw new TypeError('network error');
+            },
+        }));
+        expect(await postBlob('/api/build', {})).toEqual({
+            ok: false,
+            status: 200,
+            data: null,
+            error: 'Request failed: network error',
+        });
     });
 
     it("gives the server's reason on failure", async () => {
         stubFetch(reply(400, { detail: 'no start state' }));
-        expect(await postBlob('/api/build', {})).toEqual({ ok: false, status: 400, data: null, error: 'no start state' });
+        expect(await postBlob('/api/build', {})).toEqual({
+            ok: false,
+            status: 400,
+            data: null,
+            error: 'no start state',
+        });
     });
 });
 
@@ -115,6 +157,10 @@ describe('result', () => {
         expect(result({ data: 1, error: null, aborted: true })).toEqual({ data: null, error: null, aborted: true });
     });
     it('keeps the data of a call that succeeded', () => {
-        expect(result({ ok: true, status: 200, data: 1, error: null })).toEqual({ data: 1, error: null, aborted: false });
+        expect(result({ ok: true, status: 200, data: 1, error: null })).toEqual({
+            data: 1,
+            error: null,
+            aborted: false,
+        });
     });
 });

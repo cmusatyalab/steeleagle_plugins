@@ -1,12 +1,26 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { buildMission, compileMission, deployMission, fetchDefaultFlow, fetchSchema, parseDsl, pushFlowTemplate, renderDsl } from './api.js';
+import {
+    buildMission,
+    compileMission,
+    deployMission,
+    fetchDefaultFlow,
+    fetchSchema,
+    parseDsl,
+    pushFlowTemplate,
+    renderDsl,
+} from './api.js';
 
 afterEach(() => {
     vi.unstubAllGlobals();
 });
 
 function stubFetch(status, body) {
-    const fetch = vi.fn(async () => ({ status, ok: status < 300, json: async () => body, blob: async () => new Blob(['x']) }));
+    const fetch = vi.fn(async () => ({
+        status,
+        ok: status < 300,
+        json: async () => body,
+        blob: async () => new Blob(['x']),
+    }));
     vi.stubGlobal('fetch', fetch);
     return fetch;
 }
@@ -45,7 +59,12 @@ describe('the mission routes', () => {
     });
 
     it('renderDsl says when it was aborted', async () => {
-        vi.stubGlobal('fetch', vi.fn(async () => { throw Object.assign(new Error('x'), { name: 'AbortError' }); }));
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => {
+                throw Object.assign(new Error('x'), { name: 'AbortError' });
+            }),
+        );
         const controller = new AbortController();
         controller.abort();
         expect(await renderDsl({}, controller.signal)).toEqual({ data: null, error: null, aborted: true });
@@ -54,7 +73,10 @@ describe('the mission routes', () => {
     it('parseDsl posts the text with the planning context', async () => {
         const fetch = stubFetch(200, { nodes: [] });
         expect(await parseDsl('Task {}', { geojson: '{}' })).toEqual({ data: { nodes: [] }, error: null });
-        expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ dsl: 'Task {}', planning_context: { geojson: '{}' } });
+        expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
+            dsl: 'Task {}',
+            planning_context: { geojson: '{}' },
+        });
     });
 
     it("deployMission throws the server's reason when the deploy is refused", async () => {
@@ -68,7 +90,10 @@ describe('the flow routes', () => {
         stubFetch(200, { configured: false });
         expect(await fetchDefaultFlow()).toEqual({ data: { configured: false }, error: null });
         const fetch = stubFetch(404, { detail: 'Vehicle alpha is not running' });
-        expect(await pushFlowTemplate({ vehicle: 'alpha' })).toEqual({ data: null, error: 'Vehicle alpha is not running' });
+        expect(await pushFlowTemplate({ vehicle: 'alpha' })).toEqual({
+            data: null,
+            error: 'Vehicle alpha is not running',
+        });
         expect(fetch.mock.calls[0][0]).toBe('/api/flows/push');
     });
 });

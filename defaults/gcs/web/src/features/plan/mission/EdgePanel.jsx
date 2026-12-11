@@ -2,7 +2,19 @@ import { Sidebar } from 'primereact/sidebar';
 import { Button } from 'primereact/button';
 import FieldInput from './FieldInput.jsx';
 
-function EdgePanel({ visible, onHide, edge, eventInstance, eventSchema, engines, enums, sourceLabel, targetLabel, onUpdateEvent, onDeleteEdge }) {
+function EdgePanel({
+    visible,
+    onHide,
+    edge,
+    eventInstance,
+    eventSchema,
+    engines,
+    enums,
+    sourceLabel,
+    targetLabel,
+    onUpdateEvent,
+    onDeleteEdge,
+}) {
     if (!edge) return null;
 
     const eventId = edge.data?.eventId ?? 'done';
@@ -43,27 +55,37 @@ function EdgePanel({ visible, onHide, edge, eventInstance, eventSchema, engines,
                     </p>
                 )}
 
-                {!isDone && fields.map(f => (
-                    <div key={f.name}>
-                        <label style={{ fontSize: 13, color: 'var(--text-color-secondary)', display: 'block', marginBottom: 4 }}>
-                            {f.name}
-                            {f.required && <span style={{ color: '#e88' }}> *</span>}
-                            {f.description && (
-                                <span style={{ fontSize: 12, color: '#666', marginLeft: 6 }}>{f.description}</span>
-                            )}
-                        </label>
-                        <FieldInput
-                            field={f}
-                            value={params[f.name]}
-                            onChange={val => updateParam(f.name, val)}
-                            engines={engines}
-                            enums={enums}
-                        />
-                    </div>
-                ))}
+                {!isDone &&
+                    fields.map((f) => (
+                        <div key={f.name}>
+                            <label
+                                style={{
+                                    fontSize: 13,
+                                    color: 'var(--text-color-secondary)',
+                                    display: 'block',
+                                    marginBottom: 4,
+                                }}
+                            >
+                                {f.name}
+                                {f.required && <span style={{ color: '#e88' }}> *</span>}
+                                {f.description && (
+                                    <span style={{ fontSize: 12, color: '#666', marginLeft: 6 }}>{f.description}</span>
+                                )}
+                            </label>
+                            <FieldInput
+                                field={f}
+                                value={params[f.name]}
+                                onChange={(val) => updateParam(f.name, val)}
+                                engines={engines}
+                                enums={enums}
+                            />
+                        </div>
+                    ))}
 
                 {!isDone && !fields.length && (
-                    <p style={{ fontSize: 12, color: '#666', margin: 0 }}>This event type has no configurable parameters.</p>
+                    <p style={{ fontSize: 12, color: '#666', margin: 0 }}>
+                        This event type has no configurable parameters.
+                    </p>
                 )}
 
                 <hr style={{ borderColor: '#2a3a4a', margin: '4px 0' }} />
@@ -74,7 +96,10 @@ function EdgePanel({ visible, onHide, edge, eventInstance, eventSchema, engines,
                     severity="danger"
                     outlined
                     size="small"
-                    onClick={() => { onDeleteEdge(edge.id); onHide(); }}
+                    onClick={() => {
+                        onDeleteEdge(edge.id);
+                        onHide();
+                    }}
                 />
             </div>
         </Sidebar>

@@ -33,9 +33,12 @@ export async function mount() {
     await act(async () => root.render(<GCSCredentials />));
     return {
         container,
-        unmount: async () => { await act(async () => root.unmount()); container.remove(); },
+        unmount: async () => {
+            await act(async () => root.unmount());
+            container.remove();
+        },
     };
 }
 
-export const text = container => container.textContent;
+export const text = (container) => container.textContent;
 export const button = (container, label) => container.querySelector(`button[aria-label="${label}"]`);

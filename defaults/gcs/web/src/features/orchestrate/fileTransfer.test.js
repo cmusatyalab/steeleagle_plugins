@@ -12,13 +12,17 @@ class FakeSocket {
         this.closed = false;
         FakeSocket.last = this;
     }
-    send(data) { this.sent.push(data); }
+    send(data) {
+        this.sent.push(data);
+    }
     close() {
         if (this.closed) return;
         this.closed = true;
         this.onclose?.({ code: 1000 });
     }
-    serve(msg) { this.onmessage?.({ data: JSON.stringify(msg) }); }
+    serve(msg) {
+        this.onmessage?.({ data: JSON.stringify(msg) });
+    }
 }
 
 const blobText = (b) => b.text();
@@ -27,7 +31,12 @@ describe('transferPath', () => {
     it('carries the daemon, kind, name and size', () => {
         const url = new URL(transferPath('100.64.0.2', 'model', 'yolo v8.pt', 12), 'http://gcs');
         expect(url.pathname).toBe('/ws/daemons/transfer');
-        expect(Object.fromEntries(url.searchParams)).toEqual({ ip: '100.64.0.2', kind: 'model', name: 'yolo v8.pt', size: '12' });
+        expect(Object.fromEntries(url.searchParams)).toEqual({
+            ip: '100.64.0.2',
+            kind: 'model',
+            name: 'yolo v8.pt',
+            size: '12',
+        });
     });
 });
 
@@ -35,7 +44,12 @@ describe('startTransfer', () => {
     it('sends a chunk per acknowledgement and resolves once saved', async () => {
         const file = new Blob(['0123456789']);
         const progress = [];
-        const t = startTransfer({ url: 'ws://gcs/x', file, onProgress: (s, n) => progress.push([s, n]), WebSocketImpl: FakeSocket });
+        const t = startTransfer({
+            url: 'ws://gcs/x',
+            file,
+            onProgress: (s, n) => progress.push([s, n]),
+            WebSocketImpl: FakeSocket,
+        });
         const ws = FakeSocket.last;
         ws.serve({ type: 'ready', chunk_size: 4 });
         ws.serve({ type: 'progress', sent: 4, total: 10 });
@@ -43,12 +57,21 @@ describe('startTransfer', () => {
         ws.serve({ type: 'done', size: 10 });
         await expect(t.done).resolves.toEqual({ size: 10 });
         expect(await Promise.all(ws.sent.map(blobText))).toEqual(['0123', '4567', '89']);
-        expect(progress).toEqual([[4, 10], [8, 10], [10, 10]]);
+        expect(progress).toEqual([
+            [4, 10],
+            [8, 10],
+            [10, 10],
+        ]);
         expect(ws.closed).toBe(true);
     });
 
     it('sends one empty chunk for an empty file', async () => {
-        const t = startTransfer({ url: 'ws://gcs/x', file: new Blob([]), onProgress: () => {}, WebSocketImpl: FakeSocket });
+        const t = startTransfer({
+            url: 'ws://gcs/x',
+            file: new Blob([]),
+            onProgress: () => {},
+            WebSocketImpl: FakeSocket,
+        });
         const ws = FakeSocket.last;
         ws.serve({ type: 'ready', chunk_size: 4 });
         ws.serve({ type: 'done', size: 0 });
@@ -57,20 +80,35 @@ describe('startTransfer', () => {
     });
 
     it("rejects with the server's error", async () => {
-        const t = startTransfer({ url: 'ws://gcs/x', file: new Blob(['abc']), onProgress: () => {}, WebSocketImpl: FakeSocket });
+        const t = startTransfer({
+            url: 'ws://gcs/x',
+            file: new Blob(['abc']),
+            onProgress: () => {},
+            WebSocketImpl: FakeSocket,
+        });
         FakeSocket.last.serve({ type: 'error', detail: 'permission denied' });
         await expect(t.done).rejects.toThrow('permission denied');
     });
 
     it('rejects if the socket closes before the file is saved', async () => {
-        const t = startTransfer({ url: 'ws://gcs/x', file: new Blob(['abc']), onProgress: () => {}, WebSocketImpl: FakeSocket });
+        const t = startTransfer({
+            url: 'ws://gcs/x',
+            file: new Blob(['abc']),
+            onProgress: () => {},
+            WebSocketImpl: FakeSocket,
+        });
         FakeSocket.last.serve({ type: 'ready', chunk_size: 4 });
         FakeSocket.last.onclose({ code: 1006 });
         await expect(t.done).rejects.toThrow('The connection to the GCS closed before the upload finished');
     });
 
     it('cancel closes the socket and rejects as cancelled', async () => {
-        const t = startTransfer({ url: 'ws://gcs/x', file: new Blob(['abc']), onProgress: () => {}, WebSocketImpl: FakeSocket });
+        const t = startTransfer({
+            url: 'ws://gcs/x',
+            file: new Blob(['abc']),
+            onProgress: () => {},
+            WebSocketImpl: FakeSocket,
+        });
         FakeSocket.last.serve({ type: 'ready', chunk_size: 4 });
         t.cancel();
         expect(FakeSocket.last.closed).toBe(true);

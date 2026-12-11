@@ -3,13 +3,22 @@ import { Sidebar } from 'primereact/sidebar';
 import { Dropdown } from 'primereact/dropdown';
 import { InputNumber } from 'primereact/inputnumber';
 import { InputText } from 'primereact/inputtext';
-import { daemonLabel, isEngineProducer, resolveHost, resolveNode, shortType, splitTemplateName } from '../../../shared/flows/flowCatalog.js';
+import {
+    daemonLabel,
+    isEngineProducer,
+    resolveHost,
+    resolveNode,
+    shortType,
+    splitTemplateName,
+} from '../../../shared/flows/flowCatalog.js';
 import { forwardedTypes, nodeById, nodeLabel } from '../../../shared/flows/flowModel.js';
 
 function Row({ label, children }) {
     return (
         <div>
-            <label style={{ fontSize: 13, color: 'var(--text-color-secondary)', display: 'block', marginBottom: 4 }}>{label}</label>
+            <label style={{ fontSize: 13, color: 'var(--text-color-secondary)', display: 'block', marginBottom: 4 }}>
+                {label}
+            </label>
             {children}
         </div>
     );
@@ -22,12 +31,24 @@ function TypeName({ type }) {
 
 // Why catalog data is missing or partial (no plugin file, dropped entries).
 function ProblemRow({ problem }) {
-    return problem ? <Row label="Problem"><span className="text-sm" style={{ color: '#e8c87a' }}>{problem}</span></Row> : null;
+    return problem ? (
+        <Row label="Problem">
+            <span className="text-sm" style={{ color: '#e8c87a' }}>
+                {problem}
+            </span>
+        </Row>
+    ) : null;
 }
 
-const typeList = (types) => (types?.length
-    ? types.map((t, i) => <span key={t}>{i > 0 && ', '}<TypeName type={t} /></span>)
-    : '—');
+const typeList = (types) =>
+    types?.length
+        ? types.map((t, i) => (
+              <span key={t}>
+                  {i > 0 && ', '}
+                  <TypeName type={t} />
+              </span>
+          ))
+        : '—';
 
 // Properties of the selected node or edge, in a right-hand Sidebar like the
 // Mission Builder's TaskNodePanel/EdgePanel. Everything editable is a flow
@@ -46,22 +67,44 @@ function FlowPanel({ flow, catalog, selection, onUpdateNode, onUpdateEdge, onDel
         header = onEngine ? 'Engine producer' : 'Producer';
         body = (
             <>
-                <Row label={onEngine ? 'Name' : 'Stream'}><b>{nodeLabel(flow, node)}</b></Row>
-                {onEngine && <Row label="Engine">{node.engine} <span className="text-xs text-color-secondary">({r ? (r.location ?? 'unreachable') : '—'})</span></Row>}
-                <Row label="Type"><TypeName type={r?.output} /></Row>
+                <Row label={onEngine ? 'Name' : 'Stream'}>
+                    <b>{nodeLabel(flow, node)}</b>
+                </Row>
+                {onEngine && (
+                    <Row label="Engine">
+                        {node.engine}{' '}
+                        <span className="text-xs text-color-secondary">
+                            ({r ? (r.location ?? 'unreachable') : '—'})
+                        </span>
+                    </Row>
+                )}
+                <Row label="Type">
+                    <TypeName type={r?.output} />
+                </Row>
                 {r?.stream?.kind === 'camera' && (
                     <Row label="Camera">
                         <div className="text-sm">
                             {r.stream.description && <div>{r.stream.description}</div>}
-                            {r.stream.hres && <div>{r.stream.hres}×{r.stream.vres}{r.stream.fps ? ` @ ${r.stream.fps} fps` : ''}</div>}
+                            {r.stream.hres && (
+                                <div>
+                                    {r.stream.hres}×{r.stream.vres}
+                                    {r.stream.fps ? ` @ ${r.stream.fps} fps` : ''}
+                                </div>
+                            )}
                             <div>Primary: {r.stream.primary ? 'yes' : 'no'}</div>
                         </div>
                     </Row>
                 )}
                 <ProblemRow problem={r?.problem} />
                 <Row label="Tokens">
-                    <InputNumber value={node.tokens} min={1} showButtons size={4} className="w-full"
-                        onValueChange={(e) => onUpdateNode(node.id, { tokens: e.value ?? 1 })} />
+                    <InputNumber
+                        value={node.tokens}
+                        min={1}
+                        showButtons
+                        size={4}
+                        className="w-full"
+                        onValueChange={(e) => onUpdateNode(node.id, { tokens: e.value ?? 1 })}
+                    />
                 </Row>
             </>
         );
@@ -72,8 +115,18 @@ function FlowPanel({ flow, catalog, selection, onUpdateNode, onUpdateEdge, onDel
         header = 'Engine';
         body = (
             <>
-                <Row label="Name"><b>{node.engine}</b></Row>
-                <Row label="Daemon">{daemon ? daemonLabel(daemon) : (parts?.host ?? '—')}{daemon && <> <span className="text-xs text-color-secondary">({daemon.ip})</span></>}</Row>
+                <Row label="Name">
+                    <b>{node.engine}</b>
+                </Row>
+                <Row label="Daemon">
+                    {daemon ? daemonLabel(daemon) : (parts?.host ?? '—')}
+                    {daemon && (
+                        <>
+                            {' '}
+                            <span className="text-xs text-color-secondary">({daemon.ip})</span>
+                        </>
+                    )}
+                </Row>
                 <Row label="Location">{r ? (r.location ?? 'unreachable') : '—'}</Row>
                 <Row label="Category">{r?.category ?? '—'}</Row>
                 <ProblemRow problem={r?.problem} />
@@ -82,10 +135,16 @@ function FlowPanel({ flow, catalog, selection, onUpdateNode, onUpdateEdge, onDel
                 <Row label="Events">
                     {r?.events?.length
                         ? r.events.map((ev) => (
-                            <div key={ev} className="text-sm">
-                                {ev}{r.eventTypes[ev] && <> (<TypeName type={r.eventTypes[ev]} />)</>}
-                            </div>
-                        ))
+                              <div key={ev} className="text-sm">
+                                  {ev}
+                                  {r.eventTypes[ev] && (
+                                      <>
+                                          {' '}
+                                          (<TypeName type={r.eventTypes[ev]} />)
+                                      </>
+                                  )}
+                              </div>
+                          ))
                         : '—'}
                 </Row>
             </>
@@ -103,14 +162,21 @@ function FlowPanel({ flow, catalog, selection, onUpdateNode, onUpdateEdge, onDel
                 </div>
                 {edge.kind === 'output' ? (
                     <Row label="Timeout">
-                        <InputText value={edge.timeout} placeholder="1s" className="w-full"
-                            onChange={(e) => onUpdateEdge(edge.id, { timeout: e.target.value.trim() })} />
+                        <InputText
+                            value={edge.timeout}
+                            placeholder="1s"
+                            className="w-full"
+                            onChange={(e) => onUpdateEdge(edge.id, { timeout: e.target.value.trim() })}
+                        />
                     </Row>
                 ) : (
                     <Row label="Event">
-                        <Dropdown value={edge.event} className="w-full"
+                        <Dropdown
+                            value={edge.event}
+                            className="w-full"
                             options={[...new Set([edge.event, ...(resolution(source)?.events ?? [])])]}
-                            onChange={(e) => onUpdateEdge(edge.id, { event: e.value })} />
+                            onChange={(e) => onUpdateEdge(edge.id, { event: e.value })}
+                        />
                     </Row>
                 )}
             </>

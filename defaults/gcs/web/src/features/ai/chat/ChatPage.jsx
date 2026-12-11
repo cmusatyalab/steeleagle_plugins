@@ -47,11 +47,7 @@ function ChatPage({ active, onApplyArtifact, getPlanningContext }) {
                             onClear={clearActive}
                             canClear={canClear}
                         />
-                        <MessageList
-                            messages={messages}
-                            onApply={onApplyArtifact}
-                            onSuggestion={sendMessage}
-                        />
+                        <MessageList messages={messages} onApply={onApplyArtifact} onSuggestion={sendMessage} />
                         <ChatComposer
                             onSend={sendMessage}
                             onStop={stopResponding}

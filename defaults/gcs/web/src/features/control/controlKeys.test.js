@@ -8,7 +8,10 @@ const pressed = (...indices) => Object.fromEntries(indices.map((i) => [i, { pres
 
 describe('keyActions', () => {
     it('holds and takes manual control on Escape, manual or not', () => {
-        const want = [{ type: 'command', body: { hold: true } }, { type: 'manual', on: true }];
+        const want = [
+            { type: 'command', body: { hold: true } },
+            { type: 'manual', on: true },
+        ];
         expect(keyActions(key('Escape'), off)).toEqual(want);
         expect(keyActions(key('Escape'), settings)).toEqual(want);
     });
@@ -43,15 +46,22 @@ describe('keyActions', () => {
 describe('gamepadActions', () => {
     it('turns manual control off on Back and holds on Start, manual or not', () => {
         expect(gamepadActions(pressed(8), off)).toEqual([{ type: 'manual', on: false }]);
-        expect(gamepadActions(pressed(9), off)).toEqual([{ type: 'command', body: { hold: true } }, { type: 'manual', on: true }]);
+        expect(gamepadActions(pressed(9), off)).toEqual([
+            { type: 'command', body: { hold: true } },
+            { type: 'manual', on: true },
+        ]);
     });
 
     it('maps the manual control buttons', () => {
         expect(gamepadActions(pressed(3), settings)).toEqual([{ type: 'command', body: { takeoff: 4 } }]);
         expect(gamepadActions(pressed(0), settings)).toEqual([{ type: 'command', body: { land: true } }]);
         expect(gamepadActions(pressed(4), settings)).toEqual([{ type: 'command', body: { rth: true } }]);
-        expect(gamepadActions(pressed(12), settings)).toEqual([{ type: 'gimbal', body: { pitch: 15, yaw: 0, roll: 0 } }]);
-        expect(gamepadActions(pressed(13), settings)).toEqual([{ type: 'gimbal', body: { pitch: -15, yaw: 0, roll: 0 } }]);
+        expect(gamepadActions(pressed(12), settings)).toEqual([
+            { type: 'gimbal', body: { pitch: 15, yaw: 0, roll: 0 } },
+        ]);
+        expect(gamepadActions(pressed(13), settings)).toEqual([
+            { type: 'gimbal', body: { pitch: -15, yaw: 0, roll: 0 } },
+        ]);
     });
 
     it('ignores the manual control buttons without manual control, and unpressed buttons', () => {

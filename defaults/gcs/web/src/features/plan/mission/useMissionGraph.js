@@ -12,7 +12,9 @@ import { bfsLayout, edgeAppearance } from './layout.js';
 
 // Ids of new nodes: past every id restored from the draft
 let nodeIdCounter = 1;
-export function nextNodeId() { return `node-${nodeIdCounter++}`; }
+export function nextNodeId() {
+    return `node-${nodeIdCounter++}`;
+}
 
 export function useMissionGraph(schema) {
     const [panelNodeId, setPanelNodeId] = useState(null);
@@ -21,14 +23,15 @@ export function useMissionGraph(schema) {
     // A draft is hydrated before any schema has loaded (current null); the
     // schema effect below fills it in.
     const schemaRef = useRef(null);
-    const hydrateNodes = (ns, current) => ns.map(n => ({
-        ...n,
-        data: {
-            ...n.data,
-            schema: current?.actions[n.data.type_name],
-            onOpenPanel: () => setPanelNodeId(n.id),
-        },
-    }));
+    const hydrateNodes = (ns, current) =>
+        ns.map((n) => ({
+            ...n,
+            data: {
+                ...n.data,
+                schema: current?.actions[n.data.type_name],
+                onOpenPanel: () => setPanelNodeId(n.id),
+            },
+        }));
     const [missionDraft] = useState(() => {
         const draft = loadMissionDraft();
         nodeIdCounter = Math.max(nodeIdCounter, highestNodeNumber(draft.nodes) + 1);
@@ -44,19 +47,21 @@ export function useMissionGraph(schema) {
     const futureRef = useRef([]);
     const [canUndo, setCanUndo] = useState(false);
     const [canRedo, setCanRedo] = useState(false);
-    useEffect(() => { schemaRef.current = schema; }, [schema]);
+    useEffect(() => {
+        schemaRef.current = schema;
+    }, [schema]);
     // The schema follows the vehicle's driver cap; nodes keep their own copy
     // of their type's schema, so refresh it.
     useEffect(() => {
         // Nodes are React Flow's state, which it changes too, so the schema
         // is copied in when it changes rather than derived during render
         // eslint-disable-next-line react-hooks/set-state-in-effect
-        setNodes(ns => ns.map(n => ({ ...n, data: { ...n.data, schema: schema.actions[n.data.type_name] } })));
+        setNodes((ns) => ns.map((n) => ({ ...n, data: { ...n.data, schema: schema.actions[n.data.type_name] } })));
     }, [schema]);
 
     function snapshotCurrent() {
         return {
-            nodes: nodes.map(n => ({
+            nodes: nodes.map((n) => ({
                 id: n.id,
                 type: n.type,
                 position: n.position,
@@ -111,13 +116,23 @@ export function useMissionGraph(schema) {
     // Stable keyboard handler via refs so it doesn't re-register on every render
     const undoRef = useRef(undo);
     const redoRef = useRef(redo);
-    useEffect(() => { undoRef.current = undo; });
-    useEffect(() => { redoRef.current = redo; });
+    useEffect(() => {
+        undoRef.current = undo;
+    });
+    useEffect(() => {
+        redoRef.current = redo;
+    });
     useEffect(() => {
         function onKeyDown(e) {
             if (!(e.ctrlKey || e.metaKey)) return;
-            if (e.key === 'z' && !e.shiftKey) { e.preventDefault(); undoRef.current(); }
-            if (e.key === 'y' || (e.key === 'z' && e.shiftKey)) { e.preventDefault(); redoRef.current(); }
+            if (e.key === 'z' && !e.shiftKey) {
+                e.preventDefault();
+                undoRef.current();
+            }
+            if (e.key === 'y' || (e.key === 'z' && e.shiftKey)) {
+                e.preventDefault();
+                redoRef.current();
+            }
         }
         window.addEventListener('keydown', onKeyDown);
         return () => window.removeEventListener('keydown', onKeyDown);
@@ -134,47 +149,51 @@ export function useMissionGraph(schema) {
         return () => clearTimeout(timer);
     }, [nodes, edges, eventInstances, startNodeId, features]);
     useEffect(() => {
-        const flush = () => { if (missionDraftRef.current) saveMissionDraft(missionDraftRef.current); };
+        const flush = () => {
+            if (missionDraftRef.current) saveMissionDraft(missionDraftRef.current);
+        };
         window.addEventListener('pagehide', flush);
         return () => window.removeEventListener('pagehide', flush);
     }, []);
 
     function highlightErrorNodes(errors) {
-        const errorIds = new Set(errors.map(e => e.node_id));
-        setNodes(ns => ns.map(n => ({
-            ...n,
-            data: { ...n.data, _hasError: errorIds.has(n.data.instance_id) },
-        })));
+        const errorIds = new Set(errors.map((e) => e.node_id));
+        setNodes((ns) =>
+            ns.map((n) => ({
+                ...n,
+                data: { ...n.data, _hasError: errorIds.has(n.data.instance_id) },
+            })),
+        );
     }
 
     function clearErrorNodes() {
-        setNodes(ns => ns.map(n => ({ ...n, data: { ...n.data, _hasError: false } })));
+        setNodes((ns) => ns.map((n) => ({ ...n, data: { ...n.data, _hasError: false } })));
     }
 
     function updateNodeParams(nodeId, params) {
         pushSnapshot();
-        setNodes(ns => ns.map(n => n.id === nodeId ? { ...n, data: { ...n.data, params } } : n));
+        setNodes((ns) => ns.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, params } } : n)));
     }
 
     function updateNodeId(nodeId, newId) {
         pushSnapshot();
-        setNodes(ns => ns.map(n => n.id === nodeId ? { ...n, data: { ...n.data, instance_id: newId } } : n));
+        setNodes((ns) => ns.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, instance_id: newId } } : n)));
     }
 
     function updateEventParams(instanceId, params) {
         pushSnapshot();
-        setEventInstances(evs => evs.map(ev => ev.instance_id === instanceId ? { ...ev, params } : ev));
+        setEventInstances((evs) => evs.map((ev) => (ev.instance_id === instanceId ? { ...ev, params } : ev)));
     }
 
     function deleteEdge(edgeId) {
         pushSnapshot();
-        setEdges(es => es.filter(e => e.id !== edgeId));
+        setEdges((es) => es.filter((e) => e.id !== edgeId));
     }
 
     function deleteNodeById(nodeId) {
         pushSnapshot();
-        setNodes(ns => ns.filter(n => n.id !== nodeId));
-        setEdges(es => es.filter(e => e.source !== nodeId && e.target !== nodeId));
+        setNodes((ns) => ns.filter((n) => n.id !== nodeId));
+        setEdges((es) => es.filter((e) => e.source !== nodeId && e.target !== nodeId));
         if (startNodeId === nodeId) setStartNodeId(null);
         setPanelNodeId(null);
     }
@@ -196,7 +215,7 @@ export function useMissionGraph(schema) {
         pushSnapshot();
 
         // Use instance_id as the React Flow node id for simplicity
-        const rfNodes = parsed.nodes.map(n => ({
+        const rfNodes = parsed.nodes.map((n) => ({
             id: n.instance_id,
             type: 'taskNode',
             position: { x: 0, y: 0 },
@@ -210,7 +229,7 @@ export function useMissionGraph(schema) {
             },
         }));
 
-        const rfEdges = parsed.edges.map(e => {
+        const rfEdges = parsed.edges.map((e) => {
             const isSelfLoop = e.source === e.target;
             const evId = e.event_id;
             return {
@@ -224,21 +243,44 @@ export function useMissionGraph(schema) {
             };
         });
 
-        const nodeIds = rfNodes.map(n => n.id);
+        const nodeIds = rfNodes.map((n) => n.id);
         const positions = bfsLayout(nodeIds, parsed.start_id, parsed.edges);
-        rfNodes.forEach(n => { n.position = positions[n.id] || { x: 0, y: 0 }; });
+        rfNodes.forEach((n) => {
+            n.position = positions[n.id] || { x: 0, y: 0 };
+        });
 
         setNodes(rfNodes);
         setEdges(rfEdges);
         setEventInstances(parsed.events);
-        setStartNodeId(parsed.start_id ?? (rfNodes[0]?.id ?? null));
+        setStartNodeId(parsed.start_id ?? rfNodes[0]?.id ?? null);
     }
 
     return {
-        nodes, setNodes, edges, setEdges, eventInstances, setEventInstances, startNodeId, setStartNodeId,
-        features, setFeatures, panelNodeId, setPanelNodeId,
-        canUndo, canRedo, undo, redo, pushSnapshot,
-        loadFromParsed, newMission, highlightErrorNodes, clearErrorNodes,
-        updateNodeParams, updateNodeId, updateEventParams, deleteEdge, deleteNodeById,
+        nodes,
+        setNodes,
+        edges,
+        setEdges,
+        eventInstances,
+        setEventInstances,
+        startNodeId,
+        setStartNodeId,
+        features,
+        setFeatures,
+        panelNodeId,
+        setPanelNodeId,
+        canUndo,
+        canRedo,
+        undo,
+        redo,
+        pushSnapshot,
+        loadFromParsed,
+        newMission,
+        highlightErrorNodes,
+        clearErrorNodes,
+        updateNodeParams,
+        updateNodeId,
+        updateEventParams,
+        deleteEdge,
+        deleteNodeById,
     };
 }

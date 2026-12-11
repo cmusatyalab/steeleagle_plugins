@@ -11,8 +11,16 @@ const MIN_OPACITY = 0.35;
 // Distinct colours for classes, readable on both the streets and satellite
 // styles.
 const PALETTE = [
-    '#e57373', '#ffb74d', '#81c784', '#64b5f6', '#ba68c8',
-    '#4dd0e1', '#f06292', '#aed581', '#ffd54f', '#9575cd',
+    '#e57373',
+    '#ffb74d',
+    '#81c784',
+    '#64b5f6',
+    '#ba68c8',
+    '#4dd0e1',
+    '#f06292',
+    '#aed581',
+    '#ffd54f',
+    '#9575cd',
 ];
 
 // The colour of a class: always the same for the same class.
@@ -38,7 +46,10 @@ export function relativeTime(s) {
 }
 
 function escapeHTML(text) {
-    return String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+    return String(text).replace(
+        /[&<>"']/g,
+        (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+    );
 }
 
 // The hover card of a pin, as HTML; every value is escaped, since classes

@@ -3,7 +3,15 @@
 // React Flow state is re-derived from it, carrying over only what React
 // Flow measures itself (node sizes, drag state). Kept free of React and
 // @xyflow imports so it runs under vitest's node environment.
-import { daemonLabel, findVehicle, isEngineProducer, resolveHost, resolveNode, shortType, splitTemplateName } from './flowCatalog.js';
+import {
+    daemonLabel,
+    findVehicle,
+    isEngineProducer,
+    resolveHost,
+    resolveNode,
+    shortType,
+    splitTemplateName,
+} from './flowCatalog.js';
 import { forwardedTypes, nodeLabel, removeEdge, removeNode, streamChoices, updateNode } from './flowModel.js';
 
 export const ERROR_COLOR = '#ff4444';
@@ -136,7 +144,8 @@ export function mergeNodes(prev, next) {
 export function applyFlowNodeChanges(flow, changes) {
     let next = flow;
     for (const change of changes) {
-        if (change.type === 'position' && change.position) next = updateNode(next, change.id, { position: change.position });
+        if (change.type === 'position' && change.position)
+            next = updateNode(next, change.id, { position: change.position });
         else if (change.type === 'remove') next = removeNode(next, change.id);
     }
     return next;
@@ -165,9 +174,10 @@ export function nodeBorderColor({ errors, warnings, resolution }) {
 export function statusText(resolution, forwarded = null) {
     if (!resolution) return 'loading…';
     if (!resolution.resolved) return `unresolved: ${resolution.reason}`;
-    const text = forwarded === null
-        ? `out: ${shortType(resolution.output)}`
-        : `fwd: ${forwarded.length ? forwarded.map(shortType).join(', ') : '—'}`;
+    const text =
+        forwarded === null
+            ? `out: ${shortType(resolution.output)}`
+            : `fwd: ${forwarded.length ? forwarded.map(shortType).join(', ') : '—'}`;
     return `${text}${resolution.typed ? '' : ' (untyped)'}`;
 }
 
@@ -176,14 +186,22 @@ export function statusText(resolution, forwarded = null) {
 export function legendEntries(flow, catalog) {
     const vehicle = catalog && flow.vehicle ? findVehicle(catalog, flow.vehicle) : null;
     if (!vehicle?.streams.some((s) => s.primary)) return [];
-    return [{ symbol: '★', text: 'Primary camera: only one per flow, since primary cameras cannot stream at the same time' }];
+    return [
+        {
+            symbol: '★',
+            text: 'Primary camera: only one per flow, since primary cameras cannot stream at the same time',
+        },
+    ];
 }
 
 // A palette engine item's tooltip, from its catalog entry.
 export function paletteTitle(engine) {
-    const forwards = !engine.forwards || engine.forwards === '*' ? 'forwards what it accepts'
-        : engine.accepts.includes(engine.forwards) ? `forwards ${shortType(engine.forwards)}`
-        : `converts to ${shortType(engine.forwards)}`;
+    const forwards =
+        !engine.forwards || engine.forwards === '*'
+            ? 'forwards what it accepts'
+            : engine.accepts.includes(engine.forwards)
+              ? `forwards ${shortType(engine.forwards)}`
+              : `converts to ${shortType(engine.forwards)}`;
     const text = `accepts ${engine.accepts.map(shortType).join(', ')} · ${forwards} · events: ${engine.events.map((e) => e.label).join(', ')}`;
     return engine.problem ? `${text} · ${engine.problem}` : text;
 }

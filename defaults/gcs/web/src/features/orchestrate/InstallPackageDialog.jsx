@@ -24,14 +24,29 @@ function InstallPackageDialog({ daemon, onHide, onInstalled }) {
     const footer = (
         <div className="flex justify-content-end gap-2">
             <Button label="Cancel" text onClick={onHide} disabled={busy} />
-            <Button label={busy ? 'Installing...' : 'Install'} icon="pi pi-download" onClick={install} disabled={busy || !uri.trim()} loading={busy} />
+            <Button
+                label={busy ? 'Installing...' : 'Install'}
+                icon="pi pi-download"
+                onClick={install}
+                disabled={busy || !uri.trim()}
+                loading={busy}
+            />
         </div>
     );
 
     return (
-        <Dialog header="Install Package" visible onHide={busy ? () => {} : onHide} footer={footer} style={{ width: 'min(40rem, 95vw)' }} modal>
+        <Dialog
+            header="Install Package"
+            visible
+            onHide={busy ? () => {} : onHide}
+            footer={footer}
+            style={{ width: 'min(40rem, 95vw)' }}
+            modal
+        >
             <div className="flex flex-column gap-2">
-                <label htmlFor="package-uri" className="text-sm">Package URI</label>
+                <label htmlFor="package-uri" className="text-sm">
+                    Package URI
+                </label>
                 <InputText
                     id="package-uri"
                     value={uri}
@@ -42,8 +57,8 @@ function InstallPackageDialog({ daemon, onHide, onInstalled }) {
                     autoFocus
                 />
                 <small className="text-color-secondary">
-                    For example https://github.com/cmusatyalab/steeleagle_plugins//defaults/h264@v4_backend_rework. The daemon downloads it now
-                    and uses it from its next restart.
+                    For example https://github.com/cmusatyalab/steeleagle_plugins//defaults/h264@v4_backend_rework. The
+                    daemon downloads it now and uses it from its next restart.
                 </small>
                 {error && <Message severity="error" text={error} className="w-full" />}
             </div>

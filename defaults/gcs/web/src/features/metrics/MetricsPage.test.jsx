@@ -17,11 +17,27 @@ class FakeResizeObserver {
 const VEHICLE = '100.101.84.40.fake-drone';
 
 const okView = {
-    vehicle: VEHICLE, window: '1m', state: 'ok',
+    vehicle: VEHICLE,
+    window: '1m',
+    state: 'ok',
     nodes: [
         { id: 'rgb', kind: 'producer', label: 'rgb', host: 'fermi', metrics: null, bottleneck: false },
-        { id: 'enc', kind: 'engine', label: 'encoder', host: 'fermi', bottleneck: true,
-          metrics: { mean_seconds: 0.059, p50_seconds: 0.082, p95_seconds: 0.093, wait_seconds: 0.018, inputs_per_second: 12.2, skipped_share: 0.59, busy_fraction: 0.98 } },
+        {
+            id: 'enc',
+            kind: 'engine',
+            label: 'encoder',
+            host: 'fermi',
+            bottleneck: true,
+            metrics: {
+                mean_seconds: 0.059,
+                p50_seconds: 0.082,
+                p95_seconds: 0.093,
+                wait_seconds: 0.018,
+                inputs_per_second: 12.2,
+                skipped_share: 0.59,
+                busy_fraction: 0.98,
+            },
+        },
     ],
     edges: [{ from: 'rgb', to: 'enc' }],
     end_to_end: { mean_seconds: 0.151, p50_seconds: 0.144, p95_seconds: 0.181 },
@@ -69,7 +85,7 @@ describe('MetricsPage', () => {
         expect(container.textContent).toContain('p50 ≈144 ms');
     });
 
-    it('shows each engine\'s mean, with its estimated median and p95 on hover', async () => {
+    it("shows each engine's mean, with its estimated median and p95 on hover", async () => {
         respondWith(okView);
 
         const { container } = await render();
@@ -78,8 +94,13 @@ describe('MetricsPage', () => {
     });
 
     it('shows the flow and a message when Prometheus is unreachable', async () => {
-        respondWith({ ...okView, state: 'prometheus_unreachable', detail: 'connection refused', end_to_end: null,
-            nodes: okView.nodes.map((n) => ({ ...n, metrics: null, bottleneck: false })) });
+        respondWith({
+            ...okView,
+            state: 'prometheus_unreachable',
+            detail: 'connection refused',
+            end_to_end: null,
+            nodes: okView.nodes.map((n) => ({ ...n, metrics: null, bottleneck: false })),
+        });
 
         const { container } = await render();
 
@@ -100,7 +121,9 @@ describe('MetricsPage', () => {
         respondWith(okView);
         const { container } = await render();
 
-        const fiveMinutes = [...container.querySelectorAll('[role="button"], button')].find((b) => b.textContent.trim() === '5m');
+        const fiveMinutes = [...container.querySelectorAll('[role="button"], button')].find(
+            (b) => b.textContent.trim() === '5m',
+        );
         await act(async () => fiveMinutes.click());
         await act(async () => {});
 
@@ -145,7 +168,9 @@ describe('MetricsPage', () => {
         const { container, rerender } = await render();
         expect(container.textContent).toContain('encoder');
 
-        globalThis.fetch = vi.fn(async () => { throw new TypeError('Failed to fetch'); });
+        globalThis.fetch = vi.fn(async () => {
+            throw new TypeError('Failed to fetch');
+        });
         await rerender({ vehicles: [{ name: '100.101.84.41.other-drone' }] });
 
         expect(container.textContent).not.toContain('encoder');

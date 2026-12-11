@@ -25,7 +25,13 @@ import { useMissionGraph } from './mission/useMissionGraph.js';
 import { useMissionActions } from './mission/useMissionActions.js';
 import { useDslPreview } from './useDslPreview.js';
 import { useToast } from '../../shared/toast.jsx';
-import { OLD_VERSION_MESSAGE, emptyFlow, parseFlowJson, serializeFlow, templateIfValid } from '../../shared/flows/flowModel.js';
+import {
+    OLD_VERSION_MESSAGE,
+    emptyFlow,
+    parseFlowJson,
+    serializeFlow,
+    templateIfValid,
+} from '../../shared/flows/flowModel.js';
 
 const FLOW_DRAFT_KEY = 'steeleagle-flow-draft';
 
@@ -67,7 +73,12 @@ function PlanPage({ theme, vehicles = [], squadList, uploadState, setUploadState
     const dslFlow = useMemo(() => templateIfValid(flow, catalog), [flow, catalog]);
     const dsl = useDslPreview(graph, dslFlow);
     const actions = useMissionActions({
-        graph, flow, catalog, dslFlow, uploadState, setUploadState,
+        graph,
+        flow,
+        catalog,
+        dslFlow,
+        uploadState,
+        setUploadState,
         onCanvasReplaced: dsl.discard,
         onShowMission: () => setActiveIndex(TABS.indexOf('mission')),
     });
@@ -87,14 +98,28 @@ function PlanPage({ theme, vehicles = [], squadList, uploadState, setUploadState
         <TabView renderActiveOnly={false} activeIndex={activeIndex} onTabChange={(e) => setActiveIndex(e.index)}>
             <TabPanel header="Mission Builder" leftIcon="pi pi-share-alt mr-2" headerClassName="mr-2">
                 <MissionBuilderTab
-                    graph={graph} actions={actions} schema={schema} setSchema={setSchema}
-                    flow={flow} setFlow={setFlow} catalog={catalog}
-                    vehicles={vehicles} squadList={squadList} theme={theme} active={shown('mission')}
+                    graph={graph}
+                    actions={actions}
+                    schema={schema}
+                    setSchema={setSchema}
+                    flow={flow}
+                    setFlow={setFlow}
+                    catalog={catalog}
+                    vehicles={vehicles}
+                    squadList={squadList}
+                    theme={theme}
+                    active={shown('mission')}
                 />
             </TabPanel>
             <TabPanel header="Flow Builder" leftIcon="pi pi-sitemap mr-2" headerClassName="mr-2">
-                <FlowBuilder theme={theme} active={shown('flow')}
-                    flow={flow} setFlow={setFlow} catalog={catalog} setCatalog={setCatalog} />
+                <FlowBuilder
+                    theme={theme}
+                    active={shown('flow')}
+                    flow={flow}
+                    setFlow={setFlow}
+                    catalog={catalog}
+                    setCatalog={setCatalog}
+                />
             </TabPanel>
             <TabPanel header="Map" leftIcon="pi pi-map mr-2" headerClassName="mr-2">
                 <div style={{ height: 'calc(100vh - 180px)' }}>
@@ -102,15 +127,27 @@ function PlanPage({ theme, vehicles = [], squadList, uploadState, setUploadState
                 </div>
             </TabPanel>
             <TabPanel header="DSL" leftIcon="pi pi-code mr-2" headerClassName="mr-2">
-                <DslTab dsl={dsl} hasNodes={graph.nodes.length > 0}
-                    onExport={actions.exportDsl} onApply={actions.applyDsl} applying={actions.applyingDsl} />
+                <DslTab
+                    dsl={dsl}
+                    hasNodes={graph.nodes.length > 0}
+                    onExport={actions.exportDsl}
+                    onApply={actions.applyDsl}
+                    applying={actions.applyingDsl}
+                />
             </TabPanel>
             <TabPanel header="Chat" leftIcon="pi pi-comments mr-2" headerClassName="mr-2">
-                <ChatPage active={shown('chat')} onApplyArtifact={actions.applyAIArtifact} getPlanningContext={actions.getAIPlanningContext} />
+                <ChatPage
+                    active={shown('chat')}
+                    onApplyArtifact={actions.applyAIArtifact}
+                    getPlanningContext={actions.getAIPlanningContext}
+                />
             </TabPanel>
             <TabPanel header="Inferred Mission" leftIcon="pi pi-video mr-2" headerClassName="mr-2">
-                <InferredMissionPage activeTab={shown('inferred')} onApplyArtifact={actions.applyAIArtifact}
-                    getPlanningContext={actions.getAIPlanningContext} />
+                <InferredMissionPage
+                    activeTab={shown('inferred')}
+                    onApplyArtifact={actions.applyAIArtifact}
+                    getPlanningContext={actions.getAIPlanningContext}
+                />
             </TabPanel>
         </TabView>
     );

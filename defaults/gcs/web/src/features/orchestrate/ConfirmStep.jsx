@@ -13,25 +13,36 @@ function ConfirmStep({ editor }) {
         <div className="flex flex-column gap-3">
             <Message severity="warn" text={restartWarning({ own: loaded.own })} className="w-full" />
             {confirm.blocking && (
-                <Message severity="error" className="w-full" text={`This can't be applied to the GCS's own daemon: it would take the GCS down with it. ${confirm.warnings.join('; ')}`} />
+                <Message
+                    severity="error"
+                    className="w-full"
+                    text={`This can't be applied to the GCS's own daemon: it would take the GCS down with it. ${confirm.warnings.join('; ')}`}
+                />
             )}
-            {!confirm.blocking && confirm.warnings.map((w) => <Message key={w} severity="warn" text={w} className="w-full" />)}
-            {Object.values(guard.fieldWarnings).filter((w, i, a) => a.indexOf(w) === i).map((w) => (
-                <Message key={w} severity="warn" text={w} className="w-full" />
-            ))}
+            {!confirm.blocking &&
+                confirm.warnings.map((w) => <Message key={w} severity="warn" text={w} className="w-full" />)}
+            {Object.values(guard.fieldWarnings)
+                .filter((w, i, a) => a.indexOf(w) === i)
+                .map((w) => (
+                    <Message key={w} severity="warn" text={w} className="w-full" />
+                ))}
             {confirm.confirmations.map((c, i) => (
                 <div key={c} className="flex align-items-center gap-2">
                     <Checkbox
                         inputId={`confirm-${i}`}
                         checked={ticked.has(i)}
-                        onChange={(e) => setTicked((prev) => {
-                            const next = new Set(prev);
-                            if (e.checked) next.add(i);
-                            else next.delete(i);
-                            return next;
-                        })}
+                        onChange={(e) =>
+                            setTicked((prev) => {
+                                const next = new Set(prev);
+                                if (e.checked) next.add(i);
+                                else next.delete(i);
+                                return next;
+                            })
+                        }
                     />
-                    <label htmlFor={`confirm-${i}`} className="text-sm">{c}</label>
+                    <label htmlFor={`confirm-${i}`} className="text-sm">
+                        {c}
+                    </label>
                 </div>
             ))}
         </div>

@@ -1,17 +1,27 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { pickVideoProducer, connectVideo, createVideoSession, startStreamMonitor, parseResultMessage } from './webrtcVideo.js';
+import {
+    pickVideoProducer,
+    connectVideo,
+    createVideoSession,
+    startStreamMonitor,
+    parseResultMessage,
+} from './webrtcVideo.js';
 
 class FakeDC {
     constructor() {
         this.readyState = 'connecting';
         this.sent = [];
     }
-    send(data) { this.sent.push(JSON.parse(data)); }
+    send(data) {
+        this.sent.push(JSON.parse(data));
+    }
     open() {
         this.readyState = 'open';
         if (this.onopen) this.onopen();
     }
-    receive(data) { if (this.onmessage) this.onmessage({ data }); }
+    receive(data) {
+        if (this.onmessage) this.onmessage({ data });
+    }
 }
 
 class FakePC {
@@ -27,13 +37,17 @@ class FakePC {
         this.stream = { id: `stream-${FakePC.instances.length}` };
         FakePC.instances.push(this);
     }
-    addTransceiver(kind, init) { this.transceivers.push({ kind, init }); }
+    addTransceiver(kind, init) {
+        this.transceivers.push({ kind, init });
+    }
     createDataChannel(label) {
         this.channels.push(label);
         this.dc = new FakeDC();
         return this.dc;
     }
-    async createOffer() { return { type: 'offer', sdp: 'fake offer sdp' }; }
+    async createOffer() {
+        return { type: 'offer', sdp: 'fake offer sdp' };
+    }
     async setLocalDescription(d) {
         this.localDescription = d;
         this.iceGatheringState = 'complete';
@@ -42,16 +56,30 @@ class FakePC {
         this.remote = d;
         if (this.ontrack) this.ontrack({ streams: [this.stream] });
     }
-    addEventListener(name, fn) { (this.listeners[name] ||= []).push(fn); }
-    removeEventListener(name, fn) { this.listeners[name] = (this.listeners[name] || []).filter(f => f !== fn); }
-    fire(name) { (this.listeners[name] || []).forEach(f => f()); }
-    close() { this.closed = true; }
+    addEventListener(name, fn) {
+        (this.listeners[name] ||= []).push(fn);
+    }
+    removeEventListener(name, fn) {
+        this.listeners[name] = (this.listeners[name] || []).filter((f) => f !== fn);
+    }
+    fire(name) {
+        (this.listeners[name] || []).forEach((f) => f());
+    }
+    close() {
+        this.closed = true;
+    }
 }
 
 const okFetch = () => vi.fn(async () => ({ ok: true, json: async () => ({ type: 'answer', sdp: 'answer sdp' }) }));
 
-beforeEach(() => { vi.stubGlobal('window', { location: { protocol: 'http:', host: 'gcs.example:8002' } }); });
-afterEach(() => { FakePC.instances = []; vi.useRealTimers(); vi.unstubAllGlobals(); });
+beforeEach(() => {
+    vi.stubGlobal('window', { location: { protocol: 'http:', host: 'gcs.example:8002' } });
+});
+afterEach(() => {
+    FakePC.instances = [];
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+});
 
 describe('pickVideoProducer', () => {
     const s = (producer, vehicle, kind, last_seen) => ({ producer, vehicle, kind, last_seen, viewers: 0 });
@@ -79,7 +107,9 @@ describe('connectVideo', () => {
     it('posts the offer and applies the answer', async () => {
         const fetchImpl = okFetch();
         const { pc, stream } = await connectVideo({
-            producer: '100.64.1.5.cassowary.front', fetchImpl, PeerConnection: FakePC,
+            producer: '100.64.1.5.cassowary.front',
+            fetchImpl,
+            PeerConnection: FakePC,
         });
         const [url, init] = fetchImpl.mock.calls[0];
         expect(url).toContain('/api/webrtc/offer');
@@ -93,28 +123,40 @@ describe('connectVideo', () => {
 
     it('rejects on HTTP error and closes the connection', async () => {
         const fetchImpl = vi.fn(async () => ({ ok: false, status: 400, text: async () => 'invalid offer' }));
-        await expect(connectVideo({ producer: 'p', fetchImpl, PeerConnection: FakePC })).rejects.toThrow(/invalid offer/);
+        await expect(connectVideo({ producer: 'p', fetchImpl, PeerConnection: FakePC })).rejects.toThrow(
+            /invalid offer/,
+        );
         expect(FakePC.instances[0].closed).toBe(true);
     });
 
     it("rejects with the server's detail when the error is JSON", async () => {
-        const fetchImpl = vi.fn(async () => ({ ok: false, status: 400, text: async () => '{"detail":"invalid offer: x"}\n' }));
-        await expect(connectVideo({ producer: 'p', fetchImpl, PeerConnection: FakePC })).rejects.toThrow(/^invalid offer: x$/);
+        const fetchImpl = vi.fn(async () => ({
+            ok: false,
+            status: 400,
+            text: async () => '{"detail":"invalid offer: x"}\n',
+        }));
+        await expect(connectVideo({ producer: 'p', fetchImpl, PeerConnection: FakePC })).rejects.toThrow(
+            /^invalid offer: x$/,
+        );
         expect(FakePC.instances[0].closed).toBe(true);
     });
 
     it('rejects with the status when the error has no body', async () => {
         const fetchImpl = vi.fn(async () => ({ ok: false, status: 503, text: async () => '' }));
-        await expect(connectVideo({ producer: 'p', fetchImpl, PeerConnection: FakePC })).rejects.toThrow(/^HTTP error! status: 503$/);
+        await expect(connectVideo({ producer: 'p', fetchImpl, PeerConnection: FakePC })).rejects.toThrow(
+            /^HTTP error! status: 503$/,
+        );
     });
 
     it('waits for ICE gathering to complete', async () => {
         class SlowPC extends FakePC {
-            async setLocalDescription(d) { this.localDescription = d; }
+            async setLocalDescription(d) {
+                this.localDescription = d;
+            }
         }
         const fetchImpl = okFetch();
         const p = connectVideo({ producer: 'p', fetchImpl, PeerConnection: SlowPC });
-        await new Promise(r => setTimeout(r, 5));
+        await new Promise((r) => setTimeout(r, 5));
         expect(fetchImpl).not.toHaveBeenCalled();
         const pc = FakePC.instances[0];
         pc.iceGatheringState = 'complete';
@@ -129,35 +171,42 @@ describe('createVideoSession', () => {
         let releaseA;
         const fetchImpl = vi.fn(async (url, init) => {
             const body = JSON.parse(init.body);
-            if (body.video[0] === 'A') await new Promise(r => { releaseA = r; });
+            if (body.video[0] === 'A')
+                await new Promise((r) => {
+                    releaseA = r;
+                });
             return { ok: true, json: async () => ({ type: 'answer', sdp: 'x' }) };
         });
         const changes = [];
-        const session = createVideoSession({ fetchImpl, PeerConnection: FakePC, onChange: c => changes.push(c) });
+        const session = createVideoSession({ fetchImpl, PeerConnection: FakePC, onChange: (c) => changes.push(c) });
         session.switchTo('A');
-        await new Promise(r => setTimeout(r, 5));
+        await new Promise((r) => setTimeout(r, 5));
         session.switchTo('B');
-        await new Promise(r => setTimeout(r, 5));
+        await new Promise((r) => setTimeout(r, 5));
         const [pcA, pcB] = FakePC.instances;
         expect(pcA.closed).toBe(true);
         releaseA();
-        await new Promise(r => setTimeout(r, 5));
+        await new Promise((r) => setTimeout(r, 5));
         expect(pcB.closed).toBe(false);
-        expect(changes.some(c => c.stream === pcA.stream)).toBe(false);
+        expect(changes.some((c) => c.stream === pcA.stream)).toBe(false);
         expect(changes[changes.length - 1]).toEqual({ stream: pcB.stream, status: 'live', error: null });
     });
 
     it('switchTo(null) closes and goes idle; close() closes', async () => {
         const changes = [];
-        const session = createVideoSession({ fetchImpl: okFetch(), PeerConnection: FakePC, onChange: c => changes.push(c) });
+        const session = createVideoSession({
+            fetchImpl: okFetch(),
+            PeerConnection: FakePC,
+            onChange: (c) => changes.push(c),
+        });
         session.switchTo('A');
-        await new Promise(r => setTimeout(r, 5));
+        await new Promise((r) => setTimeout(r, 5));
         session.switchTo(null);
         expect(FakePC.instances[0].closed).toBe(true);
         expect(changes[changes.length - 1].status).toBe('idle');
         expect(changes[changes.length - 1].stream).toBeNull();
         session.switchTo('A');
-        await new Promise(r => setTimeout(r, 5));
+        await new Promise((r) => setTimeout(r, 5));
         session.close();
         expect(FakePC.instances[1].closed).toBe(true);
     });
@@ -165,7 +214,11 @@ describe('createVideoSession', () => {
     it('reconnects 2s after the connection fails, and not after close', async () => {
         vi.useFakeTimers();
         const changes = [];
-        const session = createVideoSession({ fetchImpl: okFetch(), PeerConnection: FakePC, onChange: c => changes.push(c) });
+        const session = createVideoSession({
+            fetchImpl: okFetch(),
+            PeerConnection: FakePC,
+            onChange: (c) => changes.push(c),
+        });
         session.switchTo('A');
         await vi.advanceTimersByTimeAsync(0);
         const pc1 = FakePC.instances[0];
@@ -199,7 +252,9 @@ describe('startStreamMonitor', () => {
         vi.useFakeTimers();
         let n = 0;
         let frozen = false;
-        const { session, stop } = setup(() => [entry('a.cam', `2026-01-01T00:00:${String(frozen ? 10 : n++).padStart(2, '0')}Z`)]);
+        const { session, stop } = setup(() => [
+            entry('a.cam', `2026-01-01T00:00:${String(frozen ? 10 : n++).padStart(2, '0')}Z`),
+        ]);
         await vi.advanceTimersByTimeAsync(0);
         expect(session.switchTo).toHaveBeenCalledWith('a.cam');
         await vi.advanceTimersByTimeAsync(5000);
@@ -244,11 +299,15 @@ describe('startStreamMonitor', () => {
 describe('createVideoSession staleness and closing', () => {
     it('reports stale then live again with the same stream, and resets on switch', async () => {
         const changes = [];
-        const session = createVideoSession({ fetchImpl: okFetch(), PeerConnection: FakePC, onChange: c => changes.push(c) });
+        const session = createVideoSession({
+            fetchImpl: okFetch(),
+            PeerConnection: FakePC,
+            onChange: (c) => changes.push(c),
+        });
         session.setStale(true); // ignored: nothing live
         expect(changes).toEqual([]);
         session.switchTo('A');
-        await new Promise(r => setTimeout(r, 5));
+        await new Promise((r) => setTimeout(r, 5));
         const stream = FakePC.instances[0].stream;
         session.setStale(true);
         expect(changes.at(-1)).toEqual({ stream, status: 'stale', error: null });
@@ -259,11 +318,13 @@ describe('createVideoSession staleness and closing', () => {
 
     it('a pc closed while waiting for ICE rejects instead of hanging', async () => {
         class NeverPC extends FakePC {
-            async setLocalDescription(d) { this.localDescription = d; }
+            async setLocalDescription(d) {
+                this.localDescription = d;
+            }
         }
         const p = connectVideo({ producer: 'p', fetchImpl: okFetch(), PeerConnection: NeverPC });
         const assertion = expect(p).rejects.toThrow(/closed/);
-        await new Promise(r => setTimeout(r, 5));
+        await new Promise((r) => setTimeout(r, 5));
         FakePC.instances[0].close();
         await assertion;
     });
@@ -271,7 +332,13 @@ describe('createVideoSession staleness and closing', () => {
 
 describe('parseResultMessage', () => {
     it('parses results and ignores everything else', () => {
-        const m = { type: 'result', engine: 'e', producer: 'p', result_type: 'DetectionResult', result: { detections: [] } };
+        const m = {
+            type: 'result',
+            engine: 'e',
+            producer: 'p',
+            result_type: 'DetectionResult',
+            result: { detections: [] },
+        };
         expect(parseResultMessage(JSON.stringify(m))).toEqual(m);
         expect(parseResultMessage('{"type":"telemetry","producer":"p"}')).toBeNull();
         expect(parseResultMessage('{"type":"result"')).toBeNull();
@@ -284,10 +351,15 @@ describe('createVideoSession results', () => {
 
     it('asks for the engine once the channel opens, and again on reconnect', async () => {
         const results = [];
-        const session = createVideoSession({ fetchImpl: okFetch(), PeerConnection: FakePC, onChange: () => {}, onResult: (m) => results.push(m) });
+        const session = createVideoSession({
+            fetchImpl: okFetch(),
+            PeerConnection: FakePC,
+            onChange: () => {},
+            onResult: (m) => results.push(m),
+        });
         session.setResultsEngine('yolo');
         session.switchTo('A');
-        await new Promise(r => setTimeout(r, 5));
+        await new Promise((r) => setTimeout(r, 5));
         const pcA = FakePC.instances[0];
         expect(pcA.dc.sent).toEqual([]);
         pcA.dc.open();
@@ -302,7 +374,7 @@ describe('createVideoSession results', () => {
 
         // A new connection is told the engine; the old one's messages are ignored
         session.switchTo('B');
-        await new Promise(r => setTimeout(r, 5));
+        await new Promise((r) => setTimeout(r, 5));
         const pcB = FakePC.instances[1];
         pcB.dc.readyState = 'open';
         pcB.dc.open();

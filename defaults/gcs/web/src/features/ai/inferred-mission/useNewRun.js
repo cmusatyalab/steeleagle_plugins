@@ -26,7 +26,7 @@ export function useNewRun({ activeTab, config, busy, task, showError }) {
     const [asset, setAsset] = useState(null);
     const [progress, setProgress] = useState(null);
     const videoMode = source === 'uploaded_video';
-    const selectedCamera = streams.find(stream => stream.producer === producer);
+    const selectedCamera = streams.find((stream) => stream.producer === producer);
     const cameraVehicle = videoMode ? undefined : selectedCamera?.vehicle;
 
     useEffect(() => {
@@ -35,8 +35,14 @@ export function useNewRun({ activeTab, config, busy, task, showError }) {
         let timer;
         async function poll() {
             const { data: rows, error } = await api.listStreams(controller.signal);
-            if (!controller.signal.aborted) setStreams(error ? [] : rows.filter(row => row.kind === 'video' &&
-                Date.now() - Date.parse(row.last_seen) < STREAM_STALE_MS));
+            if (!controller.signal.aborted)
+                setStreams(
+                    error
+                        ? []
+                        : rows.filter(
+                              (row) => row.kind === 'video' && Date.now() - Date.parse(row.last_seen) < STREAM_STALE_MS,
+                          ),
+                );
             if (!controller.signal.aborted) timer = setTimeout(poll, POLL_MS);
         }
         poll();
@@ -88,8 +94,7 @@ export function useNewRun({ activeTab, config, busy, task, showError }) {
         if (videoMode) {
             body.video_asset_id = asset.id;
             if (videoTakeoff !== '') body.video_takeoff_offset = Number(videoTakeoff);
-        }
-        else {
+        } else {
             if (!selectedCamera) throw new Error('Select a streaming camera.');
             body.vehicle_id = selectedCamera.vehicle;
             body.producer = selectedCamera.producer;
@@ -106,11 +111,31 @@ export function useNewRun({ activeTab, config, busy, task, showError }) {
     const liveTarget = selectedCamera ? `Camera: ${selectedCamera.producer}` : 'Select a streaming camera to observe.';
     const videoTarget = asset?.name || (progress == null ? 'Choose an MP4 to analyze.' : 'Preparing video…');
     return {
-        source, setSource, videoMode, streams, producer, setProducer, selectedCamera,
-        detectors, evidenceDetectors: detectors.filter(option => option.evidence),
-        detector, setDetector, localDetector, setLocalDetector, takeoff, setTakeoff,
-        videoTakeoff, setVideoTakeoff, historyMode, setHistoryMode, sectionMode, setSectionMode, defaultSectionMode,
-        asset, progress, chooseFile,
+        source,
+        setSource,
+        videoMode,
+        streams,
+        producer,
+        setProducer,
+        selectedCamera,
+        detectors,
+        evidenceDetectors: detectors.filter((option) => option.evidence),
+        detector,
+        setDetector,
+        localDetector,
+        setLocalDetector,
+        takeoff,
+        setTakeoff,
+        videoTakeoff,
+        setVideoTakeoff,
+        historyMode,
+        setHistoryMode,
+        sectionMode,
+        setSectionMode,
+        defaultSectionMode,
+        asset,
+        progress,
+        chooseFile,
         videoSections: asset && videoSectionCount(asset.duration, sectionSeconds, sectionMode || defaultSectionMode),
         canStart: Boolean(!busy && config?.configured && sourceReady),
         startTarget: videoMode ? videoTarget : liveTarget,

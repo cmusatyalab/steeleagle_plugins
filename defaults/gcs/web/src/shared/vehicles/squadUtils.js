@@ -5,9 +5,7 @@
 
 export function toggleVehicleInSquad(squadList, name) {
     const current = squadList ?? [];
-    return current.includes(name)
-        ? current.filter((n) => n !== name)
-        : [...current, name];
+    return current.includes(name) ? current.filter((n) => n !== name) : [...current, name];
 }
 
 export function assignControlGroup(controlGroups, digit, squadList) {

@@ -11,7 +11,12 @@
 // Mission Builder tab should be shown.
 import { useState } from 'react';
 import { useToast } from '../../../shared/toast.jsx';
-import { applyUploadEvent, finishUpload, initialUploadState, isUploadFinished } from '../../../shared/missionUpload/missionUpload.js';
+import {
+    applyUploadEvent,
+    finishUpload,
+    initialUploadState,
+    isUploadFinished,
+} from '../../../shared/missionUpload/missionUpload.js';
 import { toTemplate, validateFlow } from '../../../shared/flows/flowModel.js';
 import { buildMission, compileMission, deployMission, parseDsl, renderDsl } from '../api.js';
 import { missionRequestBody } from './missionGraph.js';
@@ -26,7 +31,16 @@ function download(data, name) {
     URL.revokeObjectURL(url);
 }
 
-export function useMissionActions({ graph, flow, catalog, dslFlow, uploadState, setUploadState, onCanvasReplaced, onShowMission }) {
+export function useMissionActions({
+    graph,
+    flow,
+    catalog,
+    dslFlow,
+    uploadState,
+    setUploadState,
+    onCanvasReplaced,
+    onShowMission,
+}) {
     const show = useToast();
     const { nodes, edges, eventInstances, startNodeId, features, highlightErrorNodes } = graph;
     // Compiled for this flow: a new flow, or a new canvas, needs compiling again
@@ -47,7 +61,8 @@ export function useMissionActions({ graph, flow, catalog, dslFlow, uploadState, 
         if (flow.nodes.length === 0) return {};
         if (!catalog || (catalog.daemons.length === 0 && catalog.error)) {
             show({
-                severity: 'warn', summary: 'Flow catalog unavailable',
+                severity: 'warn',
+                summary: 'Flow catalog unavailable',
                 detail: `The flow catalog isn't loaded (${catalog?.error ?? 'not fetched yet'}); open the Flow Builder tab to retry`,
             });
             return null;
@@ -56,7 +71,11 @@ export function useMissionActions({ graph, flow, catalog, dslFlow, uploadState, 
             if (validateFlow(flow, catalog).errors.length > 0) throw new Error('invalid flow');
             return { flow: toTemplate(flow, catalog) };
         } catch {
-            show({ severity: 'warn', summary: 'Flow has errors', detail: 'Fix the flow on the Flow Builder tab first' });
+            show({
+                severity: 'warn',
+                summary: 'Flow has errors',
+                detail: 'Fix the flow on the Flow Builder tab first',
+            });
             return null;
         }
     }
@@ -67,7 +86,11 @@ export function useMissionActions({ graph, flow, catalog, dslFlow, uploadState, 
 
     async function compile() {
         if (!startNodeId) {
-            show({ severity: 'warn', summary: 'No start state', detail: 'Right-click a node and set it as the start state.' });
+            show({
+                severity: 'warn',
+                summary: 'No start state',
+                detail: 'Right-click a node and set it as the start state.',
+            });
             return;
         }
         const flowPart = flowRequestPart();
@@ -122,19 +145,23 @@ export function useMissionActions({ graph, flow, catalog, dslFlow, uploadState, 
         if (!flowPart) return;
         onAccepted();
         if (deploying) {
-            show({ severity: 'warn', summary: 'Upload already in progress', detail: 'Wait for the current mission upload to finish before starting another.' });
+            show({
+                severity: 'warn',
+                summary: 'Upload already in progress',
+                detail: 'Wait for the current mission upload to finish before starting another.',
+            });
             return;
         }
         setUploadState(initialUploadState(targets));
         const body = { ...buildMissionRequestBody(), ...flowPart, geojson: features, vehicles: targets, name };
         try {
             await deployMission(body, (ev) => {
-                setUploadState(s => applyUploadEvent(s, ev));
+                setUploadState((s) => applyUploadEvent(s, ev));
                 if (ev.type === 'error' && ev.errors?.length) highlightErrorNodes(ev.errors);
             });
-            setUploadState(s => finishUpload(s));
+            setUploadState((s) => finishUpload(s));
         } catch (e) {
-            setUploadState(s => applyUploadEvent(s, { type: 'error', detail: e.message }));
+            setUploadState((s) => applyUploadEvent(s, { type: 'error', detail: e.message }));
         }
     }
 
@@ -153,8 +180,9 @@ export function useMissionActions({ graph, flow, catalog, dslFlow, uploadState, 
     }
 
     function showParseWarnings(parsed) {
-        (parsed.warnings ?? []).forEach(w =>
-            show({ severity: 'warn', summary: 'DSL warning', detail: w, life: 8000 }));
+        (parsed.warnings ?? []).forEach((w) =>
+            show({ severity: 'warn', summary: 'DSL warning', detail: w, life: 8000 }),
+        );
     }
 
     function showImportResult(parsed, summary, detail) {
@@ -162,8 +190,12 @@ export function useMissionActions({ graph, flow, catalog, dslFlow, uploadState, 
         const issues = parsed.binding_errors ?? [];
         if (issues.length) {
             highlightErrorNodes(issues);
-            show({ severity: 'warn', summary: 'Draft needs input',
-                detail: issues.map(issue => issue.message).join(' '), life: 10000 });
+            show({
+                severity: 'warn',
+                summary: 'Draft needs input',
+                detail: issues.map((issue) => issue.message).join(' '),
+                life: 10000,
+            });
         } else {
             show({ severity: 'success', summary, detail });
         }
@@ -175,9 +207,10 @@ export function useMissionActions({ graph, flow, catalog, dslFlow, uploadState, 
         const context = { ...vehiclePart, geojson: features };
         if (dslFlow) context.flow = dslFlow;
         else if (flow.nodes.length) {
-            context.flow_issue = catalog && (!catalog.error || catalog.daemons.length)
-                ? 'Open Flow Builder and fix the errors in the current flow.'
-                : 'Open Flow Builder and reload the flow catalog.';
+            context.flow_issue =
+                catalog && (!catalog.error || catalog.daemons.length)
+                    ? 'Open Flow Builder and fix the errors in the current flow.'
+                    : 'Open Flow Builder and reload the flow catalog.';
         }
         return context;
     }
@@ -246,8 +279,20 @@ export function useMissionActions({ graph, flow, catalog, dslFlow, uploadState, 
     }
 
     return {
-        missionCompiled, compiling, building, loadingDsl, applyingDsl, deploying,
-        compile, downloadBinary, deploy, newMission, loadDslFile, applyDsl, exportDsl,
-        applyAIArtifact, getAIPlanningContext,
+        missionCompiled,
+        compiling,
+        building,
+        loadingDsl,
+        applyingDsl,
+        deploying,
+        compile,
+        downloadBinary,
+        deploy,
+        newMission,
+        loadDslFile,
+        applyDsl,
+        exportDsl,
+        applyAIArtifact,
+        getAIPlanningContext,
     };
 }

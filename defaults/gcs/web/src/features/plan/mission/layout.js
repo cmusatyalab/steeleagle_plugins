@@ -18,8 +18,10 @@ export function edgeAppearance(eventId) {
 // BFS layout: place nodes in grid columns by distance from start
 export function bfsLayout(nodeIds, startId, edges) {
     const adj = {};
-    nodeIds.forEach(id => { adj[id] = []; });
-    edges.forEach(e => {
+    nodeIds.forEach((id) => {
+        adj[id] = [];
+    });
+    edges.forEach((e) => {
         if (e.source !== e.target && adj[e.source]) adj[e.source].push(e.target);
     });
 
@@ -27,13 +29,20 @@ export function bfsLayout(nodeIds, startId, edges) {
     const levels = {};
     const queue = startId ? [startId] : nodeIds.slice(0, 1);
     let level = 0;
-    queue.forEach(id => { visited.add(id); levels[id] = 0; });
+    queue.forEach((id) => {
+        visited.add(id);
+        levels[id] = 0;
+    });
 
     while (queue.length) {
         const next = [];
-        queue.forEach(id => {
-            (adj[id] || []).forEach(t => {
-                if (!visited.has(t)) { visited.add(t); levels[t] = level + 1; next.push(t); }
+        queue.forEach((id) => {
+            (adj[id] || []).forEach((t) => {
+                if (!visited.has(t)) {
+                    visited.add(t);
+                    levels[t] = level + 1;
+                    next.push(t);
+                }
             });
         });
         queue.length = 0;
@@ -41,11 +50,13 @@ export function bfsLayout(nodeIds, startId, edges) {
         if (next.length) level++;
     }
     // any unreachable nodes get appended after
-    nodeIds.forEach(id => { if (!(id in levels)) levels[id] = level + 1; });
+    nodeIds.forEach((id) => {
+        if (!(id in levels)) levels[id] = level + 1;
+    });
 
     const colCounts = {};
     const positions = {};
-    nodeIds.forEach(id => {
+    nodeIds.forEach((id) => {
         const col = levels[id] ?? 0;
         const row = colCounts[col] ?? 0;
         colCounts[col] = row + 1;
@@ -72,8 +83,8 @@ export function coerceDefault(field) {
 export function getNamedAreas(featuresStr) {
     try {
         const fc = typeof featuresStr === 'string' ? JSON.parse(featuresStr) : featuresStr;
-        return (fc.features || [])
-            .map(f => f.properties?.name)
-            .filter(Boolean);
-    } catch { return []; }
+        return (fc.features || []).map((f) => f.properties?.name).filter(Boolean);
+    } catch {
+        return [];
+    }
 }

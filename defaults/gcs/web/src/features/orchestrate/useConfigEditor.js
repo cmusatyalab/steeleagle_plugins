@@ -62,7 +62,8 @@ export function useConfigEditor(daemon, focus, onApplied) {
         const list = pkgs.data ?? [];
         setPackages(list);
         const notices = [];
-        if (pkgs.error) notices.push(`Couldn't list this daemon's packages (${pkgs.error}); plugin args show as free-form rows.`);
+        if (pkgs.error)
+            notices.push(`Couldn't list this daemon's packages (${pkgs.error}); plugin args show as free-form rows.`);
         const config = cfg.data;
         if (config.config_notice) notices.push(config.config_notice);
         setRaw(config.raw_toml);
@@ -101,16 +102,19 @@ export function useConfigEditor(daemon, focus, onApplied) {
         const key = scrollTo.current;
         if (loading || !key) return undefined;
         scrollTo.current = null;
-        const raf = requestAnimationFrame(() => document.getElementById(`service-${key}`)?.scrollIntoView({ block: 'start' }));
+        const raf = requestAnimationFrame(() =>
+            document.getElementById(`service-${key}`)?.scrollIntoView({ block: 'start' }),
+        );
         return () => cancelAnimationFrame(raf);
     }, [loading]);
 
     const { form, errors } = state ? stateToForm(state) : { form: null, errors: {} };
     // The errors shown: none until the operator tries to go on
     const shown = showErrors ? errors : {};
-    const guard = state && loaded?.original
-        ? guards(state, loaded.original, { own: loaded.own, selfService: loaded.selfService, host: name })
-        : { confirmations: [], fieldWarnings: {} };
+    const guard =
+        state && loaded?.original
+            ? guards(state, loaded.original, { own: loaded.own, selfService: loaded.selfService, host: name })
+            : { confirmations: [], fieldWarnings: {} };
 
     const switchMode = async (next) => {
         if (!next || next === mode) return;
@@ -184,14 +188,16 @@ export function useConfigEditor(daemon, focus, onApplied) {
     };
 
     // Editing the form
-    const updateService = (key, svc) => setState((s) => ({ ...s, services: s.services.map((x) => (x.key === key ? svc : x)) }));
+    const updateService = (key, svc) =>
+        setState((s) => ({ ...s, services: s.services.map((x) => (x.key === key ? svc : x)) }));
     const removeService = (key) => setState((s) => ({ ...s, services: s.services.filter((x) => x.key !== key) }));
-    const toggle = (key) => setExpanded((prev) => {
-        const next = new Set(prev);
-        if (next.has(key)) next.delete(key);
-        else next.add(key);
-        return next;
-    });
+    const toggle = (key) =>
+        setExpanded((prev) => {
+            const next = new Set(prev);
+            if (next.has(key)) next.delete(key);
+            else next.add(key);
+            return next;
+        });
     const addService = (svc) => {
         setState((s) => ({ ...s, services: [...s.services, svc] }));
         setExpanded((prev) => new Set(prev).add(svc.key));
@@ -203,8 +209,16 @@ export function useConfigEditor(daemon, focus, onApplied) {
         requestAnimationFrame(() => document.getElementById(`service-${key}`)?.scrollIntoView({ block: 'nearest' }));
     };
     const setSimulator = (patch) => setState((s) => ({ ...s, simulator: { ...s.simulator, ...patch } }));
-    const updateActor = (key, actor) => setState((s) => ({ ...s, simulator: { ...s.simulator, actors: s.simulator.actors.map((a) => (a.key === key ? actor : a)) } }));
-    const removeOrphan = (key) => setState((s) => ({ ...s, simulator: { ...s.simulator, orphans: s.simulator.orphans.filter((o) => o.key !== key) } }));
+    const updateActor = (key, actor) =>
+        setState((s) => ({
+            ...s,
+            simulator: { ...s.simulator, actors: s.simulator.actors.map((a) => (a.key === key ? actor : a)) },
+        }));
+    const removeOrphan = (key) =>
+        setState((s) => ({
+            ...s,
+            simulator: { ...s.simulator, orphans: s.simulator.orphans.filter((o) => o.key !== key) },
+        }));
     const adoptOrphan = (orphan) => {
         const svc = orphanService(orphan, newService(), state.simulator.package, packages);
         removeOrphan(orphan.key);
@@ -214,16 +228,54 @@ export function useConfigEditor(daemon, focus, onApplied) {
     // The shown errors of one service, by field
     const serviceErrors = (key) => {
         const prefix = `services.${key}.`;
-        return Object.fromEntries(Object.entries(shown).filter(([k]) => k.startsWith(prefix)).map(([k, v]) => [k.slice(prefix.length), v]));
+        return Object.fromEntries(
+            Object.entries(shown)
+                .filter(([k]) => k.startsWith(prefix))
+                .map(([k, v]) => [k.slice(prefix.length), v]),
+        );
     };
 
     return {
-        name, loading, loadError, notice, loaded, packages,
-        mode, state, setState, raw, setRaw, expanded, tab, setTab, busy,
-        error, errorList, conflict, showErrors, confirm, setConfirm, ticked, setTicked,
-        form, errors, shown, guard,
-        load, switchMode, review, apply,
-        updateService, removeService, toggle, addService, showService,
-        setSimulator, updateActor, removeOrphan, adoptOrphan, serviceErrors,
+        name,
+        loading,
+        loadError,
+        notice,
+        loaded,
+        packages,
+        mode,
+        state,
+        setState,
+        raw,
+        setRaw,
+        expanded,
+        tab,
+        setTab,
+        busy,
+        error,
+        errorList,
+        conflict,
+        showErrors,
+        confirm,
+        setConfirm,
+        ticked,
+        setTicked,
+        form,
+        errors,
+        shown,
+        guard,
+        load,
+        switchMode,
+        review,
+        apply,
+        updateService,
+        removeService,
+        toggle,
+        addService,
+        showService,
+        setSimulator,
+        updateActor,
+        removeOrphan,
+        adoptOrphan,
+        serviceErrors,
     };
 }

@@ -2,11 +2,21 @@ import { useCallback } from 'react';
 import { Handle, Position } from '@xyflow/react';
 
 const TYPE_ICONS = {
-    TakeOff: '🛫', Land: '🛬', ReturnToHome: '🏠',
-    Patrol: '🗺', Track: '🎯', Wait: '⏱',
-    Hold: '✋', ElevateToAltitude: '⬆', PrePatrolSequence: '🔄',
-    SetGimbalPose: '📷', SetGlobalPosition: '📍', SetRelativePosition: '↗',
-    SetHeading: '🧭', SetVelocity: '💨', PrecisionLand: '🎯',
+    TakeOff: '🛫',
+    Land: '🛬',
+    ReturnToHome: '🏠',
+    Patrol: '🗺',
+    Track: '🎯',
+    Wait: '⏱',
+    Hold: '✋',
+    ElevateToAltitude: '⬆',
+    PrePatrolSequence: '🔄',
+    SetGimbalPose: '📷',
+    SetGlobalPosition: '📍',
+    SetRelativePosition: '↗',
+    SetHeading: '🧭',
+    SetVelocity: '💨',
+    PrecisionLand: '🎯',
     AvoidTask: '🚧',
 };
 
@@ -20,7 +30,7 @@ function TaskNode({ data }) {
         onOpenPanel();
     }, [onOpenPanel]);
 
-    const summaryFields = fields.filter(f => f.required || params[f.name] !== undefined).slice(0, 2);
+    const summaryFields = fields.filter((f) => f.required || params[f.name] !== undefined).slice(0, 2);
 
     function summarise(f) {
         const v = params[f.name] ?? f.default;
@@ -30,10 +40,7 @@ function TaskNode({ data }) {
     }
 
     // Border priority: compile error > pre-compile warning > start state > default
-    const borderColor = _hasError        ? '#ff4444'
-                      : _warnings?.length ? '#e8c87a'
-                      : isStart           ? '#a3e8a0'
-                      :                    '#4a7a9b';
+    const borderColor = _hasError ? '#ff4444' : _warnings?.length ? '#e8c87a' : isStart ? '#a3e8a0' : '#4a7a9b';
 
     return (
         <div
@@ -58,11 +65,16 @@ function TaskNode({ data }) {
                     {type_name}
                 </span>
                 {isStart && (
-                    <span style={{
-                        fontSize: 8, background: '#a3e8a0', color: '#000',
-                        padding: '1px 4px', borderRadius: 3,
-                        marginLeft: 'auto',
-                    }}>
+                    <span
+                        style={{
+                            fontSize: 8,
+                            background: '#a3e8a0',
+                            color: '#000',
+                            padding: '1px 4px',
+                            borderRadius: 3,
+                            marginLeft: 'auto',
+                        }}
+                    >
                         START
                     </span>
                 )}
@@ -70,8 +82,11 @@ function TaskNode({ data }) {
                     <span
                         title={_warnings.join('\n')}
                         style={{
-                            fontSize: 8, background: '#e8c87a', color: '#000',
-                            padding: '1px 4px', borderRadius: 3,
+                            fontSize: 8,
+                            background: '#e8c87a',
+                            color: '#000',
+                            padding: '1px 4px',
+                            borderRadius: 3,
                             marginLeft: isStart ? undefined : 'auto',
                         }}
                     >
@@ -86,8 +101,18 @@ function TaskNode({ data }) {
             </div>
 
             {/* Param summary chips */}
-            {summaryFields.map(f => (
-                <div key={f.name} style={{ fontSize: 9, background: 'var(--node-chip-bg)', padding: '2px 5px', borderRadius: 3, marginBottom: 2, color: 'var(--node-chip-text)' }}>
+            {summaryFields.map((f) => (
+                <div
+                    key={f.name}
+                    style={{
+                        fontSize: 9,
+                        background: 'var(--node-chip-bg)',
+                        padding: '2px 5px',
+                        borderRadius: 3,
+                        marginBottom: 2,
+                        color: 'var(--node-chip-text)',
+                    }}
+                >
                     {f.name}: {summarise(f)}
                 </div>
             ))}

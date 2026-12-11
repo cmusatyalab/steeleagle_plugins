@@ -48,7 +48,7 @@ export function runValidation(nodes, schema, startNodeId) {
     }
 
     // Check 4: no start state
-    const noStart = !startNodeId || !nodes.some(n => n.id === startNodeId);
+    const noStart = !startNodeId || !nodes.some((n) => n.id === startNodeId);
 
     return { issues, noStart };
 }

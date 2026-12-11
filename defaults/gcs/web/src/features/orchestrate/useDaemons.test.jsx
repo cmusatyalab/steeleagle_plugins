@@ -12,7 +12,15 @@ vi.mock('./api.js', () => ({ fetchDaemons: vi.fn(), restartDaemon: vi.fn() }));
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-const daemon = (ip, props) => ({ ip, hostname: `host-${ip.split('.').pop()}`, state: 'up', error: '', services: [], local: false, ...props });
+const daemon = (ip, props) => ({
+    ip,
+    hostname: `host-${ip.split('.').pop()}`,
+    state: 'up',
+    error: '',
+    services: [],
+    local: false,
+    ...props,
+});
 const A = daemon('100.64.0.1', { local: true });
 const B = daemon('100.64.0.2');
 const listed = (...daemons) => ({ data: daemons, error: null });
@@ -41,10 +49,21 @@ async function start() {
     const container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
-    await act(async () => root.render(<Probe onValue={(v) => { seen = v; }} />));
+    await act(async () =>
+        root.render(
+            <Probe
+                onValue={(v) => {
+                    seen = v;
+                }}
+            />,
+        ),
+    );
 }
 
-const advance = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+const advance = (ms) =>
+    act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+    });
 
 describe('useDaemons', () => {
     it('lists the daemons, then polls every 5 s', async () => {
@@ -87,9 +106,13 @@ describe('useDaemons', () => {
         act(() => seen.follow(B));
         fetchDaemons.mockResolvedValue(listed(A, { ...B, state: 'services_failed', error: 'bad args' }));
         await advance(FOLLOW_GRACE_MS + 1000);
-        expect(show).toHaveBeenCalledWith(expect.objectContaining({
-            severity: 'error', sticky: true, detail: "host-2 is back, but its services failed to start: bad args",
-        }));
+        expect(show).toHaveBeenCalledWith(
+            expect.objectContaining({
+                severity: 'error',
+                sticky: true,
+                detail: 'host-2 is back, but its services failed to start: bad args',
+            }),
+        );
     });
 
     it("says when a followed daemon hasn't come back", async () => {
@@ -97,7 +120,9 @@ describe('useDaemons', () => {
         act(() => seen.follow(B));
         fetchDaemons.mockResolvedValue(listed(A));
         await advance(FOLLOW_TIMEOUT_MS + 2000);
-        expect(show).toHaveBeenCalledWith(expect.objectContaining({ severity: 'warn', sticky: true, summary: 'host-2' }));
+        expect(show).toHaveBeenCalledWith(
+            expect.objectContaining({ severity: 'warn', sticky: true, summary: 'host-2' }),
+        );
         expect(seen.follows).toEqual({});
     });
 
@@ -112,7 +137,12 @@ describe('useDaemons', () => {
     it('drops a slow answer once a newer one has arrived', async () => {
         await start();
         let resolveSlow;
-        fetchDaemons.mockImplementationOnce(() => new Promise((r) => { resolveSlow = r; }));
+        fetchDaemons.mockImplementationOnce(
+            () =>
+                new Promise((r) => {
+                    resolveSlow = r;
+                }),
+        );
         await advance(5000);
         fetchDaemons.mockResolvedValueOnce(listed(B));
         await act(async () => seen.refresh());

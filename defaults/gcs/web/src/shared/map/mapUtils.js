@@ -10,8 +10,8 @@ const colorHash = new ColorHash();
 // (params.Polygon_<name>), so names must not contain spaces. n starts after
 // the features of that type already drawn and skips any name in use.
 export function defaultFeatureName(type, features) {
-    const used = new Set(features.map(f => f.properties?.name).filter(Boolean));
-    let n = features.filter(f => f.geometry?.type === type).length + 1;
+    const used = new Set(features.map((f) => f.properties?.name).filter(Boolean));
+    let n = features.filter((f) => f.geometry?.type === type).length + 1;
     while (used.has(`${type}_${n}`)) n++;
     return `${type}_${n}`;
 }
@@ -180,7 +180,10 @@ export function bboxFromFeature(feature) {
         return [lng - 0.001, lat - 0.001, lng + 0.001, lat + 0.001];
     }
     const coords = type === 'Polygon' ? coordinates[0] : coordinates;
-    let minLng = Infinity, minLat = Infinity, maxLng = -Infinity, maxLat = -Infinity;
+    let minLng = Infinity,
+        minLat = Infinity,
+        maxLng = -Infinity,
+        maxLat = -Infinity;
     for (const [lng, lat] of coords) {
         if (lng < minLng) minLng = lng;
         if (lat < minLat) minLat = lat;
@@ -213,8 +216,9 @@ function pointAlong(coords, cum, at) {
     while (i < coords.length - 1 && cum[i] < at) i++;
     const leg = cum[i] - cum[i - 1];
     const f = leg > 0 ? Math.min(1, Math.max(0, (at - cum[i - 1]) / leg)) : 1;
-    const a = coords[i - 1], b = coords[i];
-    return [0, 1, 2].map(k => (a[k] ?? 0) + ((b[k] ?? 0) - (a[k] ?? 0)) * f);
+    const a = coords[i - 1],
+        b = coords[i];
+    return [0, 1, 2].map((k) => (a[k] ?? 0) + ((b[k] ?? 0) - (a[k] ?? 0)) * f);
 }
 
 // The cumulative ground distance to each point of coords.

@@ -25,18 +25,29 @@ afterEach(async () => {
 
 function Form({ initial = {}, currentGCS = false, onChange = () => {} }) {
     const [args, setArgs] = useState(() => argsState(initial, manifest));
-    return <ArgsEditor args={args} gcsAI currentGCS={currentGCS} onChange={state => {
-        setArgs(state);
-        onChange(argsValue(state));
-    }} />;
+    return (
+        <ArgsEditor
+            args={args}
+            gcsAI
+            currentGCS={currentGCS}
+            onChange={(state) => {
+                setArgs(state);
+                onChange(argsValue(state));
+            }}
+        />
+    );
 }
 
 const keyStatus = (source) => ({ source, configured: source !== 'missing' });
-const credentialStatus = (can_manage, openai) => ({ can_manage, openai: keyStatus(openai), anthropic: keyStatus('missing') });
+const credentialStatus = (can_manage, openai) => ({
+    can_manage,
+    openai: keyStatus(openai),
+    anthropic: keyStatus('missing'),
+});
 const respond = (data) => ({ ok: true, status: 200, json: async () => data });
 
 function input(label) {
-    return [...container.querySelectorAll('label')].find(element => element.textContent === label)?.control;
+    return [...container.querySelectorAll('label')].find((element) => element.textContent === label)?.control;
 }
 
 function button(label) {
@@ -50,7 +61,11 @@ function typeValue(element, value) {
 
 it('preserves other plugin and inference args when a provider is selected', async () => {
     const original = {
-        ai: { future_setting: 'keep me', chat_temperature: 0, inferred_mission: { history_sections: 5, future_limit: 42 } },
+        ai: {
+            future_setting: 'keep me',
+            chat_temperature: 0,
+            inferred_mission: { history_sections: 5, future_limit: 42 },
+        },
         http_addr: ':8080',
     };
     const changed = vi.fn();
@@ -83,8 +98,11 @@ it('preserves malformed inference settings when editing another field', async ()
 });
 
 it('shows current credential status, and hides input when the server denies management', async () => {
-    const fetch = vi.fn(async (url) => url.endsWith('/api/chat/status')
-        ? respond({ model: 'local-example', temperature: 0 }) : respond(credentialStatus(false, 'environment')));
+    const fetch = vi.fn(async (url) =>
+        url.endsWith('/api/chat/status')
+            ? respond({ model: 'local-example', temperature: 0 })
+            : respond(credentialStatus(false, 'environment')),
+    );
     vi.stubGlobal('fetch', fetch);
     await act(async () => root.render(<Form />));
     expect(fetch).not.toHaveBeenCalled();
@@ -112,15 +130,22 @@ it('saves and clears a credential separately from plugin args', async () => {
     await act(async () => typeValue(secret, 'fake-openai-test-key'));
     await act(async () => button('Save OpenAI key').click());
 
-    expect(fetch).toHaveBeenLastCalledWith(expect.stringContaining('/api/ai/credentials/openai'), expect.objectContaining({
-        method: 'PUT', body: '{"key":"fake-openai-test-key"}',
-    }));
+    expect(fetch).toHaveBeenLastCalledWith(
+        expect.stringContaining('/api/ai/credentials/openai'),
+        expect.objectContaining({
+            method: 'PUT',
+            body: '{"key":"fake-openai-test-key"}',
+        }),
+    );
     expect(secret.value).toBe('');
     expect(button('Replace OpenAI key')).toBeTruthy();
     expect(container.textContent).toContain('OpenAI key configured (saved on this GCS)');
 
     await act(async () => button('Clear saved OpenAI key').click());
-    expect(fetch).toHaveBeenLastCalledWith(expect.stringContaining('/api/ai/credentials/openai'), expect.objectContaining({ method: 'DELETE' }));
+    expect(fetch).toHaveBeenLastCalledWith(
+        expect.stringContaining('/api/ai/credentials/openai'),
+        expect.objectContaining({ method: 'DELETE' }),
+    );
     expect(button('Clear saved OpenAI key')).toBeNull();
     expect(container.textContent).toContain('OpenAI key configured (from the environment)');
     expect(changed).not.toHaveBeenCalled();
@@ -129,7 +154,8 @@ it('saves and clears a credential separately from plugin args', async () => {
 it('clears a draft key when leaving the current GCS and keeps server errors generic', async () => {
     const fetch = vi.fn(async (url, options) => {
         if (url.endsWith('/api/chat/status')) return respond({});
-        if (options.method === 'PUT') return { ok: false, status: 400, json: async () => ({ detail: 'fake-anthropic-test-key' }) };
+        if (options.method === 'PUT')
+            return { ok: false, status: 400, json: async () => ({ detail: 'fake-anthropic-test-key' }) };
         return respond(credentialStatus(true, 'missing'));
     });
     vi.stubGlobal('fetch', fetch);

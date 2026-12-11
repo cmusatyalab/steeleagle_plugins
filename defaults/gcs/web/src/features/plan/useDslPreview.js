@@ -18,10 +18,12 @@ export function useDslPreview(graph, dslFlow) {
         if (nodes.length === 0) return undefined;
         const controller = new AbortController();
         const timer = setTimeout(() => {
-            renderDsl({ ...missionRequestBody(nodes, edges, eventInstances, startNodeId), flow: dslFlow }, controller.signal)
-                .then(({ data, error, aborted }) => {
-                    if (!aborted) setRenderedDsl(error ? `# DSL preview unavailable: ${error}` : data);
-                });
+            renderDsl(
+                { ...missionRequestBody(nodes, edges, eventInstances, startNodeId), flow: dslFlow },
+                controller.signal,
+            ).then(({ data, error, aborted }) => {
+                if (!aborted) setRenderedDsl(error ? `# DSL preview unavailable: ${error}` : data);
+            });
         }, 300);
         return () => {
             clearTimeout(timer);
@@ -34,7 +36,13 @@ export function useDslPreview(graph, dslFlow) {
         displayDsl: dslEdited ? dslText : liveDsl,
         dslEdited,
         dslText,
-        edit: (text) => { setDslEdited(true); setDslText(text); },
-        discard: () => { setDslEdited(false); setDslText(''); },
+        edit: (text) => {
+            setDslEdited(true);
+            setDslText(text);
+        },
+        discard: () => {
+            setDslEdited(false);
+            setDslText('');
+        },
     };
 }

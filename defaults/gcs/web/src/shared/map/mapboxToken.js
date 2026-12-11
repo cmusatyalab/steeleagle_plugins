@@ -9,7 +9,7 @@
 let token = '';
 
 export function setMapboxToken(value) {
-  token = value ?? '';
+    token = value ?? '';
 }
 
 export const mapboxToken = () => token;
@@ -17,4 +17,4 @@ export const mapboxToken = () => token;
 export const hasMapboxToken = () => !!token;
 
 export const MISSING_TOKEN_DETAIL =
-  "No Mapbox access token is configured, so maps are disabled. Put the token in the file .mapbox in the GCS daemon's files directory ($STEELEAGLE_FILES), then restart the GCS.";
+    "No Mapbox access token is configured, so maps are disabled. Put the token in the file .mapbox in the GCS daemon's files directory ($STEELEAGLE_FILES), then restart the GCS.";

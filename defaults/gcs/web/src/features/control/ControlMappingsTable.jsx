@@ -28,15 +28,18 @@ function ControlMappingsTable() {
     // doesn't need the "measure after mount via an effect + setState"
     // dance (and the lint footgun that comes with calling setState
     // synchronously inside an effect body).
-    const setWrapperRef = useCallback((node) => {
-        scrollElRef.current?.removeEventListener('scroll', checkScroll);
-        const el = node?.querySelector('.p-datatable-wrapper') ?? null;
-        scrollElRef.current = el;
-        if (el) {
-            el.addEventListener('scroll', checkScroll);
-            checkScroll();
-        }
-    }, [checkScroll]);
+    const setWrapperRef = useCallback(
+        (node) => {
+            scrollElRef.current?.removeEventListener('scroll', checkScroll);
+            const el = node?.querySelector('.p-datatable-wrapper') ?? null;
+            scrollElRef.current = el;
+            if (el) {
+                el.addEventListener('scroll', checkScroll);
+                checkScroll();
+            }
+        },
+        [checkScroll],
+    );
 
     return (
         <div ref={setWrapperRef} style={{ position: 'relative' }}>

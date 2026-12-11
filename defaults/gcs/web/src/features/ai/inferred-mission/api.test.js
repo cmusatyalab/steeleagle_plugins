@@ -1,8 +1,19 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-    changeRun, fetchRun, fetchSection, fetchStatus, listDetectors, listRuns, listStreams,
-    runEventsUrl, sectionUrl, startRun, updateRun, uploadVideo, videoMediaUrl,
+    changeRun,
+    fetchRun,
+    fetchSection,
+    fetchStatus,
+    listDetectors,
+    listRuns,
+    listStreams,
+    runEventsUrl,
+    sectionUrl,
+    startRun,
+    updateRun,
+    uploadVideo,
+    videoMediaUrl,
 } from './api.js';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -45,7 +56,12 @@ describe('the Inferred Mission calls', () => {
     it('resolves an aborted call with no error', async () => {
         const controller = new AbortController();
         controller.abort();
-        vi.stubGlobal('fetch', vi.fn(async () => { throw new DOMException('aborted', 'AbortError'); }));
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => {
+                throw new DOMException('aborted', 'AbortError');
+            }),
+        );
         expect(await fetchRun('r1', controller.signal)).toEqual({ data: null, error: null, aborted: true });
     });
 
@@ -60,10 +76,22 @@ describe('the Inferred Mission calls', () => {
 describe('uploadVideo', () => {
     let xhr;
     class FakeXHR {
-        constructor() { xhr = this; this.upload = {}; }
-        open(method, url) { this.method = method; this.url = url; }
-        send(form) { this.form = form; }
-        answer(status, text) { this.status = status; this.responseText = text; this.onload(); }
+        constructor() {
+            xhr = this;
+            this.upload = {};
+        }
+        open(method, url) {
+            this.method = method;
+            this.url = url;
+        }
+        send(form) {
+            this.form = form;
+        }
+        answer(status, text) {
+            this.status = status;
+            this.responseText = text;
+            this.onload();
+        }
     }
 
     it('reports progress and resolves to the stored video', async () => {

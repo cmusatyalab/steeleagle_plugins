@@ -300,8 +300,7 @@
     margin: 0;
 }
 
-.se-chat-bubble__md :is(p, ul, ol, pre, blockquote, h1, h2, h3, h4)
-    + :is(p, ul, ol, pre, blockquote, h1, h2, h3, h4) {
+.se-chat-bubble__md :is(p, ul, ol, pre, blockquote, h1, h2, h3, h4) + :is(p, ul, ol, pre, blockquote, h1, h2, h3, h4) {
     margin-top: 0.35em;
 }
 
@@ -435,7 +434,9 @@
     font-size: 0.85rem;
     cursor: pointer;
     text-align: left;
-    transition: background 0.15s, border-color 0.15s;
+    transition:
+        background 0.15s,
+        border-color 0.15s;
 }
 
 .se-chat-suggestion:hover {
@@ -475,8 +476,14 @@
 }
 
 @keyframes se-chat-blink {
-    0%, 80%, 100% { opacity: 0.2; }
-    40% { opacity: 1; }
+    0%,
+    80%,
+    100% {
+        opacity: 0.2;
+    }
+    40% {
+        opacity: 1;
+    }
 }
 
 /* ---------- Composer ---------- */

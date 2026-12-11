@@ -11,13 +11,19 @@ vi.mock('./api.js', () => ({ fetchPins: vi.fn(), putPinSettings: vi.fn(), clearP
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+const flush = () =>
+    act(async () => {
+        await new Promise((r) => setTimeout(r, 0));
+    });
 
 let root;
 let container;
 
 beforeEach(() => {
-    fetchPins.mockResolvedValue({ settings: { radius_m: 7, expiry_s: 300, min_sightings: 2 }, pins: [{ id: '1' }, { id: '2' }] });
+    fetchPins.mockResolvedValue({
+        settings: { radius_m: 7, expiry_s: 300, min_sightings: 2 },
+        pins: [{ id: '1' }, { id: '2' }],
+    });
     putPinSettings.mockImplementation(async (s) => s);
     clearPins.mockResolvedValue({ cleared: 2 });
 });

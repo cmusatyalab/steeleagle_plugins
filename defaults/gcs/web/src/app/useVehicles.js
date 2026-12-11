@@ -25,7 +25,8 @@ export function useVehicles() {
         let lastError = null;
         const poll = async () => {
             const answer = await get('/api/remote/vehicles');
-            const error = answer.error ?? (Array.isArray(answer.data) ? null : 'The GCS did not answer with a list of vehicles.');
+            const error =
+                answer.error ?? (Array.isArray(answer.data) ? null : 'The GCS did not answer with a list of vehicles.');
             if (error) {
                 if (error !== lastError) {
                     lastError = error;
@@ -39,8 +40,10 @@ export function useVehicles() {
                 if (!hasTelemetry(v)) continue;
                 for (const e of alertEvents(alerts.current.get(v.name), v.alerts)) {
                     show({
-                        severity: e.severity, summary: `${displayName(v.name)}: ${e.text}`,
-                        sticky: e.severity === 'error', life: ALERT_TOAST_MS,
+                        severity: e.severity,
+                        summary: `${displayName(v.name)}: ${e.text}`,
+                        sticky: e.severity === 'error',
+                        life: ALERT_TOAST_MS,
                     });
                 }
                 alerts.current.set(v.name, v.alerts ?? {});

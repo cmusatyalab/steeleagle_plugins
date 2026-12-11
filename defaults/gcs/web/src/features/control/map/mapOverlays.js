@@ -27,10 +27,7 @@ export function offsetPoint(long, lat, bearingDeg, distM) {
 
 // The point north and east meters from [long, lat].
 function offsetNorthEast(long, lat, north, east) {
-    return [
-        long + (east / (EARTH_RADIUS_M * Math.cos(lat * RAD))) / RAD,
-        lat + (north / EARTH_RADIUS_M) / RAD,
-    ];
+    return [long + east / (EARTH_RADIUS_M * Math.cos(lat * RAD)) / RAD, lat + north / EARTH_RADIUS_M / RAD];
 }
 
 // Whether the vehicle's overlays can be drawn: its data is fresh and its
@@ -63,12 +60,19 @@ export function cameraFootprint(v, maxRange = CAMERA_MAX_RANGE_M) {
     const { camera } = v;
     if (!(camera?.hfov > 0 && camera?.vfov > 0) || !cameraRay(v, maxRange)) return null;
     const alt = v.current.alt;
-    const p = camera.pitch * RAD, yaw = camera.yaw * RAD;
-    const th = Math.tan((camera.hfov / 2) * RAD), tv = Math.tan((camera.vfov / 2) * RAD);
+    const p = camera.pitch * RAD,
+        yaw = camera.yaw * RAD;
+    const th = Math.tan((camera.hfov / 2) * RAD),
+        tv = Math.tan((camera.vfov / 2) * RAD);
     let clamped = false;
     // Each corner ray, as (top: +1 far, -1 near; side: -1 left, +1 right), in
     // forward/right/up meters from the camera, scaled to meet the ground.
-    const corners = [[1, -1], [1, 1], [-1, 1], [-1, -1]].map(([top, side]) => {
+    const corners = [
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+        [-1, -1],
+    ].map(([top, side]) => {
         const fwd = Math.cos(p) - tv * top * Math.sin(p);
         const right = th * side;
         const up = Math.sin(p) + tv * top * Math.cos(p);
@@ -78,9 +82,14 @@ export function cameraFootprint(v, maxRange = CAMERA_MAX_RANGE_M) {
             k = maxRange / horizontal;
             clamped = true;
         }
-        const x = k * fwd, y = k * right;
-        return offsetNorthEast(v.current.long, v.current.lat,
-            x * Math.cos(yaw) - y * Math.sin(yaw), x * Math.sin(yaw) + y * Math.cos(yaw));
+        const x = k * fwd,
+            y = k * right;
+        return offsetNorthEast(
+            v.current.long,
+            v.current.lat,
+            x * Math.cos(yaw) - y * Math.sin(yaw),
+            x * Math.sin(yaw) + y * Math.cos(yaw),
+        );
     });
     return { corners, clamped };
 }

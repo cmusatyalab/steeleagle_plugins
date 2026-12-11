@@ -1,57 +1,57 @@
 #root {
-  max-width: 90%;
-  margin: 0 auto;
-  padding: 2rem;
-  text-align: center;
+    max-width: 90%;
+    margin: 0 auto;
+    padding: 2rem;
+    text-align: center;
 }
 
 /* Remove default PrimeReact TabView panel padding so content sits flush under tabs */
 .p-tabview-panels,
 .p-tabview-panel {
-  padding: 0 !important;
+    padding: 0 !important;
 }
 
 #map-container {
-  height: 100%;
-  width: 100%;
-  /* temporarily set the background color so we can tell where the map container is positioned */
-  background-color: lightgrey;
+    height: 100%;
+    width: 100%;
+    /* temporarily set the background color so we can tell where the map container is positioned */
+    background-color: lightgrey;
 }
 
 .logo {
-  height: 6em;
-  padding: 1.5em;
-  will-change: filter;
-  transition: filter 300ms;
+    height: 6em;
+    padding: 1.5em;
+    will-change: filter;
+    transition: filter 300ms;
 }
 .logo:hover {
-  filter: drop-shadow(0 0 2em #646cffaa);
+    filter: drop-shadow(0 0 2em #646cffaa);
 }
 .logo.react:hover {
-  filter: drop-shadow(0 0 2em #61dafbaa);
+    filter: drop-shadow(0 0 2em #61dafbaa);
 }
 
 @keyframes logo-spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
+    from {
+        transform: rotate(0deg);
+    }
+    to {
+        transform: rotate(360deg);
+    }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  a:nth-of-type(2) .logo {
-    animation: logo-spin infinite 20s linear;
-  }
+    a:nth-of-type(2) .logo {
+        animation: logo-spin infinite 20s linear;
+    }
 }
 
 .card {
-  padding: 2em;
+    padding: 2em;
 }
 
 .read-the-docs {
-  color: #888;
+    color: #888;
 }
 
 /* Markers (vehicle chevrons, detection boxes) have no z-index of their own
@@ -60,149 +60,170 @@
    together. Raise markers above the vehicle label popup so the icon is
    always on top of any occluding text. */
 .mapboxgl-marker {
-  z-index: 3;
+    z-index: 3;
 }
 .vehicle-label-popup {
-  z-index: 2;
+    z-index: 2;
 }
 /* A detection pin's hover card goes over every marker (pins, setpoints,
    vehicles), so it can be read where pins crowd together. */
 .pin-card-popup {
-  z-index: 5;
+    z-index: 5;
 }
 
 .vehicle-label-popup .mapboxgl-popup-content {
-  background: transparent;
-  box-shadow: none;
-  padding: 0;
-  pointer-events: none;
+    background: transparent;
+    box-shadow: none;
+    padding: 0;
+    pointer-events: none;
 }
 .vehicle-label-popup .mapboxgl-popup-tip {
-  display: none;
+    display: none;
 }
 .vehicle-label-popup strong {
-  /* color is set inline per-vehicle in Mapbox.jsx to match its marker's
+    /* color is set inline per-vehicle in Mapbox.jsx to match its marker's
      status (vehicleStatusTextColor) */
-  text-shadow: 0 0 3px #000000, 0 0 3px #000000, 0 1px 2px #000000;
-  font-size: 0.85rem;
-  white-space: nowrap;
-  text-align: center;
-  display: block;
+    text-shadow:
+        0 0 3px #000000,
+        0 0 3px #000000,
+        0 1px 2px #000000;
+    font-size: 0.85rem;
+    white-space: nowrap;
+    text-align: center;
+    display: block;
 }
 
 .vehicle-label-popup .squad-chip {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: #1f2937;
-  color: #ffffff;
-  font-size: 11px;
-  font-weight: 700;
-  margin-right: 4px;
-  vertical-align: middle;
-  text-shadow: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #1f2937;
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 700;
+    margin-right: 4px;
+    vertical-align: middle;
+    text-shadow: none;
 }
 
 /* LogViewer rows (Orchestrate tab). The gutter is an IDE-style tray whose
    buttons stay hidden until the row is hovered, except an open expander. */
 .log-row:hover {
-  background: var(--surface-hover);
+    background: var(--surface-hover);
 }
 .log-mono,
 .log-text,
 .log-json {
-  font-family: monospace;
+    font-family: monospace;
 }
 .log-gutter {
-  flex-shrink: 0;
-  display: flex;
-  align-self: stretch;
-  align-items: flex-start;
-  width: 2.75rem;
-  padding-top: 4px;
-  border-right: 1px solid var(--surface-border);
+    flex-shrink: 0;
+    display: flex;
+    align-self: stretch;
+    align-items: flex-start;
+    width: 2.75rem;
+    padding-top: 4px;
+    border-right: 1px solid var(--surface-border);
 }
 .log-gutter-btn {
-  background: none;
-  border: none;
-  padding: 2px 4px;
-  cursor: pointer;
-  color: var(--text-color-secondary);
-  visibility: hidden;
-  line-height: 1;
+    background: none;
+    border: none;
+    padding: 2px 4px;
+    cursor: pointer;
+    color: var(--text-color-secondary);
+    visibility: hidden;
+    line-height: 1;
 }
 .log-gutter-btn .pi {
-  font-size: 0.7rem;
+    font-size: 0.7rem;
 }
 .log-gutter-btn:hover {
-  color: var(--text-color);
+    color: var(--text-color);
 }
 .log-row:hover .log-gutter-btn,
 .log-gutter-expand:has(.pi-chevron-down) {
-  visibility: visible;
+    visibility: visible;
 }
 .log-text {
-  flex: 1;
-  min-width: 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  padding: 4px 8px 4px 0;
+    flex: 1;
+    min-width: 0;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    padding: 4px 8px 4px 0;
 }
 .log-text-structured {
-  cursor: pointer;
+    cursor: pointer;
 }
 .log-message {
-  margin-right: 1.5ch;
+    margin-right: 1.5ch;
 }
 .log-field {
-  margin-right: 1.5ch;
-  color: var(--text-color-secondary);
+    margin-right: 1.5ch;
+    color: var(--text-color-secondary);
 }
 .log-field-key {
-  opacity: 0.7;
+    opacity: 0.7;
 }
 .log-field-error {
-  color: var(--red-400);
+    color: var(--red-400);
 }
 .log-json {
-  margin: 0 0 4px 2.75rem;
-  padding: 6px 10px;
-  font-size: 0.75rem;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  background: var(--surface-ground);
-  border-left: 2px solid var(--surface-border);
+    margin: 0 0 4px 2.75rem;
+    padding: 6px 10px;
+    font-size: 0.75rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    background: var(--surface-ground);
+    border-left: 2px solid var(--surface-border);
 }
 
 /* The flow builder's handles, big enough to grab when dragging an edge
    (React Flow's default is 6px) */
 .flow-builder-canvas .react-flow__handle {
-  width: 14px;
-  height: 14px;
-  border-width: 2px;
+    width: 14px;
+    height: 14px;
+    border-width: 2px;
 }
 
 /* A vehicle's state badges (vehicleState.js), on its status card and map
    label: AUTO/MANUAL, then TAKEOFF, LAND, RTH or EMERG. */
 .vehicle-badge {
-  display: inline-block;
-  font-size: 0.625rem;
-  font-weight: 700;
-  line-height: 1.4;
-  letter-spacing: 0.03em;
-  padding: 0 0.3rem;
-  margin-left: 0.25rem;
-  border-radius: 3px;
-  white-space: nowrap;
-  vertical-align: middle;
-  text-shadow: none;
+    display: inline-block;
+    font-size: 0.625rem;
+    font-weight: 700;
+    line-height: 1.4;
+    letter-spacing: 0.03em;
+    padding: 0 0.3rem;
+    margin-left: 0.25rem;
+    border-radius: 3px;
+    white-space: nowrap;
+    vertical-align: middle;
+    text-shadow: none;
 }
-.vehicle-badge-auto { background: #6d28d9; color: #ffffff; }
-.vehicle-badge-manual { background: #374151; color: #d1d5db; }
-.vehicle-badge-takeoff { background: #22c55e; color: #111111; }
-.vehicle-badge-land { background: #0ea5e9; color: #111111; }
-.vehicle-badge-rth { background: #f59e0b; color: #111111; }
-.vehicle-badge-emerg { background: #dc2626; color: #ffffff; }
+.vehicle-badge-auto {
+    background: #6d28d9;
+    color: #ffffff;
+}
+.vehicle-badge-manual {
+    background: #374151;
+    color: #d1d5db;
+}
+.vehicle-badge-takeoff {
+    background: #22c55e;
+    color: #111111;
+}
+.vehicle-badge-land {
+    background: #0ea5e9;
+    color: #111111;
+}
+.vehicle-badge-rth {
+    background: #f59e0b;
+    color: #111111;
+}
+.vehicle-badge-emerg {
+    background: #dc2626;
+    color: #ffffff;
+}

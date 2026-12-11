@@ -66,7 +66,9 @@ function MessageBubble({ message, onApply }) {
                         <span className="se-chat-bubble__text">{content}</span>
                     ) : (
                         <div className="se-chat-bubble__md">
-                            <ReactMarkdown disallowedElements={['img']}>{normalizeAssistantMarkdown(content)}</ReactMarkdown>
+                            <ReactMarkdown disallowedElements={['img']}>
+                                {normalizeAssistantMarkdown(content)}
+                            </ReactMarkdown>
                         </div>
                     )}
                 </div>
@@ -81,13 +83,7 @@ function MessageBubble({ message, onApply }) {
 
                 <div className="se-chat-bubble__time">{formatTime(timestamp)}</div>
             </div>
-            {isUser && (
-                <Avatar
-                    icon="pi pi-user"
-                    shape="circle"
-                    className="se-chat-avatar se-chat-avatar--user"
-                />
-            )}
+            {isUser && <Avatar icon="pi pi-user" shape="circle" className="se-chat-avatar se-chat-avatar--user" />}
         </div>
     );
 }

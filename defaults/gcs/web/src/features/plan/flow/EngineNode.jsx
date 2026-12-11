@@ -14,15 +14,39 @@ function EngineNode({ data, selected }) {
     return (
         <NodeShell kind="Engine" label={node.engine} data={data} selected={selected}>
             <Handle type="target" id="in" position={Position.Left} />
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 10, color: 'var(--node-chip-text)', marginTop: 2 }}>
+            <div
+                style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    fontSize: 10,
+                    color: 'var(--node-chip-text)',
+                    marginTop: 2,
+                }}
+            >
                 <span>{data.daemonName}</span>
                 {(location || location === null) && (
-                    <span style={{ fontSize: 8, padding: '1px 4px', borderRadius: 3, background: LOCATION_COLORS[location] ?? '#ff8888', color: '#000' }}>
+                    <span
+                        style={{
+                            fontSize: 8,
+                            padding: '1px 4px',
+                            borderRadius: 3,
+                            background: LOCATION_COLORS[location] ?? '#ff8888',
+                            color: '#000',
+                        }}
+                    >
                         {location ?? 'unreachable'}
                     </span>
                 )}
                 {resolution?.category && (
-                    <span style={{ fontSize: 8, padding: '1px 4px', borderRadius: 3, border: '1px solid var(--node-chip-text)' }}>
+                    <span
+                        style={{
+                            fontSize: 8,
+                            padding: '1px 4px',
+                            borderRadius: 3,
+                            border: '1px solid var(--node-chip-text)',
+                        }}
+                    >
                         {resolution.category}
                     </span>
                 )}

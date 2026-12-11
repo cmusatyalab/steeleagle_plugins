@@ -15,17 +15,32 @@ afterEach(() => {
     document.body.innerHTML = '';
 });
 
-const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+const flush = () =>
+    act(async () => {
+        await new Promise((r) => setTimeout(r, 0));
+    });
 
 describe('PackagesTab', () => {
     it("doesn't show the last daemon's packages after switching to one whose list fails", async () => {
-        vi.stubGlobal('fetch', vi.fn(async (url) => (String(url).includes('ip=100.64.0.1')
-            ? { status: 200, json: async () => ({ packages: [{ uri: 'github.com/a/only-on-a', plugins: [], modified: '' }] }) }
-            : { status: 502, json: async () => ({ detail: 'daemon B is down' }) })));
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async (url) =>
+                String(url).includes('ip=100.64.0.1')
+                    ? {
+                          status: 200,
+                          json: async () => ({
+                              packages: [{ uri: 'github.com/a/only-on-a', plugins: [], modified: '' }],
+                          }),
+                      }
+                    : { status: 502, json: async () => ({ detail: 'daemon B is down' }) },
+            ),
+        );
         const container = document.createElement('div');
         document.body.appendChild(container);
         const root = createRoot(container);
-        const tab = (ip) => <PackagesTab daemon={{ ip, state: 'up' }} pending={{}} onPending={() => {}} onRestartNow={() => {}} />;
+        const tab = (ip) => (
+            <PackagesTab daemon={{ ip, state: 'up' }} pending={{}} onPending={() => {}} onRestartNow={() => {}} />
+        );
 
         await act(async () => root.render(tab('100.64.0.1')));
         await flush();
@@ -39,14 +54,25 @@ describe('PackagesTab', () => {
     });
 
     it('lists the packages again after a removal, which shows as pending', async () => {
-        const fetch = vi.fn(async (url) => (String(url).includes('/remove')
-            ? { status: 200, json: async () => ({ ok: true }) }
-            : { status: 200, json: async () => ({ packages: [{ uri: 'github.com/a/pkg', plugins: [], modified: '' }] }) }));
+        const fetch = vi.fn(async (url) =>
+            String(url).includes('/remove')
+                ? { status: 200, json: async () => ({ ok: true }) }
+                : {
+                      status: 200,
+                      json: async () => ({ packages: [{ uri: 'github.com/a/pkg', plugins: [], modified: '' }] }),
+                  },
+        );
         vi.stubGlobal('fetch', fetch);
         function Page() {
             const [pending, setPending] = useState({});
-            return <PackagesTab daemon={{ ip: '100.64.0.1', state: 'up' }} pending={pending}
-                onPending={(uri, action) => setPending((p) => ({ ...p, [uri]: action }))} onRestartNow={() => {}} />;
+            return (
+                <PackagesTab
+                    daemon={{ ip: '100.64.0.1', state: 'up' }}
+                    pending={pending}
+                    onPending={(uri, action) => setPending((p) => ({ ...p, [uri]: action }))}
+                    onRestartNow={() => {}}
+                />
+            );
         }
         const container = document.createElement('div');
         document.body.appendChild(container);

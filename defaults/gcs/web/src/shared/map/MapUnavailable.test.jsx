@@ -10,12 +10,16 @@ vi.mock('../toast.jsx', () => ({ useToast: () => vi.fn() }));
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-afterEach(() => { document.body.innerHTML = ''; });
+afterEach(() => {
+    document.body.innerHTML = '';
+});
 
 const render = async (el) => {
     const div = document.createElement('div');
     document.body.appendChild(div);
-    await act(async () => { createRoot(div).render(el); });
+    await act(async () => {
+        createRoot(div).render(el);
+    });
     return div;
 };
 

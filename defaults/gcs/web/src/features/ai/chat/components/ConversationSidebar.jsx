@@ -20,14 +20,7 @@ function relativeTime(ts) {
 }
 
 // Left column: create, search, select, rename and delete conversations.
-function ConversationSidebar({
-    sessions,
-    activeId,
-    onNew,
-    onSelect,
-    onRename,
-    onDelete,
-}) {
+function ConversationSidebar({ sessions, activeId, onNew, onSelect, onRename, onDelete }) {
     const [query, setQuery] = useState('');
     const [renameTarget, setRenameTarget] = useState(null);
     const [renameValue, setRenameValue] = useState('');
@@ -60,13 +53,7 @@ function ConversationSidebar({
         <div className="se-chat-sidebar">
             <ConfirmDialog />
             <div className="se-chat-sidebar__top">
-                <Button
-                    label="New chat"
-                    icon="pi pi-plus"
-                    className="w-full"
-                    size="small"
-                    onClick={onNew}
-                />
+                <Button label="New chat" icon="pi pi-plus" className="w-full" size="small" onClick={onNew} />
                 <IconField iconPosition="left" className="w-full mt-2">
                     <InputIcon className="pi pi-search" />
                     <InputText
@@ -79,9 +66,7 @@ function ConversationSidebar({
             </div>
 
             <div className="se-chat-sidebar__list">
-                {visible.length === 0 && (
-                    <div className="se-chat-sidebar__empty">No conversations found</div>
-                )}
+                {visible.length === 0 && <div className="se-chat-sidebar__empty">No conversations found</div>}
                 {visible.map((s) => (
                     <div
                         key={s.id}

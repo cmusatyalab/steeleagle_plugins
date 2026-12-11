@@ -12,7 +12,10 @@
 //   { type: 'recallGroup', digit } make a control group the squad
 import { MOVEMENT_KEYS } from './joystick.js';
 
-const hold = [{ type: 'command', body: { hold: true } }, { type: 'manual', on: true }];
+const hold = [
+    { type: 'command', body: { hold: true } },
+    { type: 'manual', on: true },
+];
 const gimbal = (pitch) => ({ type: 'gimbal', body: { pitch, yaw: 0, roll: 0 } });
 
 // The actions for a keydown. Esc (hold) and the control-group digits work
@@ -27,13 +30,20 @@ export function keyActions(e, { manualControl, takeOffAltitude, gimbalVelocity }
     }
     if (!manualControl) return [];
     switch (e.code) {
-        case 'KeyT': return [{ type: 'command', body: { takeoff: takeOffAltitude } }];
-        case 'KeyG': return [{ type: 'command', body: { land: true } }];
-        case 'Home': return [{ type: 'command', body: { rth: true } }];
-        case 'Digit0': return [{ type: 'stop' }];
-        case 'KeyR': return [gimbal(gimbalVelocity)];
-        case 'KeyF': return [gimbal(-gimbalVelocity)];
-        default: return MOVEMENT_KEYS[e.code] ? [{ type: 'move', code: e.code }] : [];
+        case 'KeyT':
+            return [{ type: 'command', body: { takeoff: takeOffAltitude } }];
+        case 'KeyG':
+            return [{ type: 'command', body: { land: true } }];
+        case 'Home':
+            return [{ type: 'command', body: { rth: true } }];
+        case 'Digit0':
+            return [{ type: 'stop' }];
+        case 'KeyR':
+            return [gimbal(gimbalVelocity)];
+        case 'KeyF':
+            return [gimbal(-gimbalVelocity)];
+        default:
+            return MOVEMENT_KEYS[e.code] ? [{ type: 'move', code: e.code }] : [];
     }
 }
 

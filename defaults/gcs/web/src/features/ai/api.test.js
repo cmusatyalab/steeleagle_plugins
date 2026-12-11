@@ -47,7 +47,12 @@ describe('the AI settings calls', () => {
     it('resolves an aborted call with no error', async () => {
         const controller = new AbortController();
         controller.abort();
-        vi.stubGlobal('fetch', vi.fn(async () => { throw new DOMException('aborted', 'AbortError'); }));
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => {
+                throw new DOMException('aborted', 'AbortError');
+            }),
+        );
         expect(await fetchCredentials(controller.signal)).toEqual({ data: null, error: null, aborted: true });
     });
 });

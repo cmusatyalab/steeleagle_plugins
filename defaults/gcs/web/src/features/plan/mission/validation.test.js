@@ -10,9 +10,7 @@ const schema = {
             ],
         },
         Wait: {
-            fields: [
-                { name: 'duration', required: true },
-            ],
+            fields: [{ name: 'duration', required: true }],
         },
     },
 };

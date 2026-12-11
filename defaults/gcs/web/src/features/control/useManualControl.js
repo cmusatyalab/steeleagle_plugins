@@ -22,8 +22,18 @@ import { keyActions, gamepadActions } from './controlKeys.js';
 import { createJoystickSender, createSerialPoster, velocityFrom } from './joystick.js';
 
 const ZERO_VELOCITY = { xvel: 0, yvel: 0, zvel: 0, angularvel: 0 };
-const NO_SQUAD = { severity: 'warn', summary: 'No Vehicles in Squad', detail: 'Please select at least one vehicle to control.' };
-const COMMAND_LABELS = { takeoff: 'Takeoff', land: 'Land', rth: 'Return to home', hold: 'Hold', stop_mission: 'Stop mission' };
+const NO_SQUAD = {
+    severity: 'warn',
+    summary: 'No Vehicles in Squad',
+    detail: 'Please select at least one vehicle to control.',
+};
+const COMMAND_LABELS = {
+    takeoff: 'Takeoff',
+    land: 'Land',
+    rth: 'Return to home',
+    hold: 'Hold',
+    stop_mission: 'Stop mission',
+};
 // How long a command waits for a velocity request already in flight
 const JOYSTICK_DRAIN_MS = 300;
 
@@ -91,71 +101,109 @@ export function useManualControl({ squadList, setSquadList, controlGroups, setCo
         if (left.length > 0) poster.current.submit({ velocity: ZERO_VELOCITY, vehicles: left }, left.join(','));
     }, [squadList]);
 
-    const onCommand = useCallback(async (command) => {
-        if (isEmpty(squadList)) {
-            show(NO_SQUAD);
-            return;
-        }
-        if (!command.hold) {
-            // The command takes over the vehicle: drop the velocity stream
-            // without a trailing zero, which could pre-empt Land/RTH/Takeoff,
-            // and briefly wait for a velocity request in flight, which could
-            // land after the command and replace it.
-            sender.current.cancel();
-            poster.current.clear(squadList.join(','));
-            setManualControl(false);
-            let timer;
-            await Promise.race([
-                poster.current.idle(),
-                new Promise((resolve) => { timer = setTimeout(resolve, JOYSTICK_DRAIN_MS); }),
-            ]);
-            clearTimeout(timer);
-        }
-        show({ severity: 'info', summary: 'Command Sent', detail: JSON.stringify({ ...command, vehicles: squadList }) });
-        const outcome = await sendCommand(command, squadList);
-        show(resultMessage(commandLabel(command), outcome));
-        if (command.hold && !outcome.error) setManualControl(true);
-    }, [squadList, show]);
+    const onCommand = useCallback(
+        async (command) => {
+            if (isEmpty(squadList)) {
+                show(NO_SQUAD);
+                return;
+            }
+            if (!command.hold) {
+                // The command takes over the vehicle: drop the velocity stream
+                // without a trailing zero, which could pre-empt Land/RTH/Takeoff,
+                // and briefly wait for a velocity request in flight, which could
+                // land after the command and replace it.
+                sender.current.cancel();
+                poster.current.clear(squadList.join(','));
+                setManualControl(false);
+                let timer;
+                await Promise.race([
+                    poster.current.idle(),
+                    new Promise((resolve) => {
+                        timer = setTimeout(resolve, JOYSTICK_DRAIN_MS);
+                    }),
+                ]);
+                clearTimeout(timer);
+            }
+            show({
+                severity: 'info',
+                summary: 'Command Sent',
+                detail: JSON.stringify({ ...command, vehicles: squadList }),
+            });
+            const outcome = await sendCommand(command, squadList);
+            show(resultMessage(commandLabel(command), outcome));
+            if (command.hold && !outcome.error) setManualControl(true);
+        },
+        [squadList, show],
+    );
 
     // Gimbal moves are frequent nudges: only a failure is shown.
-    const onGimbal = useCallback(async (offsets) => {
-        if (isEmpty(squadList)) {
-            show(NO_SQUAD);
-            return;
-        }
-        const message = resultMessage('Gimbal', await sendGimbal(offsets, squadList));
-        if (message.severity !== 'success') show(message);
-    }, [squadList, show]);
+    const onGimbal = useCallback(
+        async (offsets) => {
+            if (isEmpty(squadList)) {
+                show(NO_SQUAD);
+                return;
+            }
+            const message = resultMessage('Gimbal', await sendGimbal(offsets, squadList));
+            if (message.severity !== 'success') show(message);
+        },
+        [squadList, show],
+    );
 
     // Recomputes the velocity from the held keys and the gamepad's sticks.
     const applyVelocity = useEffectEvent(() => {
-        sender.current.update(manualControl
-            ? velocityFrom({ keys: heldKeys.current, axes: gamepadAxis, planar: settings.planar, angular: settings.angular })
-            : ZERO_VELOCITY);
+        sender.current.update(
+            manualControl
+                ? velocityFrom({
+                      keys: heldKeys.current,
+                      axes: gamepadAxis,
+                      planar: settings.planar,
+                      angular: settings.angular,
+                  })
+                : ZERO_VELOCITY,
+        );
     });
 
     const run = useEffectEvent((actions) => {
         for (const a of actions) {
             switch (a.type) {
-                case 'command': onCommand(a.body); break;
-                case 'gimbal': onGimbal(a.body); break;
-                case 'manual': setManualControl(a.on); break;
-                case 'move': heldKeys.current.add(a.code); applyVelocity(); break;
+                case 'command':
+                    onCommand(a.body);
+                    break;
+                case 'gimbal':
+                    onGimbal(a.body);
+                    break;
+                case 'manual':
+                    setManualControl(a.on);
+                    break;
+                case 'move':
+                    heldKeys.current.add(a.code);
+                    applyVelocity();
+                    break;
                 case 'stop':
                     // Always a zero, even if we think the vehicles are still:
                     // the last zero may have been lost
                     heldKeys.current.clear();
                     sender.current.forceStop();
                     break;
-                case 'assignGroup': setControlGroups((prev) => assignControlGroup(prev, a.digit, squadList)); break;
-                case 'recallGroup': setSquadList(recallControlGroup(controlGroups, a.digit)); break;
+                case 'assignGroup':
+                    setControlGroups((prev) => assignControlGroup(prev, a.digit, squadList));
+                    break;
+                case 'recallGroup':
+                    setSquadList(recallControlGroup(controlGroups, a.digit));
+                    break;
             }
         }
     });
 
-    const onKeyDown = useEffectEvent((e) => run(keyActions(e, {
-        manualControl, takeOffAltitude: settings.takeoff, gimbalVelocity: settings.gimbal,
-    })));
+    const onKeyDown = useEffectEvent((e) =>
+        run(
+            keyActions(e, {
+                manualControl,
+                takeOffAltitude: settings.takeoff,
+                gimbalVelocity: settings.gimbal,
+            }),
+        ),
+    );
     const onKeyUp = useEffectEvent((e) => {
         if (heldKeys.current.delete(e.code)) applyVelocity();
     });
@@ -175,9 +223,13 @@ export function useManualControl({ squadList, setSquadList, controlGroups, setCo
     // The gamepad acts on every page, all its buttons while manual control is
     // on (see the top of this file).
     useEffect(() => {
-        run(gamepadActions(gamepadButtons, {
-            manualControl, takeOffAltitude: settings.takeoff, gimbalVelocity: settings.gimbal,
-        }));
+        run(
+            gamepadActions(gamepadButtons, {
+                manualControl,
+                takeOffAltitude: settings.takeoff,
+                gimbalVelocity: settings.gimbal,
+            }),
+        );
         // Only a change of buttons fires them, not a change of settings
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [gamepadButtons]);

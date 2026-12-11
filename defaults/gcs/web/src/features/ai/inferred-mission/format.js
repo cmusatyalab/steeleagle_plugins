@@ -11,7 +11,8 @@ export function timestamp(seconds) {
     const minutes = String(Math.floor(absolute / 60)).padStart(2, '0');
     const remainder = absolute % 60;
     const duration = Number.isInteger(remainder)
-        ? String(remainder).padStart(2, '0') : remainder.toFixed(2).padStart(5, '0');
+        ? String(remainder).padStart(2, '0')
+        : remainder.toFixed(2).padStart(5, '0');
     return `${seconds < 0 ? '−' : ''}${minutes}:${duration}`;
 }
 

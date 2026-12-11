@@ -35,13 +35,19 @@ it('does not expose a selectable row when no camera is available', async () => {
 
 it('selects a real camera through PrimeReact and sends the SDK identifier in the compile graph', async () => {
     const node = { id: 'node-1', data: { instance_id: 'track', type_name: 'Track', params: {} } };
-    const onChange = value => { node.data.params.Camera = value; };
-    await act(async () => root.render(<FieldInput
-        field={cameraField}
-        value={{ label: '(no values)', value: null }}
-        enums={{ Camera: { values: ['Camera_front'] } }}
-        onChange={onChange}
-    />));
+    const onChange = (value) => {
+        node.data.params.Camera = value;
+    };
+    await act(async () =>
+        root.render(
+            <FieldInput
+                field={cameraField}
+                value={{ label: '(no values)', value: null }}
+                enums={{ Camera: { values: ['Camera_front'] } }}
+                onChange={onChange}
+            />,
+        ),
+    );
     await act(async () => container.querySelector('.p-dropdown').click());
     const option = document.querySelector('[role="option"]');
     expect(option).not.toBeNull();

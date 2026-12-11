@@ -14,7 +14,7 @@ function NewEventForm({ schema, engines, onAdd }) {
     const fields = typeName ? (schema.events[typeName]?.fields ?? []) : [];
 
     function updateParam(name, val) {
-        setParams(p => ({ ...p, [name]: val }));
+        setParams((p) => ({ ...p, [name]: val }));
     }
 
     function handleAdd() {
@@ -28,27 +28,31 @@ function NewEventForm({ schema, engines, onAdd }) {
             <div className="flex flex-column gap-2 mb-2">
                 <Dropdown
                     value={typeName}
-                    options={eventTypes.map(t => ({ label: t, value: t }))}
-                    onChange={e => { setTypeName(e.value); setParams({}); }}
+                    options={eventTypes.map((t) => ({ label: t, value: t }))}
+                    onChange={(e) => {
+                        setTypeName(e.value);
+                        setParams({});
+                    }}
                     placeholder="Event type"
                     className="p-inputtext-sm w-full"
                 />
                 <InputText
                     value={instanceId}
-                    onChange={e => setInstanceId(e.target.value)}
+                    onChange={(e) => setInstanceId(e.target.value)}
                     placeholder="instance_id"
                     className="p-inputtext-sm w-full"
                 />
             </div>
-            {fields.map(f => (
+            {fields.map((f) => (
                 <div key={f.name} className="mb-2">
                     <label style={{ fontSize: 9, color: '#aaa', display: 'block' }}>
-                        {f.name}{f.required && <span style={{ color: '#e88' }}> *</span>}
+                        {f.name}
+                        {f.required && <span style={{ color: '#e88' }}> *</span>}
                     </label>
                     <FieldInput
                         field={f}
                         value={params[f.name]}
-                        onChange={val => updateParam(f.name, val)}
+                        onChange={(val) => updateParam(f.name, val)}
                         engines={engines}
                         enums={schema.enums}
                     />
@@ -86,21 +90,18 @@ function ConnectModal({ visible, onHide, connection, eventInstances, schema, eng
                 </span>
             }
             visible={visible}
-            onHide={() => { setShowNewForm(false); onHide(); }}
+            onHide={() => {
+                setShowNewForm(false);
+                onHide();
+            }}
             style={{ width: 360 }}
         >
             <p style={{ fontSize: 11, color: '#aaa', marginBottom: 8 }}>Trigger event:</p>
 
             {/* done — always shown */}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
-                <Button
-                    label="done"
-                    size="small"
-                    severity="success"
-                    outlined
-                    onClick={() => handlePick('done')}
-                />
-                {eventInstances.map(ev => (
+                <Button label="done" size="small" severity="success" outlined onClick={() => handlePick('done')} />
+                {eventInstances.map((ev) => (
                     <Button
                         key={ev.instance_id}
                         label={ev.instance_id}
@@ -116,12 +117,10 @@ function ConnectModal({ visible, onHide, connection, eventInstances, schema, eng
                 label={showNewForm ? '— cancel' : '+ Define new event…'}
                 size="small"
                 text
-                onClick={() => setShowNewForm(f => !f)}
+                onClick={() => setShowNewForm((f) => !f)}
             />
 
-            {showNewForm && (
-                <NewEventForm schema={schema} engines={engines} onAdd={handleAddEvent} />
-            )}
+            {showNewForm && <NewEventForm schema={schema} engines={engines} onAdd={handleAddEvent} />}
         </Dialog>
     );
 }

@@ -4,9 +4,7 @@ import { InputNumber } from 'primereact/inputnumber';
 import { Dropdown } from 'primereact/dropdown';
 
 function FloatInput({ value, onChange, className }) {
-    const [text, setText] = useState(() =>
-        value === undefined || value === null ? '' : String(value)
-    );
+    const [text, setText] = useState(() => (value === undefined || value === null ? '' : String(value)));
     const [editing, setEditing] = useState(false);
     // Resync the local edit buffer from an external value change during
     // render, not in an effect -- React's "adjusting state when a prop
@@ -44,14 +42,7 @@ function FloatInput({ value, onChange, className }) {
         }
     };
 
-    return (
-        <InputText
-            value={text}
-            onChange={handleChange}
-            onBlur={handleBlur}
-            className={className}
-        />
-    );
+    return <InputText value={text} onChange={handleChange} onBlur={handleBlur} className={className} />;
 }
 
 // unsetDisplay picks what to show for a field the user hasn't touched
@@ -77,7 +68,7 @@ function BindingDropdown({ value, options, onChange, placeholder, emptyMessage }
             options={options}
             optionValue="value"
             disabled={options.length === 0}
-            onChange={e => onChange(e.value ?? null)}
+            onChange={(e) => onChange(e.value ?? null)}
             className="w-full"
             placeholder={options.length ? placeholder : emptyMessage}
         />
@@ -108,7 +99,7 @@ function FieldInput({ field, value, onChange, namedAreas = [], engines = noEngin
         return (
             <BindingDropdown
                 value={value}
-                options={namedAreas.map(a => ({ label: a, value: a }))}
+                options={namedAreas.map((a) => ({ label: a, value: a }))}
                 onChange={onChange}
                 placeholder="Select area"
                 emptyMessage="Draw an area on the Map tab"
@@ -122,7 +113,7 @@ function FieldInput({ field, value, onChange, namedAreas = [], engines = noEngin
         // convention (e.g. "PatrolModeCorridor") -- strip the type-name
         // prefix for a readable label while still sending the full name
         // as the ident_ref value the compiler expects.
-        const options = values.map(v => ({
+        const options = values.map((v) => ({
             label: v.startsWith(field.enum_type) ? v.slice(field.enum_type.length).replace(/^_/, '') : v,
             value: v,
         }));
@@ -132,7 +123,9 @@ function FieldInput({ field, value, onChange, namedAreas = [], engines = noEngin
                 options={options}
                 onChange={onChange}
                 placeholder={`Select ${field.enum_type}`}
-                emptyMessage={field.go_type === 'params.Camera' ? 'No camera available for this vehicle' : 'No options available'}
+                emptyMessage={
+                    field.go_type === 'params.Camera' ? 'No camera available for this vehicle' : 'No options available'
+                }
             />
         );
     }
@@ -140,8 +133,11 @@ function FieldInput({ field, value, onChange, namedAreas = [], engines = noEngin
         return (
             <Dropdown
                 value={value ?? unsetDisplay(field, false)}
-                options={[{ label: 'true', value: true }, { label: 'false', value: false }]}
-                onChange={e => onChange(e.value)}
+                options={[
+                    { label: 'true', value: true },
+                    { label: 'false', value: false },
+                ]}
+                onChange={(e) => onChange(e.value)}
                 className="w-full"
             />
         );
@@ -159,7 +155,7 @@ function FieldInput({ field, value, onChange, namedAreas = [], engines = noEngin
         return (
             <InputNumber
                 value={value === undefined ? unsetDisplay(field, 0) : value}
-                onChange={e => onChange(e.value)}
+                onChange={(e) => onChange(e.value)}
                 className="w-full"
                 useGrouping={false}
                 maxFractionDigits={0}
@@ -169,7 +165,7 @@ function FieldInput({ field, value, onChange, namedAreas = [], engines = noEngin
     if (field.nested_fields?.length) {
         return (
             <div style={{ border: '1px solid #2a3a4a', borderRadius: 4, padding: '6px 8px', marginTop: 2 }}>
-                {field.nested_fields.map(nf => {
+                {field.nested_fields.map((nf) => {
                     const nestedValue = value?.[nf.name];
                     return (
                         <div key={nf.name} style={{ marginBottom: 4 }}>
@@ -177,7 +173,7 @@ function FieldInput({ field, value, onChange, namedAreas = [], engines = noEngin
                             <FieldInput
                                 field={nf}
                                 value={nestedValue}
-                                onChange={val => onChange({ ...(value || {}), [nf.name]: val })}
+                                onChange={(val) => onChange({ ...(value || {}), [nf.name]: val })}
                                 namedAreas={namedAreas}
                                 engines={engines}
                                 enums={enums}
@@ -189,11 +185,7 @@ function FieldInput({ field, value, onChange, namedAreas = [], engines = noEngin
         );
     }
     return (
-        <InputText
-            value={value ?? field.default ?? ''}
-            onChange={e => onChange(e.target.value)}
-            className="w-full"
-        />
+        <InputText value={value ?? field.default ?? ''} onChange={(e) => onChange(e.target.value)} className="w-full" />
     );
 }
 

@@ -6,8 +6,11 @@
 
 // The warning before anything that restarts a daemon.
 export function restartWarning({ own }) {
-    const base = 'This restarts the daemon and every service on it, vehicles included. Do not do this while a vehicle is flying or running a mission.';
-    return own ? `${base} This daemon also runs this GCS: the GCS restarts and this page disconnects until it is back.` : base;
+    const base =
+        'This restarts the daemon and every service on it, vehicles included. Do not do this while a vehicle is flying or running a mission.';
+    return own
+        ? `${base} This daemon also runs this GCS: the GCS restarts and this page disconnects until it is back.`
+        : base;
 }
 
 // What an apply or restart result means. On the GCS's own daemon the GCS

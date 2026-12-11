@@ -11,9 +11,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 // - Chromium sends audio to Google servers, so it needs network and is not offline.
 
 const SpeechRecognition =
-    typeof window !== 'undefined'
-        ? window.SpeechRecognition || window.webkitSpeechRecognition
-        : undefined;
+    typeof window !== 'undefined' ? window.SpeechRecognition || window.webkitSpeechRecognition : undefined;
 
 const isSecure = typeof window !== 'undefined' ? window.isSecureContext : false;
 

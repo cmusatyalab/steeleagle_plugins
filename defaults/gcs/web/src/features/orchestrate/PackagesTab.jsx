@@ -70,14 +70,15 @@ function PackagesTab({ daemon, pending, onPending, onRestartNow, disabled }) {
         reload();
     };
 
-    const confirmRemove = (uri) => confirmDialog({
-        message: `Remove ${uri}? Services that use it won't start after the daemon next restarts.`,
-        header: 'Remove Package',
-        icon: 'pi pi-trash',
-        acceptLabel: 'Remove',
-        acceptClassName: 'p-button-danger',
-        accept: () => remove(uri),
-    });
+    const confirmRemove = (uri) =>
+        confirmDialog({
+            message: `Remove ${uri}? Services that use it won't start after the daemon next restarts.`,
+            header: 'Remove Package',
+            icon: 'pi pi-trash',
+            acceptLabel: 'Remove',
+            acceptClassName: 'p-button-danger',
+            accept: () => remove(uri),
+        });
 
     const pendingCount = Object.keys(pending).length;
     // Each package with its URI split into name, tag and repo for the columns
@@ -98,49 +99,126 @@ function PackagesTab({ daemon, pending, onPending, onRestartNow, disabled }) {
                 />
             )}
             <div>
-                <Button label="Install Package..." icon="pi pi-download" size="small" onClick={() => setInstalling(true)} disabled={disabled} />
+                <Button
+                    label="Install Package..."
+                    icon="pi pi-download"
+                    size="small"
+                    onClick={() => setInstalling(true)}
+                    disabled={disabled}
+                />
             </div>
             {pendingCount > 0 && (
                 <div className="flex align-items-center gap-2">
                     <Message severity="info" text="Takes effect when the daemon next restarts." className="flex-1" />
-                    <Button label="Restart now" icon="pi pi-refresh" size="small" severity="danger" onClick={onRestartNow} disabled={disabled} />
+                    <Button
+                        label="Restart now"
+                        icon="pi pi-refresh"
+                        size="small"
+                        severity="danger"
+                        onClick={onRestartNow}
+                        disabled={disabled}
+                    />
                 </div>
             )}
             {error && <Message severity="error" text={error} className="w-full" />}
             {/* cellMemo off: the table otherwise redraws a cell only when its
                 row changes, so the busy spinners and pending tags never show */}
-            <DataTable value={rows} size="small" dataKey="uri" sortField="name" sortOrder={1} cellMemo={false}
-                emptyMessage={packages === null ? (error ? 'No packages listed.' : 'Loading packages...') : 'No packages installed.'}>
-                <Column field="name" header="Package" sortable body={(p) => (
-                    <span className="flex align-items-center gap-2" title={p.uri}>
-                        <span className="font-semibold">{p.name}</span>
-                        {pending[p.uri] === 'install' && <Tag value="pending install" severity="info" />}
-                        {pending[p.uri] === 'remove' && <Tag value="pending removal" severity="warning" />}
-                    </span>
-                )} />
-                <Column field="tag" header="Tag" sortable body={(p) => (p.tag
-                    ? <span style={{ fontFamily: 'monospace' }} className="text-sm">{p.tag}</span>
-                    : <span className="text-color-secondary">—</span>)} />
-                <Column field="repo" header="Repository" sortable body={(p) => {
-                    const href = repoHref(p.repo);
-                    const text = <span style={{ fontFamily: 'monospace' }} className="text-sm">{p.repo}</span>;
-                    return (
-                        <span title={p.subdir ? `${p.repo} (in ${p.subdir})` : p.repo}>
-                            {href ? <a href={href} target="_blank" rel="noreferrer">{text}</a> : text}
+            <DataTable
+                value={rows}
+                size="small"
+                dataKey="uri"
+                sortField="name"
+                sortOrder={1}
+                cellMemo={false}
+                emptyMessage={
+                    packages === null
+                        ? error
+                            ? 'No packages listed.'
+                            : 'Loading packages...'
+                        : 'No packages installed.'
+                }
+            >
+                <Column
+                    field="name"
+                    header="Package"
+                    sortable
+                    body={(p) => (
+                        <span className="flex align-items-center gap-2" title={p.uri}>
+                            <span className="font-semibold">{p.name}</span>
+                            {pending[p.uri] === 'install' && <Tag value="pending install" severity="info" />}
+                            {pending[p.uri] === 'remove' && <Tag value="pending removal" severity="warning" />}
                         </span>
-                    );
-                }} />
+                    )}
+                />
+                <Column
+                    field="tag"
+                    header="Tag"
+                    sortable
+                    body={(p) =>
+                        p.tag ? (
+                            <span style={{ fontFamily: 'monospace' }} className="text-sm">
+                                {p.tag}
+                            </span>
+                        ) : (
+                            <span className="text-color-secondary">—</span>
+                        )
+                    }
+                />
+                <Column
+                    field="repo"
+                    header="Repository"
+                    sortable
+                    body={(p) => {
+                        const href = repoHref(p.repo);
+                        const text = (
+                            <span style={{ fontFamily: 'monospace' }} className="text-sm">
+                                {p.repo}
+                            </span>
+                        );
+                        return (
+                            <span title={p.subdir ? `${p.repo} (in ${p.subdir})` : p.repo}>
+                                {href ? (
+                                    <a href={href} target="_blank" rel="noreferrer">
+                                        {text}
+                                    </a>
+                                ) : (
+                                    text
+                                )}
+                            </span>
+                        );
+                    }}
+                />
                 <Column header="Plugins" body={(p) => p.plugins.map((pl) => pl.name).join(', ') || '—'} />
                 <Column field="modified" header="Modified" sortable body={(p) => formatTime(p.modified)} />
-                <Column header="" style={{ width: '14rem' }} body={(p) => (
-                    <span className="flex gap-1 justify-content-end">
-                        <Button label="Reinstall" icon="pi pi-sync" size="small" text onClick={() => reinstall(p.uri)}
-                            tooltip="Fetch this package again from its URI" tooltipOptions={{ position: 'top' }}
-                            loading={busy[p.uri] === 'reinstall'} disabled={disabled || p.uri in busy} />
-                        <Button label="Remove" icon="pi pi-trash" size="small" text severity="danger" onClick={() => confirmRemove(p.uri)}
-                            loading={busy[p.uri] === 'remove'} disabled={disabled || p.uri in busy || pending[p.uri] === 'remove'} />
-                    </span>
-                )} />
+                <Column
+                    header=""
+                    style={{ width: '14rem' }}
+                    body={(p) => (
+                        <span className="flex gap-1 justify-content-end">
+                            <Button
+                                label="Reinstall"
+                                icon="pi pi-sync"
+                                size="small"
+                                text
+                                onClick={() => reinstall(p.uri)}
+                                tooltip="Fetch this package again from its URI"
+                                tooltipOptions={{ position: 'top' }}
+                                loading={busy[p.uri] === 'reinstall'}
+                                disabled={disabled || p.uri in busy}
+                            />
+                            <Button
+                                label="Remove"
+                                icon="pi pi-trash"
+                                size="small"
+                                text
+                                severity="danger"
+                                onClick={() => confirmRemove(p.uri)}
+                                loading={busy[p.uri] === 'remove'}
+                                disabled={disabled || p.uri in busy || pending[p.uri] === 'remove'}
+                            />
+                        </span>
+                    )}
+                />
             </DataTable>
         </div>
     );

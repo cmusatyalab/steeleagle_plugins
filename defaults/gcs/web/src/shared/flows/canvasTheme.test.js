@@ -14,7 +14,9 @@ describe('canvasThemeVars', () => {
 
 describe('flowCanvasThemeVars', () => {
     it('defines the same variables for both themes', () => {
-        expect(Object.keys(flowCanvasThemeVars('light')).sort()).toEqual(Object.keys(flowCanvasThemeVars('dark')).sort());
+        expect(Object.keys(flowCanvasThemeVars('light')).sort()).toEqual(
+            Object.keys(flowCanvasThemeVars('dark')).sort(),
+        );
     });
 
     it('covers every shared canvas variable plus its own canvas, grid, and menu colors', () => {

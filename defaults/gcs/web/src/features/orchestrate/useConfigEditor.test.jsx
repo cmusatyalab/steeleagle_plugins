@@ -6,13 +6,20 @@ import { useConfigEditor } from './useConfigEditor.js';
 import { applyConfig, checkConfig, convertConfig, fetchConfig, fetchPackages } from './api.js';
 
 vi.mock('./api.js', () => ({
-    fetchConfig: vi.fn(), fetchPackages: vi.fn(), convertConfig: vi.fn(), checkConfig: vi.fn(), applyConfig: vi.fn(),
+    fetchConfig: vi.fn(),
+    fetchPackages: vi.fn(),
+    convertConfig: vi.fn(),
+    checkConfig: vi.fn(),
+    applyConfig: vi.fn(),
 }));
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const service = (name) => ({
-    name, type: 'engine', auth: '', simulate: false,
+    name,
+    type: 'engine',
+    auth: '',
+    simulate: false,
     plugin: { plugin: name, package: 'github.com/org/repo', isolation: '', environment: '', args: null, extra: null },
     extra: null,
 });
@@ -51,7 +58,16 @@ async function open(focus = null) {
     const container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
-    await act(async () => root.render(<Probe focus={focus} onValue={(v) => { seen = v; }} />));
+    await act(async () =>
+        root.render(
+            <Probe
+                focus={focus}
+                onValue={(v) => {
+                    seen = v;
+                }}
+            />,
+        ),
+    );
     await act(async () => {});
 }
 
@@ -88,7 +104,9 @@ describe('useConfigEditor', () => {
 
     it("won't switch to raw TOML while the form has errors", async () => {
         await open();
-        act(() => seen.setState((s) => ({ ...s, services: s.services.map((x, i) => (i === 0 ? { ...x, name: '' } : x)) })));
+        act(() =>
+            seen.setState((s) => ({ ...s, services: s.services.map((x, i) => (i === 0 ? { ...x, name: '' } : x)) })),
+        );
         await act(async () => seen.switchMode('raw'));
         expect(seen.showErrors).toBe(true);
         expect(seen.error).toBe('Fix the errors in the form first.');
@@ -106,7 +124,10 @@ describe('useConfigEditor', () => {
     });
 
     it('lists the check errors, or asks to confirm', async () => {
-        checkConfig.mockResolvedValueOnce({ data: { errors: ['bad port'], warnings: [], blocking: false }, error: null });
+        checkConfig.mockResolvedValueOnce({
+            data: { errors: ['bad port'], warnings: [], blocking: false },
+            error: null,
+        });
         await open();
         await act(async () => seen.review());
         expect(seen.errorList).toEqual(['bad port']);
@@ -130,7 +151,12 @@ describe('useConfigEditor', () => {
     });
 
     it('shows why the daemon refused the config', async () => {
-        applyConfig.mockResolvedValue({ error: 'the config is invalid', conflict: false, errors: ['e1'], networkError: false });
+        applyConfig.mockResolvedValue({
+            error: 'the config is invalid',
+            conflict: false,
+            errors: ['e1'],
+            networkError: false,
+        });
         await open();
         await act(async () => seen.review());
         await act(async () => seen.apply());

@@ -30,10 +30,7 @@ const geometries = {
     Polygon: (g) => {
         if (!g.coordinates.length) return '';
         const [outer, ...inner] = g.coordinates;
-        return tag(
-            'Polygon',
-            ring('outerBoundaryIs', outer) + inner.map((r) => ring('innerBoundaryIs', r)).join(''),
-        );
+        return tag('Polygon', ring('outerBoundaryIs', outer) + inner.map((r) => ring('innerBoundaryIs', r)).join(''));
     },
     MultiPoint: (g) => multi(g.coordinates, (c) => geometries.Point({ coordinates: c })),
     MultiLineString: (g) => multi(g.coordinates, (c) => geometries.LineString({ coordinates: c })),

@@ -2,11 +2,21 @@ import { useEffect, useEffectEvent, useState } from 'react';
 import { fetchSchema } from '../api.js';
 
 const TYPE_ICONS = {
-    TakeOff: '🛫', Land: '🛬', ReturnToHome: '🏠',
-    Patrol: '🗺', Track: '🎯', Wait: '⏱',
-    Hold: '✋', ElevateToAltitude: '⬆', PrePatrolSequence: '🔄',
-    SetGimbalPose: '📷', SetGlobalPosition: '📍', SetRelativePosition: '↗',
-    SetHeading: '🧭', SetVelocity: '💨', PrecisionLand: '🎯',
+    TakeOff: '🛫',
+    Land: '🛬',
+    ReturnToHome: '🏠',
+    Patrol: '🗺',
+    Track: '🎯',
+    Wait: '⏱',
+    Hold: '✋',
+    ElevateToAltitude: '⬆',
+    PrePatrolSequence: '🔄',
+    SetGimbalPose: '📷',
+    SetGlobalPosition: '📍',
+    SetRelativePosition: '↗',
+    SetHeading: '🧭',
+    SetVelocity: '💨',
+    PrecisionLand: '🎯',
     AvoidTask: '🚧',
 };
 
@@ -21,7 +31,7 @@ function FsmPalette({ vehicle, onSchemaLoaded }) {
 
     // An effect event: the schema is loaded again for a new vehicle, not for a
     // new callback
-    const schemaLoaded = useEffectEvent(schema => onSchemaLoaded(schema));
+    const schemaLoaded = useEffectEvent((schema) => onSchemaLoaded(schema));
     useEffect(() => {
         const controller = new AbortController();
         fetchSchema(vehicle, controller.signal).then(({ data, error, aborted }) => {
@@ -42,36 +52,65 @@ function FsmPalette({ vehicle, onSchemaLoaded }) {
     }
 
     if (loading) return <div className="p-2 text-sm text-color-secondary">Loading schema…</div>;
-    if (error) return <div className="p-2 text-sm" style={{ color: '#e88' }}>Schema error: {error}</div>;
+    if (error)
+        return (
+            <div className="p-2 text-sm" style={{ color: '#e88' }}>
+                Schema error: {error}
+            </div>
+        );
 
     return (
-        <div style={{ width: 180, background: 'var(--palette-bg)', height: '100%', overflowY: 'auto', borderRight: '1px solid var(--palette-border)' }}>
+        <div
+            style={{
+                width: 180,
+                background: 'var(--palette-bg)',
+                height: '100%',
+                overflowY: 'auto',
+                borderRight: '1px solid var(--palette-border)',
+            }}
+        >
             <div
                 className="flex align-items-center gap-2 p-2"
                 style={{ cursor: 'pointer', borderBottom: '1px solid var(--palette-border)', userSelect: 'none' }}
-                onClick={() => setActionsOpen(o => !o)}
+                onClick={() => setActionsOpen((o) => !o)}
             >
                 <i className={`pi pi-${actionsOpen ? 'chevron-down' : 'chevron-right'}`} style={{ fontSize: 10 }} />
-                <span style={{ fontSize: 12, color: 'var(--palette-header)', textTransform: 'uppercase', letterSpacing: 1 }}>Actions</span>
-            </div>
-            {actionsOpen && Object.keys(schema.actions).sort().map(typeName => (
-                <div
-                    key={typeName}
-                    draggable
-                    onDragStart={e => onDragStart(e, typeName)}
-                    title={schema.actions[typeName].description}
+                <span
                     style={{
-                        display: 'flex', alignItems: 'center', gap: 6,
-                        padding: '5px 10px', cursor: 'grab', fontSize: 13,
-                        borderBottom: '1px solid var(--palette-item-div)',
+                        fontSize: 12,
+                        color: 'var(--palette-header)',
+                        textTransform: 'uppercase',
+                        letterSpacing: 1,
                     }}
-                    onMouseEnter={e => e.currentTarget.style.background = 'var(--palette-item-hover)'}
-                    onMouseLeave={e => e.currentTarget.style.background = ''}
                 >
-                    <span>{TYPE_ICONS[typeName] || '⚙'}</span>
-                    <span style={{ color: 'var(--palette-item-text)' }}>{typeName}</span>
-                </div>
-            ))}
+                    Actions
+                </span>
+            </div>
+            {actionsOpen &&
+                Object.keys(schema.actions)
+                    .sort()
+                    .map((typeName) => (
+                        <div
+                            key={typeName}
+                            draggable
+                            onDragStart={(e) => onDragStart(e, typeName)}
+                            title={schema.actions[typeName].description}
+                            style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 6,
+                                padding: '5px 10px',
+                                cursor: 'grab',
+                                fontSize: 13,
+                                borderBottom: '1px solid var(--palette-item-div)',
+                            }}
+                            onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--palette-item-hover)')}
+                            onMouseLeave={(e) => (e.currentTarget.style.background = '')}
+                        >
+                            <span>{TYPE_ICONS[typeName] || '⚙'}</span>
+                            <span style={{ color: 'var(--palette-item-text)' }}>{typeName}</span>
+                        </div>
+                    ))}
         </div>
     );
 }

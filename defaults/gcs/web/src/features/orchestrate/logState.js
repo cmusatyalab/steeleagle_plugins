@@ -60,7 +60,7 @@ export function appendRows(state, rows, cap = MAX_RECORDS) {
     if (rows.length === 0) return state;
     let gapCount = state.gapCount;
     const keyed = rows.map((r) =>
-        r.dropped > 0 ? { ...r, key: `gap#${gapCount++}` } : { ...r, key: `${r.source}#${r.seq}` }
+        r.dropped > 0 ? { ...r, key: `gap#${gapCount++}` } : { ...r, key: `${r.source}#${r.seq}` },
     );
     const records = state.records.concat(keyed);
     return { records: records.length > cap ? records.slice(records.length - cap) : records, gapCount };

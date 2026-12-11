@@ -17,8 +17,15 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let root;
 
 beforeEach(() => {
-    globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
-    vi.stubGlobal('fetch', vi.fn(async () => ({ status: 200, json: async () => ({ daemons: [], unavailable: [] }) })));
+    globalThis.ResizeObserver = class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+    };
+    vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => ({ status: 200, json: async () => ({ daemons: [], unavailable: [] }) })),
+    );
 });
 
 afterEach(() => {
@@ -33,10 +40,16 @@ describe('FlowBuilder', () => {
         const container = document.createElement('div');
         document.body.appendChild(container);
         root = createRoot(container);
-        await act(async () => root.render(
-            <FlowBuilder theme="dark" flow={emptyFlow()} setFlow={() => {}} catalog={null} setCatalog={() => {}} />,
-        ));
+        await act(async () =>
+            root.render(
+                <FlowBuilder theme="dark" flow={emptyFlow()} setFlow={() => {}} catalog={null} setCatalog={() => {}} />,
+            ),
+        );
         await act(async () => {});
-        expect(show).toHaveBeenCalledWith({ severity: 'error', summary: 'Default flow not loaded', detail: 'default flow x.toml: bad' });
+        expect(show).toHaveBeenCalledWith({
+            severity: 'error',
+            summary: 'Default flow not loaded',
+            detail: 'default flow x.toml: bad',
+        });
     });
 });

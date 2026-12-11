@@ -15,10 +15,7 @@ function PresenceBar({ left }) {
     });
 
     const connected = readyState === ReadyState.OPEN && lastJsonMessage != null;
-    const groups = useMemo(
-        () => groupViewers(lastJsonMessage?.viewers, lastJsonMessage?.you),
-        [lastJsonMessage],
-    );
+    const groups = useMemo(() => groupViewers(lastJsonMessage?.viewers, lastJsonMessage?.you), [lastJsonMessage]);
     const count = lastJsonMessage?.viewers?.length ?? 0;
     const shared = connected && count > 1;
 
@@ -26,8 +23,13 @@ function PresenceBar({ left }) {
         <div
             className="flex align-items-center gap-2 px-3 text-sm white-space-nowrap overflow-hidden"
             style={{
-                position: 'fixed', bottom: 0, right: 0, left, height: PRESENCE_BAR_HEIGHT,
-                transition: 'left 0.2s', zIndex: 1000,
+                position: 'fixed',
+                bottom: 0,
+                right: 0,
+                left,
+                height: PRESENCE_BAR_HEIGHT,
+                transition: 'left 0.2s',
+                zIndex: 1000,
                 backgroundColor: shared ? 'var(--yellow-100)' : 'var(--surface-card)',
                 color: shared ? 'var(--yellow-900)' : 'var(--text-color-secondary)',
                 borderTop: '1px solid var(--surface-border)',
@@ -36,7 +38,9 @@ function PresenceBar({ left }) {
             {connected ? (
                 <>
                     <i className={shared ? 'pi pi-users' : 'pi pi-user'} />
-                    <span className="font-semibold">{count} {count === 1 ? 'viewer' : 'viewers'}:</span>
+                    <span className="font-semibold">
+                        {count} {count === 1 ? 'viewer' : 'viewers'}:
+                    </span>
                     <span className="overflow-hidden text-overflow-ellipsis" title={groups.map(viewerLabel).join(', ')}>
                         {groups.map(viewerLabel).join(', ')}
                     </span>

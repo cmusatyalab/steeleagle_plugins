@@ -50,11 +50,16 @@ const clone = (v) => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 // The value an arg with no default starts at.
 function emptyFor(type) {
     switch (type) {
-        case 'string': return '';
-        case 'boolean': return false;
-        case 'array': return [];
-        case 'object': return {};
-        default: return null;
+        case 'string':
+            return '';
+        case 'boolean':
+            return false;
+        case 'array':
+            return [];
+        case 'object':
+            return {};
+        default:
+            return null;
     }
 }
 
@@ -81,7 +86,14 @@ export function argsState(args, spec) {
     const declared = declaredSpecs.map((a) => {
         const present = Object.prototype.hasOwnProperty.call(values, a.name);
         const value = present ? clone(values[a.name]) : defaultValue(a);
-        const entry = { name: a.name, type: a.type, description: a.description ?? '', default: a.default, present, value };
+        const entry = {
+            name: a.name,
+            type: a.type,
+            description: a.description ?? '',
+            default: a.default,
+            present,
+            value,
+        };
         if (JSON_TYPES.includes(a.type)) entry.text = JSON.stringify(value);
         return entry;
     });
@@ -106,7 +118,7 @@ export function argsValue(state) {
                 continue;
             }
             const isArray = Array.isArray(v);
-            if (d.type === 'array' ? !isArray : (isArray || typeof v !== 'object' || v === null)) {
+            if (d.type === 'array' ? !isArray : isArray || typeof v !== 'object' || v === null) {
                 errors[d.name] = d.type === 'array' ? 'Must be a JSON array' : 'Must be a JSON object';
                 continue;
             }
@@ -117,7 +129,8 @@ export function argsValue(state) {
     Object.assign(errors, rows.errors);
     const names = new Set(state.declared.map((d) => d.name));
     for (const row of state.rows) {
-        if (names.has(row.key.trim()) && !errors[row.id]) errors[row.id] = `"${row.key.trim()}" is one of the plugin's args`;
+        if (names.has(row.key.trim()) && !errors[row.id])
+            errors[row.id] = `"${row.key.trim()}" is one of the plugin's args`;
     }
     for (const [k, v] of Object.entries(rows.value)) {
         if (!names.has(k)) value[k] = v;
@@ -185,7 +198,8 @@ export function setPlugin(svc, packages, uri, name) {
                 value = prev.text;
             }
         }
-        if (prev.present || !deepEqual(value, prev.default ?? emptyFor(prev.type))) rows.push(...toRows({ [prev.name]: value }));
+        if (prev.present || !deepEqual(value, prev.default ?? emptyFor(prev.type)))
+            rows.push(...toRows({ [prev.name]: value }));
     }
     for (const row of svc.args.rows) {
         const i = byName.get(row.key.trim());
@@ -193,7 +207,12 @@ export function setPlugin(svc, packages, uri, name) {
         if (parsed && !Object.keys(parsed.errors).length) {
             const d = declared[i];
             const value = parsed.value[row.key.trim()];
-            declared[i] = { ...d, present: true, value, ...(JSON_TYPES.includes(d.type) ? { text: JSON.stringify(value) } : {}) };
+            declared[i] = {
+                ...d,
+                present: true,
+                value,
+                ...(JSON_TYPES.includes(d.type) ? { text: JSON.stringify(value) } : {}),
+            };
         } else rows.push(row);
     }
     return { ...svc, plugin: name, package: uri, args: { declared, rows }, hadArgs: true };
@@ -245,7 +264,14 @@ export function stateToForm(state) {
     for (const key of ['port', 'lcs']) {
         if (!validPort(d[key])) errors[`daemon.${key}`] = 'A port from 1 to 65535';
     }
-    const daemon = { port: d.port, lcs: d.lcs, hostname: text(d.hostname), cert: text(d.cert), orchestrator: text(d.orchestrator), extra: state.daemonExtra };
+    const daemon = {
+        port: d.port,
+        lcs: d.lcs,
+        hostname: text(d.hostname),
+        cert: text(d.cert),
+        orchestrator: text(d.orchestrator),
+        extra: state.daemonExtra,
+    };
 
     // The simulator entries of the simulated services, by list
     const simEntries = { vehicles: [], engines: [] };
@@ -295,7 +321,8 @@ export function stateToForm(state) {
         const argErrors = { ...args.errors };
         for (const row of sim.argRows) {
             const key = row.key.trim();
-            if (['vehicles', 'engines', 'actors'].includes(key) && !argErrors[row.id]) argErrors[row.id] = `"${key}" is edited above`;
+            if (['vehicles', 'engines', 'actors'].includes(key) && !argErrors[row.id])
+                argErrors[row.id] = `"${key}" is edited above`;
         }
         if (Object.keys(argErrors).length) errors['simulator.args'] = argErrors;
         const value = { ...args.value };
@@ -332,17 +359,23 @@ export function guards(state, original, { own, selfService, host }) {
     const confirmations = [];
     if (own && selfService && original.services.some((s) => s.name === selfService)) {
         const kept = state.services.some((s) => s.origName === selfService && s.name.trim() === selfService);
-        if (!kept) confirmations.push(`This removes or renames "${selfService}", the GCS you are using. It will not come back after the restart.`);
+        if (!kept)
+            confirmations.push(
+                `This removes or renames "${selfService}", the GCS you are using. It will not come back after the restart.`,
+            );
     }
     const fieldWarnings = {};
     const changed = (key) => state.daemon[key] !== original.daemon[key];
     const reconnect = `${host} won't reconnect to this GCS's daemon after this change.`;
     if (own) {
-        if (changed('port')) fieldWarnings['daemon.port'] = "This GCS's daemon port changes; the GCS may not reconnect.";
+        if (changed('port'))
+            fieldWarnings['daemon.port'] = "This GCS's daemon port changes; the GCS may not reconnect.";
     } else {
         if (changed('orchestrator')) fieldWarnings['daemon.orchestrator'] = reconnect;
         if (changed('port')) fieldWarnings['daemon.port'] = reconnect;
     }
-    if (changed('hostname')) fieldWarnings['daemon.hostname'] = "The daemon's network name, and possibly its IP, changes; this page may not find it again.";
+    if (changed('hostname'))
+        fieldWarnings['daemon.hostname'] =
+            "The daemon's network name, and possibly its IP, changes; this page may not find it again.";
     return { confirmations, fieldWarnings };
 }

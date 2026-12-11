@@ -24,8 +24,8 @@ export function summarizeRun(session, now) {
     const { sections, status, created_at: created, updated_at: updated = created } = session;
     return {
         runElapsed: Math.max(0, (ACTIVE.has(status) ? Math.max(now, updated) : updated) - created),
-        averageVision: mean(sections.map(row => row.inference_elapsed)),
-        averageDSL: mean(sections.filter(compiledDSLReady).map(row => row.elapsed)),
+        averageVision: mean(sections.map((row) => row.inference_elapsed)),
+        averageDSL: mean(sections.filter(compiledDSLReady).map((row) => row.elapsed)),
     };
 }
 
@@ -35,10 +35,10 @@ export function orderedSections(session) {
 
 export function latestSection(sections, session) {
     if (session?.source_type === 'uploaded_video' && session.settings?.section_mode === 'sliding') {
-        const result = sections.findLast(row => row.inference_text || row.error);
+        const result = sections.findLast((row) => row.inference_text || row.error);
         if (result) return result.index;
     }
-    return (sections.findLast(row => row.status !== 'queued') ?? sections.at(-1))?.index;
+    return (sections.findLast((row) => row.status !== 'queued') ?? sections.at(-1))?.index;
 }
 
 // The snapshot to keep when a run arrives: an update older than the one

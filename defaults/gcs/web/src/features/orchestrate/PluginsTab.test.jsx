@@ -22,7 +22,15 @@ afterEach(() => {
 });
 
 const service = (bare, props) => ({
-    name: `100.64.0.2.${bare}`, bare, plugin: bare, category: 'engine', running: true, stopped: false, auth: 'admin', self: false, ...props,
+    name: `100.64.0.2.${bare}`,
+    bare,
+    plugin: bare,
+    category: 'engine',
+    running: true,
+    stopped: false,
+    auth: 'admin',
+    self: false,
+    ...props,
 });
 
 const services = [

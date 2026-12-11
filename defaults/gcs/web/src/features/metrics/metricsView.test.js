@@ -1,5 +1,14 @@
 import { describe, it, expect } from 'vitest';
-import { EDGE_LABEL_FONT_SIZE, NODE_HEIGHT, NODE_WIDTH, formatRate, formatSeconds, formatShare, layout, toReactFlow } from './metricsView.js';
+import {
+    EDGE_LABEL_FONT_SIZE,
+    NODE_HEIGHT,
+    NODE_WIDTH,
+    formatRate,
+    formatSeconds,
+    formatShare,
+    layout,
+    toReactFlow,
+} from './metricsView.js';
 
 const diamond = {
     nodes: [
@@ -56,7 +65,14 @@ describe('toReactFlow', () => {
         const view = {
             nodes: [
                 { id: 'rgb', kind: 'producer', label: 'rgb', host: 'fermi', metrics: null, bottleneck: false },
-                { id: 'enc', kind: 'engine', label: 'encoder', host: 'fermi', metrics: { p50_seconds: 0.082 }, bottleneck: true },
+                {
+                    id: 'enc',
+                    kind: 'engine',
+                    label: 'encoder',
+                    host: 'fermi',
+                    metrics: { p50_seconds: 0.082 },
+                    bottleneck: true,
+                },
             ],
             edges: [{ from: 'rgb', to: 'enc' }],
         };

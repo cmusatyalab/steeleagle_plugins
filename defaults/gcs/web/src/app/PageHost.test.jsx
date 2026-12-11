@@ -14,7 +14,13 @@ afterEach(() => {
     document.body.innerHTML = '';
 });
 
-const page = (id, mount) => ({ id, label: id, icon: '', mount, render: (ctx, { shown }) => <span data-page={id}>{`${id}:${ctx.n}:${shown}`}</span> });
+const page = (id, mount) => ({
+    id,
+    label: id,
+    icon: '',
+    mount,
+    render: (ctx, { shown }) => <span data-page={id}>{`${id}:${ctx.n}:${shown}`}</span>,
+});
 const pages = [page('a', 'always'), page('l', 'lazy'), page('s', 'shown'), page('home', 'always')];
 
 async function show(selected, ctx = { n: 1 }) {
@@ -68,22 +74,31 @@ describe('PageHost', () => {
 describe('PageHost with pages whose code loads on demand', () => {
     function lazyPage(id, mount) {
         let load;
-        const Page = React.lazy(() => new Promise(resolve => { load = () => resolve({ default: Counter }); }));
+        const Page = React.lazy(
+            () =>
+                new Promise((resolve) => {
+                    load = () => resolve({ default: Counter });
+                }),
+        );
         function Counter() {
             const [n, setN] = React.useState(0);
             return <button data-page={id} onClick={() => setN(n + 1)}>{`${id}:${n}`}</button>;
         }
-        return { page: { id, label: id, icon: '', mount, render: () => <Page /> }, load: () => act(async () => load()) };
+        return {
+            page: { id, label: id, icon: '', mount, render: () => <Page /> },
+            load: () => act(async () => load()),
+        };
     }
 
-    it('shows Loading… until the page\'s code arrives, then the page, which keeps its state', async () => {
+    it("shows Loading… until the page's code arrives, then the page, which keeps its state", async () => {
         const lazy = lazyPage('m', 'always');
         const others = [lazy.page, page('home', 'always')];
         root = null;
         container = document.createElement('div');
         document.body.appendChild(container);
         root = createRoot(container);
-        const show2 = selected => act(async () => root.render(<PageHost pages={others} selected={selected} ctx={{ n: 1 }} />));
+        const show2 = (selected) =>
+            act(async () => root.render(<PageHost pages={others} selected={selected} ctx={{ n: 1 }} />));
         await show2('m');
         expect(container.textContent).toContain('Loading…');
         await lazy.load();

@@ -19,8 +19,26 @@ export const TYPES = {
 };
 
 // Mirrors the mock plugin files in GET /api/flows/catalog's shape.
-const TELEMETRY = { name: 'telemetry', kind: 'telemetry', type: TYPES.telemetry, primary: false, description: null, hres: null, vres: null, fps: null };
-const camera = (name, type, primary, description, hres, vres, fps) => ({ name, kind: 'camera', type, primary, description, hres, vres, fps });
+const TELEMETRY = {
+    name: 'telemetry',
+    kind: 'telemetry',
+    type: TYPES.telemetry,
+    primary: false,
+    description: null,
+    hres: null,
+    vres: null,
+    fps: null,
+};
+const camera = (name, type, primary, description, hres, vres, fps) => ({
+    name,
+    kind: 'camera',
+    type,
+    primary,
+    description,
+    hres,
+    vres,
+    fps,
+});
 
 const HARPY_STREAMS = [
     TELEMETRY,
@@ -30,11 +48,28 @@ const HARPY_STREAMS = [
 ];
 const KESTREL_STREAMS = [TELEMETRY, camera('rgb', TYPES.raw, true, 'Main RGB camera on gimbal', 1080, 720, 30)];
 
-const DETECTOR_EVENTS = [{ label: 'result', type: TYPES.detection }, { label: 'dropped', type: TYPES.generic }];
+const DETECTOR_EVENTS = [
+    { label: 'result', type: TYPES.detection },
+    { label: 'dropped', type: TYPES.generic },
+];
 const ENGINES = [
-    { name: 'detector', category: 'detection', accepts: [TYPES.raw], events: DETECTOR_EVENTS, typed: true, problem: null },
+    {
+        name: 'detector',
+        category: 'detection',
+        accepts: [TYPES.raw],
+        events: DETECTOR_EVENTS,
+        typed: true,
+        problem: null,
+    },
     { name: 'yolo', category: 'detection', accepts: [TYPES.raw], events: DETECTOR_EVENTS, typed: true, problem: null },
-    { name: 'telemetry', category: 'generic', accepts: [TYPES.telemetry, TYPES.raw], events: [{ label: 'result', type: TYPES.generic }], typed: true, problem: null },
+    {
+        name: 'telemetry',
+        category: 'generic',
+        accepts: [TYPES.telemetry, TYPES.raw],
+        events: [{ label: 'result', type: TYPES.generic }],
+        typed: true,
+        problem: null,
+    },
 ];
 
 const full = (daemon, name) => `${daemon.ip}.${name}`;

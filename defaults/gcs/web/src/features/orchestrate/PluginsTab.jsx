@@ -42,9 +42,11 @@ function PluginsTab({ daemon, onRestarted, onConfigure, configureDisabled }) {
         });
         // Restarting the GCS drops this request, so a failure there is expected
         if (svc.self && failure) return;
-        show(failure
-            ? { severity: 'error', summary: `${verb} ${svc.bare}`, detail: failure }
-            : { severity: 'success', summary: `${verb} ${svc.bare}`, detail: done });
+        show(
+            failure
+                ? { severity: 'error', summary: `${verb} ${svc.bare}`, detail: failure }
+                : { severity: 'success', summary: `${verb} ${svc.bare}`, detail: done },
+        );
         if (!failure) onRestarted();
     };
 
@@ -53,27 +55,31 @@ function PluginsTab({ daemon, onRestarted, onConfigure, configureDisabled }) {
     const stop = (svc) => runAction(svc, stopService, 'Stop', 'Stopped until started again');
 
     const confirmMessage = (svc, verb) => {
-        if (svc.self) return `${verb} "${svc.bare}"? This is the GCS itself: this page will disconnect until it is back.`;
-        if (svc.category === 'vehicle') return `${verb} "${svc.bare}"? Do not ${verb.toLowerCase()} a vehicle while it is flying or running a mission.`;
+        if (svc.self)
+            return `${verb} "${svc.bare}"? This is the GCS itself: this page will disconnect until it is back.`;
+        if (svc.category === 'vehicle')
+            return `${verb} "${svc.bare}"? Do not ${verb.toLowerCase()} a vehicle while it is flying or running a mission.`;
         return `${verb} "${svc.bare}"?`;
     };
 
-    const confirmRestart = (svc) => confirmDialog({
-        message: confirmMessage(svc, 'Restart'),
-        header: 'Restart Service',
-        icon: 'pi pi-refresh',
-        acceptLabel: 'Restart',
-        accept: () => restart(svc),
-    });
+    const confirmRestart = (svc) =>
+        confirmDialog({
+            message: confirmMessage(svc, 'Restart'),
+            header: 'Restart Service',
+            icon: 'pi pi-refresh',
+            acceptLabel: 'Restart',
+            accept: () => restart(svc),
+        });
 
-    const confirmStop = (svc) => confirmDialog({
-        message: `${confirmMessage(svc, 'Stop')} It stays stopped, even when its daemon restarts, until you start it again.`,
-        header: 'Stop Service',
-        icon: 'pi pi-stop-circle',
-        acceptLabel: 'Stop',
-        acceptClassName: 'p-button-danger',
-        accept: () => stop(svc),
-    });
+    const confirmStop = (svc) =>
+        confirmDialog({
+            message: `${confirmMessage(svc, 'Stop')} It stays stopped, even when its daemon restarts, until you start it again.`,
+            header: 'Stop Service',
+            icon: 'pi pi-stop-circle',
+            acceptLabel: 'Stop',
+            acceptClassName: 'p-button-danger',
+            accept: () => stop(svc),
+        });
 
     // A small round icon button for one of a service's actions
     const actionButton = (svc, icon, label, onClick, extra = {}) => (
@@ -95,10 +101,12 @@ function PluginsTab({ daemon, onRestarted, onConfigure, configureDisabled }) {
     return (
         <DataTable
             value={daemon.services}
-            emptyMessage={{
-                services_failed: `This daemon's services failed to start: ${daemon.error}. Fix its config with Configure.`,
-                unreachable: `Daemon is unavailable: ${daemon.error}`,
-            }[daemon.state] ?? 'This daemon runs no services.'}
+            emptyMessage={
+                {
+                    services_failed: `This daemon's services failed to start: ${daemon.error}. Fix its config with Configure.`,
+                    unreachable: `Daemon is unavailable: ${daemon.error}`,
+                }[daemon.state] ?? 'This daemon runs no services.'
+            }
             size="small"
             dataKey="name"
             sortField="bare"
@@ -108,14 +116,14 @@ function PluginsTab({ daemon, onRestarted, onConfigure, configureDisabled }) {
             cellMemo={false}
         >
             <Column field="bare" header="Name" sortable />
-            <Column field="category" header="Category" sortable body={(s) => <Tag value={s.category} severity="info" />} />
-            <Column field="plugin" header="Plugin" sortable />
             <Column
-                field="running"
-                header="Status"
+                field="category"
+                header="Category"
                 sortable
-                body={statusTag}
+                body={(s) => <Tag value={s.category} severity="info" />}
             />
+            <Column field="plugin" header="Plugin" sortable />
+            <Column field="running" header="Status" sortable body={statusTag} />
             <Column
                 header=""
                 style={{ width: '8rem' }}
@@ -137,7 +145,10 @@ function PluginsTab({ daemon, onRestarted, onConfigure, configureDisabled }) {
                             actionButton(s, 'pi pi-play', `Start ${s.bare}`, () => start(s), { severity: 'success' })
                         ) : (
                             <>
-                                {!s.self && actionButton(s, 'pi pi-stop-circle', `Stop ${s.bare}`, () => confirmStop(s), { severity: 'danger' })}
+                                {!s.self &&
+                                    actionButton(s, 'pi pi-stop-circle', `Stop ${s.bare}`, () => confirmStop(s), {
+                                        severity: 'danger',
+                                    })}
                                 {actionButton(s, 'pi pi-refresh', `Restart ${s.bare}`, () => confirmRestart(s))}
                             </>
                         )}

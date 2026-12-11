@@ -32,7 +32,8 @@ const nilIfEmpty = (m) => (m && Object.keys(m).length ? m : null);
 // other keys), or null if the form can't show it.
 export function parsePoint(p) {
     if (Array.isArray(p)) {
-        if ((p.length === 2 || p.length === 3) && p.every(isNumber)) return { lat: p[0], lon: p[1], alt: p[2] ?? null, extra: null };
+        if ((p.length === 2 || p.length === 3) && p.every(isNumber))
+            return { lat: p[0], lon: p[1], alt: p[2] ?? null, extra: null };
         return null;
     }
     if (isTable(p) && isNumber(p.lat) && isNumber(p.lon) && (p.alt === undefined || isNumber(p.alt))) {
@@ -120,12 +121,24 @@ export function actorState(entry = {}) {
     let waypoints = [];
     let waypointsRaw;
     if ('waypoints' in rest) {
-        if (Array.isArray(rest.waypoints) && rest.waypoints.every((w) => parsePoint(w))) waypoints = rest.waypoints.map(waypointState);
+        if (Array.isArray(rest.waypoints) && rest.waypoints.every((w) => parsePoint(w)))
+            waypoints = rest.waypoints.map(waypointState);
         else waypointsRaw = rest.waypoints;
         delete rest.waypoints;
     }
     const { argRows, hadArgs } = takeArgs(rest);
-    return { key: newKey('actor'), tag, name, origin, originRaw, waypoints, waypointsRaw, argRows, hadArgs, extra: nilIfEmpty(rest) };
+    return {
+        key: newKey('actor'),
+        tag,
+        name,
+        origin,
+        originRaw,
+        waypoints,
+        waypointsRaw,
+        argRows,
+        hadArgs,
+        extra: nilIfEmpty(rest),
+    };
 }
 
 // The service type a simulator list holds
@@ -155,7 +168,9 @@ export function splitSimulatorArgs(args, services) {
         claimed[i] = entryState(pools[list][at]);
         pools[list].splice(at, 1);
     });
-    const orphans = ['vehicles', 'engines'].flatMap((list) => pools[list].map((entry) => ({ key: newKey('orphan'), kind: kindOf(list), entry })));
+    const orphans = ['vehicles', 'engines'].flatMap((list) =>
+        pools[list].map((entry) => ({ key: newKey('orphan'), kind: kindOf(list), entry })),
+    );
     return {
         rest,
         actors: (lists.actors ?? []).map(actorState),
@@ -218,7 +233,8 @@ export function actorValue(a) {
         for (const w of a.waypoints) {
             const err = pointError(w);
             if (err) wpErrors[w.key] = err;
-            else if ((w.speed !== null && w.speed <= 0) || (w.delay !== null && w.delay < 0)) wpErrors[w.key] = 'Speed must be positive and delay not negative';
+            else if ((w.speed !== null && w.speed <= 0) || (w.delay !== null && w.delay < 0))
+                wpErrors[w.key] = 'Speed must be positive and delay not negative';
         }
         if (Object.keys(wpErrors).length) errors.waypoints = wpErrors;
         out.waypoints = a.waypoints.map(waypointValue);
@@ -234,7 +250,11 @@ export function newActor() {
 // The service an orphan entry becomes: simulated, its plugin prefilled from
 // the simulator's package.
 export function orphanService(orphan, base, simPackage, packages) {
-    return prefillPlugin({ ...base, name: orphan.entry.name ?? '', type: orphan.kind, simulate: true, sim: entryState(orphan.entry) }, simPackage, packages);
+    return prefillPlugin(
+        { ...base, name: orphan.entry.name ?? '', type: orphan.kind, simulate: true, sim: entryState(orphan.entry) },
+        simPackage,
+        packages,
+    );
 }
 
 // A simulated service still needs a plugin, which the simulator package

@@ -38,10 +38,21 @@ async function start() {
     const container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
-    await act(async () => root.render(<Probe onValue={(v) => { seen = v; }} />));
+    await act(async () =>
+        root.render(
+            <Probe
+                onValue={(v) => {
+                    seen = v;
+                }}
+            />,
+        ),
+    );
 }
 
-const tick = () => act(async () => { await vi.advanceTimersByTimeAsync(500); });
+const tick = () =>
+    act(async () => {
+        await vi.advanceTimersByTimeAsync(500);
+    });
 
 describe('useVehicles', () => {
     it('returns the vehicles the GCS lists, polling every 500 ms', async () => {
@@ -61,7 +72,9 @@ describe('useVehicles', () => {
         expect(show.mock.calls.filter(([m]) => m.detail === 'down')).toHaveLength(1);
         get.mockResolvedValue(failure('other'));
         await tick();
-        expect(show).toHaveBeenLastCalledWith(expect.objectContaining({ severity: 'error', summary: 'Failed to Load Vehicles', detail: 'other' }));
+        expect(show).toHaveBeenLastCalledWith(
+            expect.objectContaining({ severity: 'error', summary: 'Failed to Load Vehicles', detail: 'other' }),
+        );
         get.mockResolvedValue(answer([]));
         await tick();
         get.mockResolvedValue(failure('down'));
@@ -72,7 +85,9 @@ describe('useVehicles', () => {
     it('says so when the answer is not a list of vehicles', async () => {
         get.mockResolvedValue(answer({ oops: 1 }));
         await start();
-        expect(show).toHaveBeenCalledWith(expect.objectContaining({ severity: 'error', summary: 'Failed to Load Vehicles' }));
+        expect(show).toHaveBeenCalledWith(
+            expect.objectContaining({ severity: 'error', summary: 'Failed to Load Vehicles' }),
+        );
         expect(seen).toEqual([]);
     });
 

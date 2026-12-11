@@ -8,7 +8,7 @@ import { bytePercent, byteProgressLabel } from '../byteProgress.js';
 export function splitNdjson(buffer) {
     const parts = buffer.split('\n');
     const rest = parts.pop();
-    const events = parts.filter(line => line.trim() !== '').map(line => JSON.parse(line));
+    const events = parts.filter((line) => line.trim() !== '').map((line) => JSON.parse(line));
     return { events, rest };
 }
 
@@ -37,7 +37,9 @@ export async function streamUpload(url, init, onEvent) {
         try {
             const body = await response.json();
             if (body.detail) detail = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail);
-        } catch { /* keep the status-code message */ }
+        } catch {
+            /* keep the status-code message */
+        }
         throw new Error(detail);
     }
     await readNdjson(response, onEvent);
@@ -48,7 +50,7 @@ export function initialUploadState(vehicles) {
         stage: null,
         error: null,
         errors: [],
-        vehicles: Object.fromEntries(vehicles.map(v => [v, { sent: 0, total: 0, status: 'pending', details: '' }])),
+        vehicles: Object.fromEntries(vehicles.map((v) => [v, { sent: 0, total: 0, status: 'pending', details: '' }])),
     };
 }
 
@@ -61,13 +63,22 @@ export function applyUploadEvent(state, ev) {
         case 'progress': {
             const cur = state.vehicles[ev.vehicle] ?? { sent: 0, total: 0, status: 'pending', details: '' };
             if (DONE.has(cur.status)) return state;
-            return { ...state, vehicles: { ...state.vehicles, [ev.vehicle]: { ...cur, sent: ev.sent, total: ev.total, status: 'uploading' } } };
+            return {
+                ...state,
+                vehicles: {
+                    ...state.vehicles,
+                    [ev.vehicle]: { ...cur, sent: ev.sent, total: ev.total, status: 'uploading' },
+                },
+            };
         }
         case 'result': {
             const cur = state.vehicles[ev.vehicle] ?? { sent: 0, total: 0, status: 'pending', details: '' };
             return {
                 ...state,
-                vehicles: { ...state.vehicles, [ev.vehicle]: { ...cur, status: ev.success ? 'success' : 'failed', details: ev.details ?? '' } },
+                vehicles: {
+                    ...state.vehicles,
+                    [ev.vehicle]: { ...cur, status: ev.success ? 'success' : 'failed', details: ev.details ?? '' },
+                },
             };
         }
         case 'error':
@@ -78,7 +89,7 @@ export function applyUploadEvent(state, ev) {
 }
 
 export function isUploadFinished(state) {
-    return state.error !== null || Object.values(state.vehicles).every(v => DONE.has(v.status));
+    return state.error !== null || Object.values(state.vehicles).every((v) => DONE.has(v.status));
 }
 
 // Called once streamUpload's promise resolves (the NDJSON stream ended
@@ -102,10 +113,14 @@ export function progressPercent(v) {
 // else its result.
 export function vehicleStatusText(v) {
     switch (v.status) {
-        case 'success': return `✓ ${v.details || 'Uploaded'}`;
-        case 'failed': return `✗ ${v.details || 'Failed'}`;
-        case 'uploading': return byteProgressLabel(v.sent, v.total);
-        default: return 'Waiting…';
+        case 'success':
+            return `✓ ${v.details || 'Uploaded'}`;
+        case 'failed':
+            return `✗ ${v.details || 'Failed'}`;
+        case 'uploading':
+            return byteProgressLabel(v.sent, v.total);
+        default:
+            return 'Waiting…';
     }
 }
 
@@ -121,5 +136,8 @@ export function validMissionName(name) {
 // rule doesn't allow become '_'. Empty when nothing usable is left.
 export function defaultMissionName(fileName) {
     const stem = (fileName ?? '').replace(/\.[^.]*$/, '');
-    return stem.replace(/[^A-Za-z0-9_.-]/g, '_').replace(/^\./, '_').slice(0, 64);
+    return stem
+        .replace(/[^A-Za-z0-9_.-]/g, '_')
+        .replace(/^\./, '_')
+        .slice(0, 64);
 }

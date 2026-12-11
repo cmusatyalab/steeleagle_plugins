@@ -8,7 +8,6 @@ import { request, result } from '../../shared/api.js';
 
 const CREDENTIALS = '/api/ai/credentials';
 
-
 // The chat model in use and whether its provider has a key.
 export async function fetchChatStatus(signal) {
     return result(await request('GET', '/api/chat/status', { signal }));

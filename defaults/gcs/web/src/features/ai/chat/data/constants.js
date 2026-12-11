@@ -8,8 +8,7 @@ export const WELCOME_MESSAGE =
     'draft SteelEagle DSL you can Apply into the Mission Builder. Follow-up messages ' +
     'can revise the current draft. I will not upload or start missions for you.';
 
-export const AI_DISCLAIMER =
-    'AI can make mistakes. Please double-check before deploying a mission.';
+export const AI_DISCLAIMER = 'AI can make mistakes. Please double-check before deploying a mission.';
 
 export const SUGGESTED_PROMPTS = [
     'Patrol areaB for 50-sec, then return home.',

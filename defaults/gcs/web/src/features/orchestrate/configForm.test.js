@@ -33,8 +33,18 @@ function serverForm(overrides = {}) {
         simulator: { package: 'github.com/org/sim', args: null, extra: null },
         services: [
             {
-                name: 'gcs', type: 'engine', auth: 'admin', simulate: false,
-                plugin: { plugin: 'gcs', package: GCS_PKG, isolation: '', environment: 'cuda126', args: { http_addr: ':8002', mapbox: 'pk.test' }, extra: { pin: true } },
+                name: 'gcs',
+                type: 'engine',
+                auth: 'admin',
+                simulate: false,
+                plugin: {
+                    plugin: 'gcs',
+                    package: GCS_PKG,
+                    isolation: '',
+                    environment: 'cuda126',
+                    args: { http_addr: ':8002', mapbox: 'pk.test' },
+                    extra: { pin: true },
+                },
                 extra: { weight: 2 },
             },
         ],
@@ -68,7 +78,10 @@ describe('argsState', () => {
     });
 
     it('with no spec, or a spec that failed to parse, makes every arg a row', () => {
-        expect(argsState({ a: 1 }, null)).toMatchObject({ declared: [], rows: [{ key: 'a', type: 'number', value: '1' }] });
+        expect(argsState({ a: 1 }, null)).toMatchObject({
+            declared: [],
+            rows: [{ key: 'a', type: 'number', value: '1' }],
+        });
         expect(argsState({ a: 1 }, { name: 'broken', error: 'bad', args: null }).declared).toEqual([]);
     });
 });
@@ -185,7 +198,9 @@ describe('guards', () => {
         changed.daemon.orchestrator = 'elsewhere:9000';
         changed.daemon.port = 9100;
         const { fieldWarnings } = guards(changed, original, remote);
-        expect(fieldWarnings['daemon.orchestrator']).toBe("heisenberg won't reconnect to this GCS's daemon after this change.");
+        expect(fieldWarnings['daemon.orchestrator']).toBe(
+            "heisenberg won't reconnect to this GCS's daemon after this change.",
+        );
         expect(fieldWarnings['daemon.port']).toBe("heisenberg won't reconnect to this GCS's daemon after this change.");
     });
 
@@ -241,7 +256,18 @@ describe('setPlugin', () => {
 
     it('folds a valid row into an arg the new plugin declares', async () => {
         const { setPlugin } = await import('./configForm.js');
-        const svc = formToState({ ...serverForm(), services: [{ ...serverForm().services[0], plugin: { ...serverForm().services[0].plugin, package: 'github.com/other' } }] }, packages).services[0];
+        const svc = formToState(
+            {
+                ...serverForm(),
+                services: [
+                    {
+                        ...serverForm().services[0],
+                        plugin: { ...serverForm().services[0].plugin, package: 'github.com/other' },
+                    },
+                ],
+            },
+            packages,
+        ).services[0];
         expect(svc.args.declared).toEqual([]);
         const next = setPlugin(svc, packages, GCS_PKG, 'gcs');
         expect(next.args.declared.find((d) => d.name === 'mapbox')).toMatchObject({ value: 'pk.test', present: true });

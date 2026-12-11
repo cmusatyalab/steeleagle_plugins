@@ -14,13 +14,17 @@ class FakeSocket {
         this.closed = false;
         FakeSocket.all.push(this);
     }
-    send(data) { this.sent.push(data); }
+    send(data) {
+        this.sent.push(data);
+    }
     close() {
         if (this.closed) return;
         this.closed = true;
         this.onclose?.({ code: 1000 });
     }
-    serve(msg) { this.onmessage?.({ data: JSON.stringify(msg) }); }
+    serve(msg) {
+        this.onmessage?.({ data: JSON.stringify(msg) });
+    }
 }
 
 afterEach(() => {
@@ -28,7 +32,10 @@ afterEach(() => {
     document.body.innerHTML = '';
 });
 
-const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+const flush = () =>
+    act(async () => {
+        await new Promise((r) => setTimeout(r, 0));
+    });
 
 function Probe({ onValue }) {
     const value = useFileUploads(FakeSocket);
@@ -41,7 +48,15 @@ function mount(out) {
     const container = document.createElement('div');
     document.body.appendChild(container);
     const root = createRoot(container);
-    act(() => root.render(<Probe onValue={(v) => { out.current = v; }} />));
+    act(() =>
+        root.render(
+            <Probe
+                onValue={(v) => {
+                    out.current = v;
+                }}
+            />,
+        ),
+    );
     return root;
 }
 
@@ -52,7 +67,13 @@ describe('useFileUploads', () => {
         act(() => out.current.start('100.64.0.2', 'model', 'yolo.pt', new Blob(['0123456789'])));
         const ws = FakeSocket.all[0];
         expect(ws.url).toContain('/ws/daemons/transfer?ip=100.64.0.2&kind=model&name=yolo.pt&size=10');
-        expect(out.current.uploads['100.64.0.2'][0]).toMatchObject({ name: 'yolo.pt', kind: 'model', size: 10, sent: 0, status: 'uploading' });
+        expect(out.current.uploads['100.64.0.2'][0]).toMatchObject({
+            name: 'yolo.pt',
+            kind: 'model',
+            size: 10,
+            sent: 0,
+            status: 'uploading',
+        });
 
         act(() => {
             ws.serve({ type: 'ready', chunk_size: 4 });

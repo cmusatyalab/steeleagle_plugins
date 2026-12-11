@@ -23,8 +23,14 @@ function InfoPanel({ daemon }) {
         <div className="p-2">
             {daemon.state !== 'up' && <Message severity="warn" text={stateText(daemon)} className="w-full mb-2" />}
             {rows.map(([label, value]) => (
-                <div key={label} className="flex gap-2 text-sm py-1" style={{ borderBottom: '1px solid var(--surface-border)' }}>
-                    <span className="text-color-secondary" style={{ width: '12rem', flexShrink: 0 }}>{label}</span>
+                <div
+                    key={label}
+                    className="flex gap-2 text-sm py-1"
+                    style={{ borderBottom: '1px solid var(--surface-border)' }}
+                >
+                    <span className="text-color-secondary" style={{ width: '12rem', flexShrink: 0 }}>
+                        {label}
+                    </span>
                     <span style={{ fontFamily: 'monospace' }}>{value}</span>
                 </div>
             ))}
@@ -39,7 +45,18 @@ function InfoPanel({ daemon }) {
 // pending and onPending(uri, action) are its package changes since its last
 // restart; fileUploads is the page's useFileUploads. activeTab and
 // onTabChange(index) are the page's, so the tab stays as daemons change.
-function DaemonPanel({ daemon, restarting, onConfigure, onRestart, onRefresh, pending, onPending, fileUploads, activeTab, onTabChange }) {
+function DaemonPanel({
+    daemon,
+    restarting,
+    onConfigure,
+    onRestart,
+    onRefresh,
+    pending,
+    onPending,
+    fileUploads,
+    activeTab,
+    onTabChange,
+}) {
     const actionsDisabled = daemon.state === 'unreachable' || restarting;
     return (
         <>
@@ -49,8 +66,22 @@ function DaemonPanel({ daemon, restarting, onConfigure, onRestart, onRefresh, pe
                     <span className="text-color-secondary ml-2">{daemon.ip}</span>
                 </span>
                 <span className="flex gap-2" title={daemon.state === 'unreachable' ? stateText(daemon) : undefined}>
-                    <Button label="Configure..." icon="pi pi-cog" size="small" onClick={() => onConfigure(null)} disabled={actionsDisabled} />
-                    <Button label="Restart Daemon" icon="pi pi-refresh" size="small" severity="danger" outlined onClick={() => onRestart(daemon)} disabled={actionsDisabled} />
+                    <Button
+                        label="Configure..."
+                        icon="pi pi-cog"
+                        size="small"
+                        onClick={() => onConfigure(null)}
+                        disabled={actionsDisabled}
+                    />
+                    <Button
+                        label="Restart Daemon"
+                        icon="pi pi-refresh"
+                        size="small"
+                        severity="danger"
+                        outlined
+                        onClick={() => onRestart(daemon)}
+                        disabled={actionsDisabled}
+                    />
                 </span>
             </div>
             <TabView activeIndex={activeTab} onTabChange={(e) => onTabChange(e.index)}>
@@ -59,7 +90,8 @@ function DaemonPanel({ daemon, restarting, onConfigure, onRestart, onRefresh, pe
                 </TabPanel>
                 <TabPanel header="Services">
                     <PluginsTab
-                        daemon={daemon} onRestarted={onRefresh}
+                        daemon={daemon}
+                        onRestarted={onRefresh}
                         onConfigure={(svc) => onConfigure(svc.bare)}
                         configureDisabled={actionsDisabled}
                     />

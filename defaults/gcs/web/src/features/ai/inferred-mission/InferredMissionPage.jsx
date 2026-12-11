@@ -22,7 +22,13 @@ import './inferredMission.css';
 
 export default function InferredMissionPage({ activeTab, onApplyArtifact, getPlanningContext }) {
     const runs = useInferredMission({ activeTab });
-    const form = useNewRun({ activeTab, config: runs.config, busy: runs.busy, task: runs.task, showError: runs.setError });
+    const form = useNewRun({
+        activeTab,
+        config: runs.config,
+        busy: runs.busy,
+        task: runs.task,
+        showError: runs.setError,
+    });
     // The name being typed in the rename dialog; null when it's closed.
     const [renameValue, setRenameValue] = useState(null);
     const newRunPanelId = useId();
@@ -41,11 +47,27 @@ export default function InferredMissionPage({ activeTab, onApplyArtifact, getPla
     return (
         <section className="im-page" aria-label="Inferred Mission">
             <RunBar runs={runs} panelId={newRunPanelId} onRename={setRenameValue} onUpdate={updateRun} />
-            <RenameDialog value={renameValue} busy={runs.busy} error={runs.error} onChange={setRenameValue}
-                onClose={() => setRenameValue(null)} onSave={name => updateRun({ display_name: name })} />
-            <NewRunPanel id={newRunPanelId} hidden={!runs.showNewRun} form={form} config={runs.config}
-                busy={runs.busy} onStart={start} />
-            {runs.error && renameValue === null && <p role="alert" className="im-error">{runs.error}</p>}
+            <RenameDialog
+                value={renameValue}
+                busy={runs.busy}
+                error={runs.error}
+                onChange={setRenameValue}
+                onClose={() => setRenameValue(null)}
+                onSave={(name) => updateRun({ display_name: name })}
+            />
+            <NewRunPanel
+                id={newRunPanelId}
+                hidden={!runs.showNewRun}
+                form={form}
+                config={runs.config}
+                busy={runs.busy}
+                onStart={start}
+            />
+            {runs.error && renameValue === null && (
+                <p role="alert" className="im-error">
+                    {runs.error}
+                </p>
+            )}
             {runs.session && <RunReport runs={runs} onApply={onApplyArtifact} />}
         </section>
     );

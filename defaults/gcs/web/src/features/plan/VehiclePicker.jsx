@@ -16,7 +16,10 @@ function VehiclePicker({ group, flow, setFlow, catalog, onPicked }) {
         if (!vehicle || vehicle === flow.vehicle) return;
         // Engine producers stay, like their engines (flowModel.setVehicle).
         const producers = flow.nodes.filter((n) => n.kind === 'producer' && !n.engine).length;
-        const apply = () => { setFlow((f) => setVehicle(f, vehicle)); onPicked?.(); };
+        const apply = () => {
+            setFlow((f) => setVehicle(f, vehicle));
+            onPicked?.();
+        };
         if (!producers) {
             apply();
             return;

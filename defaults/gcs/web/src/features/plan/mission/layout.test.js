@@ -3,7 +3,11 @@ import { bfsLayout, coerceDefault, edgeAppearance, getNamedAreas } from './layou
 
 describe('bfsLayout', () => {
     it('places nodes in columns by distance from the start, unreachable ones last', () => {
-        const edges = [{ source: 'a', target: 'b' }, { source: 'a', target: 'c' }, { source: 'b', target: 'b' }];
+        const edges = [
+            { source: 'a', target: 'b' },
+            { source: 'a', target: 'c' },
+            { source: 'b', target: 'b' },
+        ];
         expect(bfsLayout(['a', 'b', 'c', 'd'], 'a', edges)).toEqual({
             a: { x: 0, y: 0 },
             b: { x: 260, y: 0 },
@@ -13,7 +17,10 @@ describe('bfsLayout', () => {
     });
 
     it('starts from the first node without a start', () => {
-        expect(bfsLayout(['x', 'y'], null, [{ source: 'x', target: 'y' }])).toEqual({ x: { x: 0, y: 0 }, y: { x: 260, y: 0 } });
+        expect(bfsLayout(['x', 'y'], null, [{ source: 'x', target: 'y' }])).toEqual({
+            x: { x: 0, y: 0 },
+            y: { x: 260, y: 0 },
+        });
     });
 });
 

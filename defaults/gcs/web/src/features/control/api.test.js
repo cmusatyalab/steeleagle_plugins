@@ -19,7 +19,13 @@ describe('control api', () => {
 
     it('sends a velocity', async () => {
         await sendJoystick({ xvel: 1, yvel: 0, zvel: 0, angularvel: 0 }, ['a', 'b']);
-        expect(post).toHaveBeenCalledWith('/api/joystick', { xvel: 1, yvel: 0, zvel: 0, angularvel: 0, vehicles: ['a', 'b'] });
+        expect(post).toHaveBeenCalledWith('/api/joystick', {
+            xvel: 1,
+            yvel: 0,
+            zvel: 0,
+            angularvel: 0,
+            vehicles: ['a', 'b'],
+        });
     });
 
     it('sends gimbal offsets', async () => {

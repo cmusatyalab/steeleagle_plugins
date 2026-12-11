@@ -29,14 +29,17 @@ function OrchestrationPage() {
     const [configureFocus, setConfigureFocus] = useState(null);
 
     // The same warning banner as the Configure dialog's Apply step
-    const confirmRestart = (daemon) => confirmDialog({
-        message: <Message severity="warn" text={restartWarning({ own: daemon.local })} style={{ maxWidth: '36rem' }} />,
-        header: `Restart ${daemonName(daemon)}`,
-        acceptLabel: 'Restart',
-        acceptIcon: 'pi pi-refresh',
-        acceptClassName: 'p-button-danger',
-        accept: () => restart(daemon),
-    });
+    const confirmRestart = (daemon) =>
+        confirmDialog({
+            message: (
+                <Message severity="warn" text={restartWarning({ own: daemon.local })} style={{ maxWidth: '36rem' }} />
+            ),
+            header: `Restart ${daemonName(daemon)}`,
+            acceptLabel: 'Restart',
+            acceptIcon: 'pi pi-refresh',
+            acceptClassName: 'p-button-danger',
+            accept: () => restart(daemon),
+        });
 
     const selected = daemons?.find((d) => d.ip === selectedIp) ?? null;
 
@@ -49,16 +52,33 @@ function OrchestrationPage() {
                     focus={configureFocus}
                     onHide={() => setConfiguring(null)}
                     onApplied={() => {
-                        show({ severity: 'info', summary: daemonName(configuring), detail: 'Config applied; restarting...' });
+                        show({
+                            severity: 'info',
+                            summary: daemonName(configuring),
+                            detail: 'Config applied; restarting...',
+                        });
                         follow(configuring);
                         setConfiguring(null);
                     }}
                 />
             )}
             <div className="flex flex-column gap-2" style={{ width: 280, flexShrink: 0 }}>
-                <DaemonList daemons={daemons} error={error} selectedIp={selectedIp} onSelect={setSelectedIp} follows={follows} />
+                <DaemonList
+                    daemons={daemons}
+                    error={error}
+                    selectedIp={selectedIp}
+                    onSelect={setSelectedIp}
+                    follows={follows}
+                />
             </div>
-            <div className="flex-1 border-round p-2" style={{ backgroundColor: 'var(--surface-card)', border: '1px solid var(--surface-border)', minWidth: 0 }}>
+            <div
+                className="flex-1 border-round p-2"
+                style={{
+                    backgroundColor: 'var(--surface-card)',
+                    border: '1px solid var(--surface-border)',
+                    minWidth: 0,
+                }}
+            >
                 {!selected ? (
                     <div className="text-color-secondary flex align-items-center justify-content-center h-full">
                         Select a daemon on the left to view its info, services, packages and files.
@@ -67,7 +87,10 @@ function OrchestrationPage() {
                     <DaemonPanel
                         daemon={selected}
                         restarting={!!follows[selected.ip]}
-                        onConfigure={(focus) => { setConfigureFocus(focus); setConfiguring(selected); }}
+                        onConfigure={(focus) => {
+                            setConfigureFocus(focus);
+                            setConfiguring(selected);
+                        }}
                         onRestart={confirmRestart}
                         onRefresh={refresh}
                         pending={pending[selected.ip] ?? {}}

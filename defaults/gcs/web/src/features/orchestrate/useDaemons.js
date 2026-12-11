@@ -38,34 +38,49 @@ export function useDaemons() {
     }, [follows]);
 
     // One step of following each followed daemon, given the new list
-    const settle = useCallback((list, listError) => {
-        const now = Date.now();
-        const current = followsRef.current;
-        if (!Object.keys(current).length) return;
-        const next = { ...current };
-        for (const [ip, f] of Object.entries(current)) {
-            const d = list?.find((x) => x.ip === ip) ?? null;
-            const step = followStep(f, listError ? null : d, now);
-            if (step.outcome === 'waiting') {
-                next[ip] = { ...f, sawDown: step.sawDown };
-                continue;
+    const settle = useCallback(
+        (list, listError) => {
+            const now = Date.now();
+            const current = followsRef.current;
+            if (!Object.keys(current).length) return;
+            const next = { ...current };
+            for (const [ip, f] of Object.entries(current)) {
+                const d = list?.find((x) => x.ip === ip) ?? null;
+                const step = followStep(f, listError ? null : d, now);
+                if (step.outcome === 'waiting') {
+                    next[ip] = { ...f, sawDown: step.sawDown };
+                    continue;
+                }
+                delete next[ip];
+                if (step.outcome === 'back' || step.outcome === 'failed') {
+                    setPending((p) => {
+                        const rest = { ...p };
+                        delete rest[ip];
+                        return rest;
+                    });
+                }
+                show(
+                    {
+                        back: { severity: 'success', summary: f.name, detail: `${f.name} is back.` },
+                        failed: {
+                            severity: 'error',
+                            summary: f.name,
+                            detail: `${f.name} is back, but its services failed to start: ${d?.error}`,
+                            sticky: true,
+                        },
+                        timeout: {
+                            severity: 'warn',
+                            summary: f.name,
+                            detail: `${f.name} hasn't come back; check it on its host with eagle.`,
+                            sticky: true,
+                        },
+                    }[step.outcome],
+                );
             }
-            delete next[ip];
-            if (step.outcome === 'back' || step.outcome === 'failed') {
-                setPending((p) => {
-                    const rest = { ...p };
-                    delete rest[ip];
-                    return rest;
-                });
-            }
-            show({
-                back: { severity: 'success', summary: f.name, detail: `${f.name} is back.` },
-                failed: { severity: 'error', summary: f.name, detail: `${f.name} is back, but its services failed to start: ${d?.error}`, sticky: true },
-                timeout: { severity: 'warn', summary: f.name, detail: `${f.name} hasn't come back; check it on its host with eagle.`, sticky: true },
-            }[step.outcome]);
-        }
-        setFollows(next);
-    }, [show]);
+            setFollows(next);
+        },
+        [show],
+    );
 
     // Lists the daemons; only the newest answer counts.
     const refresh = useCallback(async () => {
@@ -88,26 +103,38 @@ export function useDaemons() {
         return () => clearInterval(id);
     }, [refresh, following]);
 
-    const follow = useCallback((daemon) => setFollows((f) => ({
-        ...f,
-        [daemon.ip]: { startedAt: Date.now(), sawDown: false, name: daemonName(daemon), own: daemon.local },
-    })), []);
+    const follow = useCallback(
+        (daemon) =>
+            setFollows((f) => ({
+                ...f,
+                [daemon.ip]: { startedAt: Date.now(), sawDown: false, name: daemonName(daemon), own: daemon.local },
+            })),
+        [],
+    );
 
     // Restarts the daemon and follows it back, or says why it can't.
-    const restart = useCallback(async (daemon) => {
-        const result = await restartDaemon(daemon.ip);
-        const outcome = applyOutcome(result, { own: daemon.local });
-        if (outcome === 'applied' || outcome === 'restarting') {
-            show({ severity: 'info', summary: daemonName(daemon), detail: 'Restarting...' });
-            follow(daemon);
-        } else {
-            show({ severity: 'error', summary: `Restart ${daemonName(daemon)}`, detail: result.error });
-        }
-    }, [show, follow]);
+    const restart = useCallback(
+        async (daemon) => {
+            const result = await restartDaemon(daemon.ip);
+            const outcome = applyOutcome(result, { own: daemon.local });
+            if (outcome === 'applied' || outcome === 'restarting') {
+                show({ severity: 'info', summary: daemonName(daemon), detail: 'Restarting...' });
+                follow(daemon);
+            } else {
+                show({ severity: 'error', summary: `Restart ${daemonName(daemon)}`, detail: result.error });
+            }
+        },
+        [show, follow],
+    );
 
-    const addPending = useCallback((ip, uri, action) => setPending((p) => ({
-        ...p, [ip]: { ...(p[ip] ?? {}), [uri]: action },
-    })), []);
+    const addPending = useCallback(
+        (ip, uri, action) =>
+            setPending((p) => ({
+                ...p,
+                [ip]: { ...(p[ip] ?? {}), [uri]: action },
+            })),
+        [],
+    );
 
     return { daemons, error, follows, pending, refresh, follow, restart, addPending };
 }

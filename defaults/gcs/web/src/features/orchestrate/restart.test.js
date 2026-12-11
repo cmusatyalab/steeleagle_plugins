@@ -3,9 +3,12 @@ import { FOLLOW_GRACE_MS, FOLLOW_TIMEOUT_MS, applyOutcome, followStep, restartWa
 
 describe('restartWarning', () => {
     it('warns of the restart, and of the GCS on its own daemon', () => {
-        const base = 'This restarts the daemon and every service on it, vehicles included. Do not do this while a vehicle is flying or running a mission.';
+        const base =
+            'This restarts the daemon and every service on it, vehicles included. Do not do this while a vehicle is flying or running a mission.';
         expect(restartWarning({ own: false })).toBe(base);
-        expect(restartWarning({ own: true })).toBe(`${base} This daemon also runs this GCS: the GCS restarts and this page disconnects until it is back.`);
+        expect(restartWarning({ own: true })).toBe(
+            `${base} This daemon also runs this GCS: the GCS restarts and this page disconnects until it is back.`,
+        );
     });
 });
 
@@ -31,12 +34,20 @@ describe('followStep', () => {
         const gone = followStep(start, null, 1500);
         expect(gone).toEqual({ outcome: 'waiting', sawDown: true });
         expect(followStep({ ...start, ...gone }, up, 2000).outcome).toBe('back');
-        expect(followStep(start, { state: 'unreachable', error: 'restarting' }, 1500)).toEqual({ outcome: 'waiting', sawDown: true });
+        expect(followStep(start, { state: 'unreachable', error: 'restarting' }, 1500)).toEqual({
+            outcome: 'waiting',
+            sawDown: true,
+        });
         // Up past the grace period counts even if it was never seen down
         expect(followStep(start, up, FOLLOW_GRACE_MS).outcome).toBe('back');
         // Still listed failed right after a fix is applied: the old reason, not the outcome
-        expect(followStep(start, { state: 'services_failed', error: 'old' }, 500)).toEqual({ outcome: 'waiting', sawDown: false });
-        expect(followStep({ startedAt: 0, sawDown: true }, { state: 'services_failed', error: 'x' }, 1500).outcome).toBe('failed');
+        expect(followStep(start, { state: 'services_failed', error: 'old' }, 500)).toEqual({
+            outcome: 'waiting',
+            sawDown: false,
+        });
+        expect(
+            followStep({ startedAt: 0, sawDown: true }, { state: 'services_failed', error: 'x' }, 1500).outcome,
+        ).toBe('failed');
         expect(followStep(start, { state: 'services_failed', error: 'x' }, FOLLOW_GRACE_MS).outcome).toBe('failed');
         expect(followStep({ startedAt: 0, sawDown: true }, null, FOLLOW_TIMEOUT_MS + 1).outcome).toBe('timeout');
     });

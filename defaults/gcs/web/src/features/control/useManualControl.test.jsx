@@ -8,16 +8,25 @@ import { resultMessage } from './results.js';
 
 const show = vi.hoisted(() => vi.fn());
 vi.mock('../../shared/toast.jsx', () => ({ useToast: () => show }));
-vi.mock('./api.js', () => ({ sendCommand: vi.fn(), sendGimbal: vi.fn(), sendJoystick: vi.fn(), startMission: vi.fn() }));
+vi.mock('./api.js', () => ({
+    sendCommand: vi.fn(),
+    sendGimbal: vi.fn(),
+    sendJoystick: vi.fn(),
+    startMission: vi.fn(),
+}));
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const ZERO = { xvel: 0, yvel: 0, zvel: 0, angularvel: 0 };
 const settings = { planar: 3, angular: 120, gimbal: 15, deadzone: 10, takeoff: 3 };
 const answered = (vehicles, command) => ({
-    data: { results: vehicles.map((vehicle) => ({ vehicle, command, success: true, details: '' })) }, error: null,
+    data: { results: vehicles.map((vehicle) => ({ vehicle, command, success: true, details: '' })) },
+    error: null,
 });
-const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+const flush = () =>
+    act(async () => {
+        await new Promise((r) => setTimeout(r, 0));
+    });
 
 let root;
 let seen;
@@ -42,10 +51,17 @@ function Probe({ onValue, ...props }) {
 
 async function render(props) {
     const all = {
-        squadList: ['a'], setSquadList: vi.fn(), controlGroups: {}, setControlGroups: vi.fn(),
-        active: true, settings, ...props,
+        squadList: ['a'],
+        setSquadList: vi.fn(),
+        controlGroups: {},
+        setControlGroups: vi.fn(),
+        active: true,
+        settings,
+        ...props,
     };
-    const report = (v) => { seen = v; };
+    const report = (v) => {
+        seen = v;
+    };
     if (!root) {
         const container = document.createElement('div');
         document.body.appendChild(container);
@@ -55,15 +71,18 @@ async function render(props) {
     return all;
 }
 
-const key = (type, code) => act(async () => {
-    document.dispatchEvent(new KeyboardEvent(type, { code }));
-});
+const key = (type, code) =>
+    act(async () => {
+        document.dispatchEvent(new KeyboardEvent(type, { code }));
+    });
 
 describe('useManualControl', () => {
     it('warns and sends nothing without a squad', async () => {
         await render({ squadList: [] });
         await act(async () => seen.onCommand({ land: true }));
-        expect(show).toHaveBeenCalledWith(expect.objectContaining({ severity: 'warn', summary: 'No Vehicles in Squad' }));
+        expect(show).toHaveBeenCalledWith(
+            expect.objectContaining({ severity: 'warn', summary: 'No Vehicles in Squad' }),
+        );
         expect(sendCommand).not.toHaveBeenCalled();
     });
 

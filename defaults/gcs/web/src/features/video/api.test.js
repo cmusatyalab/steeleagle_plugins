@@ -11,13 +11,21 @@ it('lists the streams the GCS receives', async () => {
 });
 
 it('gives no data on failure', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => ({ status: 503, json: async () => ({ detail: 'down' }) })));
+    vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => ({ status: 503, json: async () => ({ detail: 'down' }) })),
+    );
     expect(await fetchStreams()).toEqual({ data: null, error: 'down', aborted: false });
 });
 
 it('resolves an aborted call with no error', async () => {
     const controller = new AbortController();
     controller.abort();
-    vi.stubGlobal('fetch', vi.fn(async () => { throw new DOMException('aborted', 'AbortError'); }));
+    vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => {
+            throw new DOMException('aborted', 'AbortError');
+        }),
+    );
     expect(await fetchStreams(controller.signal)).toEqual({ data: null, error: null, aborted: true });
 });

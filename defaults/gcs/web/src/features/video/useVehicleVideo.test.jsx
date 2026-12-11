@@ -20,13 +20,23 @@ function Probe({ vehicle, onValue }) {
     return null;
 }
 
-const show = vehicle => act(async () => root.render(createElement(Probe, { vehicle, onValue: v => { seen = v; } })));
+const show = (vehicle) =>
+    act(async () =>
+        root.render(
+            createElement(Probe, {
+                vehicle,
+                onValue: (v) => {
+                    seen = v;
+                },
+            }),
+        ),
+    );
 
 beforeEach(() => {
     vi.stubGlobal('RTCPeerConnection', class {});
     sessions = [];
     stops = [];
-    createVideoSession.mockImplementation(options => {
+    createVideoSession.mockImplementation((options) => {
         const session = { options, close: vi.fn(), setResultsEngine: vi.fn() };
         sessions.push(session);
         return session;

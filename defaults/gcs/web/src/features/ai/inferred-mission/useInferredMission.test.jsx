@@ -35,7 +35,7 @@ it('selects the first unarchived run on mount', async () => {
     expect(hook.current.sessionId).toBe('live');
     expect(hook.current.session.id).toBe('live');
     expect(hook.current.active).toBe(true);
-    expect(hook.current.visibleRuns.map(run => run.id)).toEqual(['live', 'done']);
+    expect(hook.current.visibleRuns.map((run) => run.id)).toEqual(['live', 'done']);
 });
 
 it('switches to the archived runs and selects the first one', async () => {
@@ -43,7 +43,7 @@ it('switches to the archived runs and selects the first one', async () => {
     await act(async () => hook.current.switchArchiveView());
     expect(hook.current.showArchived).toBe(true);
     expect(hook.current.sessionId).toBe('old');
-    expect(hook.current.visibleRuns.map(run => run.id)).toEqual(['old']);
+    expect(hook.current.visibleRuns.map((run) => run.id)).toEqual(['old']);
 });
 
 it('ignores a run update older than the snapshot it has', async () => {
@@ -57,10 +57,16 @@ it('ignores a run update older than the snapshot it has', async () => {
 
 it('shows no error when unmounted while loading (smoke)', async () => {
     let unblock;
-    vi.stubGlobal('fetch', vi.fn((url, init) => new Promise((resolve, reject) => {
-        unblock = resolve;
-        init.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
-    })));
+    vi.stubGlobal(
+        'fetch',
+        vi.fn(
+            (url, init) =>
+                new Promise((resolve, reject) => {
+                    unblock = resolve;
+                    init.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+                }),
+        ),
+    );
     hook = await renderHook(useInferredMission, { activeTab: false });
     const last = hook.current;
     await hook.unmount();
@@ -72,7 +78,11 @@ it('shows no error when unmounted while loading (smoke)', async () => {
 it('puts a failed task in error and clears busy', async () => {
     hook = await renderHook(useInferredMission, { activeTab: false });
     let done;
-    await act(async () => { done = await hook.current.task(async () => { throw new Error('nope'); }); });
+    await act(async () => {
+        done = await hook.current.task(async () => {
+            throw new Error('nope');
+        });
+    });
     expect(done).toBe(false);
     expect(hook.current.error).toBe('nope');
     expect(hook.current.busy).toBe(false);
@@ -80,16 +90,19 @@ it('puts a failed task in error and clears busy', async () => {
 
 it('shows no error from a status refresh answered after the tab was hidden', async () => {
     const held = [];
-    vi.stubGlobal('fetch', vi.fn(async url => {
-        const { pathname, search } = new URL(url, 'http://gcs.test');
-        if (pathname.endsWith('/status') && held.length === 0) {
-            held.push(null);
-            return { status: 200, json: async () => config };
-        }
-        if (pathname.endsWith('/status')) return new Promise(resolve => held.push(resolve));
-        if (search === '?include_archived=true') return { status: 200, json: async () => [] };
-        return { status: 404, json: async () => ({ detail: 'not found' }) };
-    }));
+    vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url) => {
+            const { pathname, search } = new URL(url, 'http://gcs.test');
+            if (pathname.endsWith('/status') && held.length === 0) {
+                held.push(null);
+                return { status: 200, json: async () => config };
+            }
+            if (pathname.endsWith('/status')) return new Promise((resolve) => held.push(resolve));
+            if (search === '?include_archived=true') return { status: 200, json: async () => [] };
+            return { status: 404, json: async () => ({ detail: 'not found' }) };
+        }),
+    );
     hook = await renderHook(useInferredMission, { activeTab: true });
     expect(held).toHaveLength(2);
     await hook.rerender({ activeTab: false });

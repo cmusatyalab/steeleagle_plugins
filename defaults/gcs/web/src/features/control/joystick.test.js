@@ -6,8 +6,12 @@ const FWD = { xvel: 5, yvel: 0, zvel: 0, angularvel: 0 };
 
 describe('velocityFrom', () => {
     it('maps held keys to velocities', () => {
-        expect(velocityFrom({ keys: new Set(['KeyW', 'KeyD']), axes: {}, planar: 5, angular: 90 }))
-            .toEqual({ xvel: 5, yvel: 5, zvel: 0, angularvel: 0 });
+        expect(velocityFrom({ keys: new Set(['KeyW', 'KeyD']), axes: {}, planar: 5, angular: 90 })).toEqual({
+            xvel: 5,
+            yvel: 5,
+            zvel: 0,
+            angularvel: 0,
+        });
     });
 
     it('covers every movement key with its sign', () => {
@@ -17,19 +21,26 @@ describe('velocityFrom', () => {
         expect(MOVEMENT_KEYS.KeyK).toEqual({ axis: 'z', sign: -1 });
         expect(MOVEMENT_KEYS.KeyL).toEqual({ axis: 'a', sign: 1 });
         expect(MOVEMENT_KEYS.KeyJ).toEqual({ axis: 'a', sign: -1 });
-        expect(velocityFrom({ keys: new Set(['KeyJ', 'KeyK']), axes: {}, planar: 2, angular: 90 }))
-            .toEqual({ xvel: 0, yvel: 0, zvel: -2, angularvel: -90 });
+        expect(velocityFrom({ keys: new Set(['KeyJ', 'KeyK']), axes: {}, planar: 2, angular: 90 })).toEqual({
+            xvel: 0,
+            yvel: 0,
+            zvel: -2,
+            angularvel: -90,
+        });
     });
 
     it('uses the gamepad axes when no key is held', () => {
         expect(velocityFrom({ keys: new Set(), axes: { 3: -0.5 }, planar: 5, angular: 90 }).xvel).toBe(2.5);
-        expect(velocityFrom({ keys: new Set(), axes: { 0: 0.5, 1: 1, 2: 1 }, planar: 5, angular: 90 }))
-            .toEqual({ xvel: 0, yvel: 5, zvel: -5, angularvel: 45 });
+        expect(velocityFrom({ keys: new Set(), axes: { 0: 0.5, 1: 1, 2: 1 }, planar: 5, angular: 90 })).toEqual({
+            xvel: 0,
+            yvel: 5,
+            zvel: -5,
+            angularvel: 45,
+        });
     });
 
     it('lets keys override axes', () => {
-        expect(velocityFrom({ keys: new Set(['KeyW']), axes: { 2: 1 }, planar: 5, angular: 90 }))
-            .toEqual(FWD);
+        expect(velocityFrom({ keys: new Set(['KeyW']), axes: { 2: 1 }, planar: 5, angular: 90 })).toEqual(FWD);
     });
 
     it('returns plain zeros when idle, never -0 or NaN', () => {
@@ -164,7 +175,9 @@ describe('createJoystickSender', () => {
 describe('createSerialPoster', () => {
     const deferred = () => {
         let resolve;
-        const promise = new Promise((r) => { resolve = r; });
+        const promise = new Promise((r) => {
+            resolve = r;
+        });
         return { promise, resolve };
     };
     const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -223,7 +236,10 @@ describe('createSerialPoster', () => {
         poster.submit('zeroA', 'A');
         poster.submit('b1', 'B');
         poster.submit('b2', 'B');
-        for (let i = 0; i < 4; i++) { gates[i]?.resolve(); await tick(); }
+        for (let i = 0; i < 4; i++) {
+            gates[i]?.resolve();
+            await tick();
+        }
         expect(sent).toEqual(['a1', 'zeroA', 'b2']);
     });
 
@@ -269,7 +285,9 @@ describe('createSerialPoster', () => {
         const poster = createSerialPoster(() => d.promise);
         poster.submit(1);
         let done = false;
-        poster.idle().then(() => { done = true; });
+        poster.idle().then(() => {
+            done = true;
+        });
         await tick();
         expect(done).toBe(false);
         d.resolve();
@@ -282,7 +300,9 @@ describe('createSerialPoster', () => {
         const poster = createSerialPoster(() => d.promise);
         poster.submit(1);
         let done = false;
-        poster.idle().then(() => { done = true; });
+        poster.idle().then(() => {
+            done = true;
+        });
         d.resolve(Promise.reject(new Error('x')));
         await tick();
         expect(done).toBe(true);
@@ -301,7 +321,10 @@ describe('createSerialPoster', () => {
         poster.submit('zeroLeft', 'left');
         poster.submit('repeat', 'cur');
         poster.clear('cur');
-        for (let i = 0; i < 3; i++) { gates[i]?.resolve(); await tick(); }
+        for (let i = 0; i < 3; i++) {
+            gates[i]?.resolve();
+            await tick();
+        }
         expect(sent).toEqual(['first', 'zeroLeft']);
     });
 });

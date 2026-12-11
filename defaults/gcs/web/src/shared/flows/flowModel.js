@@ -13,14 +13,25 @@
 // Every function here is pure: it returns a new flow and never mutates its
 // input.
 import {
-    engineLocation, findDaemon, findTemplateEngine, findVehicle, hostLabel, isEngineProducer, orchestrator, resolveNode,
-    serviceName, shortType, splitTemplateName, templateName,
+    engineLocation,
+    findDaemon,
+    findTemplateEngine,
+    findVehicle,
+    hostLabel,
+    isEngineProducer,
+    orchestrator,
+    resolveNode,
+    serviceName,
+    shortType,
+    splitTemplateName,
+    templateName,
 } from './flowCatalog.js';
 import { post } from '../api.js';
 import { daemonOf, displayName } from '../vehicles/vehicleNames.js';
 
 export const SCHEMA_VERSION = 3;
-export const OLD_VERSION_MESSAGE = "This flow was saved by an older Flow Builder and can't be loaded; rebuild it or load its TOML export";
+export const OLD_VERSION_MESSAGE =
+    "This flow was saved by an older Flow Builder and can't be loaded; rebuild it or load its TOML export";
 export const DEFAULT_TIMEOUT = '1s';
 export const DEFAULT_TOKENS = 1;
 
@@ -84,7 +95,8 @@ export function flowName(flow, catalog, node) {
         throw new Error(`${nodeLabel(flow, node)} is neither on the vehicle's daemon nor on the orchestrator`);
     }
     if (isEngineProducer(node)) {
-        if (location !== 'local') throw new Error(`${nodeLabel(flow, node)} is a producer of an engine not on the vehicle's daemon`);
+        if (location !== 'local')
+            throw new Error(`${nodeLabel(flow, node)} is a producer of an engine not on the vehicle's daemon`);
         return `${LOCAL_PREFIX}${parts.bare}.${node.producer}`;
     }
     return `${location}.${parts.bare}`;
@@ -94,7 +106,8 @@ export function flowName(flow, catalog, node) {
 // the inverse of flowName. Throws for a name with none of the prefixes, or
 // whose daemon the catalog doesn't list.
 function templateNameOf(catalog, vehicle, name) {
-    const rest = (prefix) => (name.startsWith(prefix) && name.length > prefix.length ? name.slice(prefix.length) : null);
+    const rest = (prefix) =>
+        name.startsWith(prefix) && name.length > prefix.length ? name.slice(prefix.length) : null;
     const stream = rest(VEHICLE_PREFIX);
     if (stream !== null) return `${displayName(vehicle)}.${stream}`;
     const local = rest(LOCAL_PREFIX);
@@ -109,7 +122,9 @@ function templateNameOf(catalog, vehicle, name) {
         if (!daemon) throw new Error(`${name}: the orchestrator isn't in the flow catalog`);
         return `${hostLabel(catalog, daemon)}.${remote}`;
     }
-    throw new Error(`flow node ${name} isn't named vehicle.<stream>, local.<engine> or remote.<engine>; export the flow again from the Flow Builder`);
+    throw new Error(
+        `flow node ${name} isn't named vehicle.<stream>, local.<engine> or remote.<engine>; export the flow again from the Flow Builder`,
+    );
 }
 
 // The producer (other than `exceptId`) on a primary camera, if any. Primary
@@ -147,7 +162,9 @@ export function streamChoices(flow, catalog, nodeId = null) {
 
 // What a new producer could be on: unplaced streams that aren't blocked.
 export function availableStreams(flow, catalog) {
-    return streamChoices(flow, catalog).filter((c) => !c.disabled).map((c) => c.name);
+    return streamChoices(flow, catalog)
+        .filter((c) => !c.disabled)
+        .map((c) => c.name);
 }
 
 // Whether the catalog engine `service` (a full service name) is on the
@@ -159,8 +176,9 @@ export function isEnginePlaced(flow, catalog, service) {
 // Whether the producer `producer` of the catalog engine `service` (a full
 // service name) is on the canvas, however its node spells the host.
 export function isEngineProducerPlaced(flow, catalog, service, producer) {
-    return flow.nodes.some((n) => isEngineProducer(n) && n.producer === producer
-        && serviceName(catalog, n.engine).name === service);
+    return flow.nodes.some(
+        (n) => isEngineProducer(n) && n.producer === producer && serviceName(catalog, n.engine).name === service,
+    );
 }
 
 export function addProducer(flow, catalog, stream, position) {
@@ -203,7 +221,8 @@ export function addEngineProducer(flow, catalog, service, producer, position) {
     const engine = templateName(catalog, service);
     const problem = engineProducerProblem(flow, catalog, engine);
     if (problem) throw new Error(problem);
-    if (isEngineProducerPlaced(flow, catalog, service, producer)) throw new Error(`${engine}.${producer} is already on the canvas`);
+    if (isEngineProducerPlaced(flow, catalog, service, producer))
+        throw new Error(`${engine}.${producer} is already on the canvas`);
     const node = { id: nextId(flow.nodes, 'p'), kind: 'producer', engine, producer, tokens: DEFAULT_TOKENS, position };
     return { ...flow, nodes: [...flow.nodes, node] };
 }
@@ -252,13 +271,23 @@ function parseNode(n) {
             throw new Error(`node ${n.id}: engine producer nodes need an engine template name and a producer name`);
         }
         return {
-            id: n.id, kind: 'producer', engine: n.engine, producer: n.producer,
-            tokens: n.tokens ?? DEFAULT_TOKENS, position: n.position,
+            id: n.id,
+            kind: 'producer',
+            engine: n.engine,
+            producer: n.producer,
+            tokens: n.tokens ?? DEFAULT_TOKENS,
+            position: n.position,
         };
     }
     if (n.kind === 'producer') {
         if (typeof n.stream !== 'string') throw new Error(`node ${n.id}: producer nodes need a stream name`);
-        return { id: n.id, kind: 'producer', stream: n.stream, tokens: n.tokens ?? DEFAULT_TOKENS, position: n.position };
+        return {
+            id: n.id,
+            kind: 'producer',
+            stream: n.stream,
+            tokens: n.tokens ?? DEFAULT_TOKENS,
+            position: n.position,
+        };
     }
     if (n.kind === 'engine') {
         if (typeof n.engine !== 'string') throw new Error(`node ${n.id}: engine nodes need an engine template name`);
@@ -293,7 +322,8 @@ export function parseFlowJson(text) {
         throw new Error(`unsupported schemaVersion ${JSON.stringify(doc.schemaVersion)} (expected ${SCHEMA_VERSION})`);
     }
     if (typeof doc.name !== 'string') throw new Error('name must be a string');
-    if (doc.vehicle !== null && typeof doc.vehicle !== 'string') throw new Error('vehicle must be null or a full vehicle name');
+    if (doc.vehicle !== null && typeof doc.vehicle !== 'string')
+        throw new Error('vehicle must be null or a full vehicle name');
     if (!Array.isArray(doc.nodes) || !Array.isArray(doc.edges)) throw new Error('nodes and edges must be arrays');
 
     const nodeIds = new Set();
@@ -320,7 +350,12 @@ export function serializeFlow(flow) {
 }
 
 export function fileBaseName(flow) {
-    return flow.name.trim().replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'flow';
+    return (
+        flow.name
+            .trim()
+            .replace(/[^A-Za-z0-9._-]+/g, '-')
+            .replace(/^-+|-+$/g, '') || 'flow'
+    );
 }
 
 // --- connection rules --------------------------------------------------------
@@ -352,9 +387,10 @@ export function forwardedTypes(flow, catalog, nodeId, seen = new Set()) {
         if (edge.kind !== 'output' || edge.target !== nodeId) continue;
         const source = nodeById(flow, edge.source);
         if (!source) continue;
-        const arriving = source.kind === 'producer'
-            ? [resolveNode(flow, catalog, source)].filter((r) => r.resolved).map((r) => r.output)
-            : forwardedTypes(flow, catalog, source.id, seen);
+        const arriving =
+            source.kind === 'producer'
+                ? [resolveNode(flow, catalog, source)].filter((r) => r.resolved).map((r) => r.output)
+                : forwardedTypes(flow, catalog, source.id, seen);
         for (const t of arriving) if (!types.includes(t)) types.push(t);
     }
     const forwards = self?.forwards ?? '*';
@@ -373,8 +409,9 @@ function arrivingTypes(flow, catalog, source) {
 // The engine feeding `nodeId` through an output edge, if any. Each engine
 // has at most one, so following these links walks a single chain upstream.
 function engineParent(flow, nodeId) {
-    const edge = flow.edges.find((e) => e.kind === 'output' && e.target === nodeId
-        && nodeById(flow, e.source)?.kind === 'engine');
+    const edge = flow.edges.find(
+        (e) => e.kind === 'output' && e.target === nodeId && nodeById(flow, e.source)?.kind === 'engine',
+    );
     return edge ? edge.source : null;
 }
 
@@ -396,8 +433,9 @@ function downstreamProblem(flow, before, catalog, startId) {
             const to = resolveNode(flow, catalog, target);
             if (to.resolved) {
                 const already = forwardedTypes(before, catalog, id);
-                const missing = forwardedTypes(flow, catalog, id)
-                    .filter((t) => !acceptsAll(to.accepts, [t]) && !already.includes(t));
+                const missing = forwardedTypes(flow, catalog, id).filter(
+                    (t) => !acceptsAll(to.accepts, [t]) && !already.includes(t),
+                );
                 if (missing.length) {
                     return `this would forward ${missing.map(shortType).join(', ')} to ${nodeLabel(flow, target)}, which does not accept it`;
                 }
@@ -430,16 +468,21 @@ function outputProblem(flow, catalog, source, target, checkDownstream = false) {
         }
     }
     if (checkDownstream) {
-        const tentative = { ...flow, edges: [...flow.edges, { id: '', kind: 'output', source: source.id, target: target.id }] };
+        const tentative = {
+            ...flow,
+            edges: [...flow.edges, { id: '', kind: 'output', source: source.id, target: target.id }],
+        };
         return downstreamProblem(tentative, flow, catalog, target.id);
     }
     return null;
 }
 
 function callbackEvents(flow, sourceId, targetId) {
-    return new Set(flow.edges
-        .filter((e) => e.kind === 'callback' && e.source === sourceId && e.target === targetId)
-        .map((e) => e.event));
+    return new Set(
+        flow.edges
+            .filter((e) => e.kind === 'callback' && e.source === sourceId && e.target === targetId)
+            .map((e) => e.event),
+    );
 }
 
 // `event` null means "is there any event left to connect with".
@@ -505,8 +548,12 @@ function edgeProblem(flow, catalog, edge) {
     const source = nodeById(flow, edge.source);
     const target = nodeById(flow, edge.target);
     if (edge.kind === 'callback') return callbackProblem(others, catalog, source, target, edge.event);
-    return outputProblem(others, catalog, source, target)
-        ?? (TIMEOUT_PATTERN.test(edge.timeout) ? null : `timeout "${edge.timeout}" is not a duration like 500ms, 1s, or 2m`);
+    return (
+        outputProblem(others, catalog, source, target) ??
+        (TIMEOUT_PATTERN.test(edge.timeout)
+            ? null
+            : `timeout "${edge.timeout}" is not a duration like 500ms, 1s, or 2m`)
+    );
 }
 
 export function validateFlow(flow, catalog) {
@@ -536,7 +583,10 @@ export function validateFlow(flow, catalog) {
         resolved.add(node.id);
         const ofEngine = node.kind === 'engine' || isEngineProducer(node);
         if (node.kind === 'engine' && resolution.location === null) {
-            errors.push({ nodeId: node.id, message: `${label}: neither on ${flow.vehicle ? `${displayName(flow.vehicle)}'s daemon` : "the vehicle's daemon"} nor on the orchestrator` });
+            errors.push({
+                nodeId: node.id,
+                message: `${label}: neither on ${flow.vehicle ? `${displayName(flow.vehicle)}'s daemon` : "the vehicle's daemon"} nor on the orchestrator`,
+            });
         }
         if (isEngineProducer(node)) {
             const problem = engineProducerProblem(flow, catalog, node.engine);
@@ -545,7 +595,10 @@ export function validateFlow(flow, catalog) {
         const engineProblem = ofEngine ? resolution.problem : null;
         if (!resolution.typed) {
             const why = engineProblem ? ` (${engineProblem})` : '';
-            warnings.push({ nodeId: node.id, message: `${label}: no type information${why}; connections are not type-checked` });
+            warnings.push({
+                nodeId: node.id,
+                message: `${label}: no type information${why}; connections are not type-checked`,
+            });
         } else if (engineProblem) {
             warnings.push({ nodeId: node.id, message: `${label}: ${engineProblem}` });
         }
@@ -554,7 +607,9 @@ export function validateFlow(flow, catalog) {
         }
     }
 
-    const primaries = flow.nodes.filter((n) => isVehicleProducer(n) && resolved.has(n.id) && resolveNode(flow, catalog, n).stream?.primary);
+    const primaries = flow.nodes.filter(
+        (n) => isVehicleProducer(n) && resolved.has(n.id) && resolveNode(flow, catalog, n).stream?.primary,
+    );
     for (const node of primaries.slice(1)) {
         errors.push({
             nodeId: node.id,
@@ -600,21 +655,25 @@ const tomlString = (s) => JSON.stringify(s);
 export function toTemplate(flow, catalog) {
     const byId = new Map(flow.nodes.map((n) => [n.id, n]));
     const name = (node) => exportName(flow, catalog, node);
-    const engines = flow.nodes.filter((n) => n.kind === 'engine').map((n) => {
-        if (engineLocation(catalog, flow.vehicle, n.engine) === null) {
-            throw new Error(`${nodeLabel(flow, n)} is neither on the vehicle's daemon nor on the orchestrator`);
-        }
-        return { name: name(n) };
-    });
+    const engines = flow.nodes
+        .filter((n) => n.kind === 'engine')
+        .map((n) => {
+            if (engineLocation(catalog, flow.vehicle, n.engine) === null) {
+                throw new Error(`${nodeLabel(flow, n)} is neither on the vehicle's daemon nor on the orchestrator`);
+            }
+            return { name: name(n) };
+        });
     return {
         vehicle: flow.vehicle,
         producers: flow.nodes.filter((n) => n.kind === 'producer').map((n) => ({ name: name(n), tokens: n.tokens })),
         engines,
-        edges: flow.edges.filter((e) => e.kind === 'output').map((e) => ({
-            from: name(byId.get(e.source)),
-            to: name(byId.get(e.target)),
-            timeout: e.timeout,
-        })),
+        edges: flow.edges
+            .filter((e) => e.kind === 'output')
+            .map((e) => ({
+                from: name(byId.get(e.source)),
+                to: name(byId.get(e.target)),
+                timeout: e.timeout,
+            })),
     };
 }
 
@@ -640,23 +699,29 @@ export function toFlowToml(flow, catalog) {
 
     const byId = new Map(flow.nodes.map((n) => [n.id, n]));
     const name = (node) => flowName(flow, catalog, node);
-    const producers = flow.nodes.filter((n) => n.kind === 'producer').flatMap((n) => [
-        '[[producers]]',
-        `name = ${tomlString(name(n))}`,
-        // Always written: left out, Uriel computes its own count, not 1
-        `tokens = ${n.tokens}`,
-    ]);
-    const engines = flow.nodes.filter((n) => n.kind === 'engine').flatMap((n) => [
-        '[[engines]]',
-        `name = ${tomlString(name(n))}`,
-        `location = ${tomlString(engineLocation(catalog, flow.vehicle, n.engine))}`,
-    ]);
-    const edges = flow.edges.filter((e) => e.kind === 'output').flatMap((e) => [
-        '[[edges]]',
-        `from = ${tomlString(name(byId.get(e.source)))}`,
-        `to = ${tomlString(name(byId.get(e.target)))}`,
-        `timeout = ${tomlString(e.timeout)}`,
-    ]);
+    const producers = flow.nodes
+        .filter((n) => n.kind === 'producer')
+        .flatMap((n) => [
+            '[[producers]]',
+            `name = ${tomlString(name(n))}`,
+            // Always written: left out, Uriel computes its own count, not 1
+            `tokens = ${n.tokens}`,
+        ]);
+    const engines = flow.nodes
+        .filter((n) => n.kind === 'engine')
+        .flatMap((n) => [
+            '[[engines]]',
+            `name = ${tomlString(name(n))}`,
+            `location = ${tomlString(engineLocation(catalog, flow.vehicle, n.engine))}`,
+        ]);
+    const edges = flow.edges
+        .filter((e) => e.kind === 'output')
+        .flatMap((e) => [
+            '[[edges]]',
+            `from = ${tomlString(name(byId.get(e.source)))}`,
+            `to = ${tomlString(name(byId.get(e.target)))}`,
+            `timeout = ${tomlString(e.timeout)}`,
+        ]);
 
     const callbacks = flow.edges.filter((e) => e.kind === 'callback').length;
     const header = callbacks
@@ -685,15 +750,22 @@ export function fromTemplate(template, catalog, vehicle) {
     const tEdges = template.edges ?? [];
     const producers = tProducers.map((p, i) => {
         const parts = splitTemplateName(p.name);
-        const base = { id: `p${i + 1}`, kind: 'producer', tokens: p.tokens ?? DEFAULT_TOKENS, position: { x: 0, y: 0 } };
+        const base = {
+            id: `p${i + 1}`,
+            kind: 'producer',
+            tokens: p.tokens ?? DEFAULT_TOKENS,
+            position: { x: 0, y: 0 },
+        };
         if (catalog && parts && splitTemplateName(parts.host) && findTemplateEngine(catalog, parts.host)) {
             return { ...base, engine: parts.host, producer: parts.bare };
         }
         return { ...base, stream: parts?.bare ?? p.name };
     });
     const engines = tEngines.map((e, i) => ({
-        id: `e${i + 1}`, kind: 'engine',
-        engine: e.name, position: { x: 0, y: 0 },
+        id: `e${i + 1}`,
+        kind: 'engine',
+        engine: e.name,
+        position: { x: 0, y: 0 },
     }));
     const ids = new Map();
     for (const [i, p] of tProducers.entries()) if (!ids.has(p.name)) ids.set(p.name, producers[i].id);

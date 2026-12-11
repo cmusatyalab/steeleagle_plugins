@@ -19,10 +19,10 @@ const get = async (path, query, signal) => result(await request('GET', path, { q
 
 // The models, prompt version, settings defaults, and whether runs can start
 // (configured) and take videos (media_available).
-export const fetchStatus = signal => get(`${API}/status`, undefined, signal);
+export const fetchStatus = (signal) => get(`${API}/status`, undefined, signal);
 
 // Every saved run, archived ones included, newest first.
-export const listRuns = signal => get(`${API}/sessions`, { include_archived: true }, signal);
+export const listRuns = (signal) => get(`${API}/sessions`, { include_archived: true }, signal);
 
 // A run with its section summaries.
 export const fetchRun = (id, signal) => get(`${API}/sessions/${id}`, undefined, signal);
@@ -54,9 +54,9 @@ export async function updateRun(id, changes) {
     return result(await request('PATCH', `${API}/sessions/${id}`, { body: changes }));
 }
 
-export const runEventsUrl = id => apiUrl(`${API}/sessions/${id}/events`);
+export const runEventsUrl = (id) => apiUrl(`${API}/sessions/${id}/events`);
 export const sectionUrl = (id, index) => apiUrl(`${API}/sessions/${id}/sections/${index}`);
-export const videoMediaUrl = videoId => apiUrl(`${API}/videos/${videoId}/media`);
+export const videoMediaUrl = (videoId) => apiUrl(`${API}/videos/${videoId}/media`);
 
 // Uploads an MP4, calling onProgress with the percent sent. Resolves to the
 // stored video ({id, name, duration, …}); rejects with an Error saying why.
@@ -66,8 +66,8 @@ export function uploadVideo(file, onProgress) {
         form.append('file', file);
         const xhr = new XMLHttpRequest();
         xhr.open('POST', apiUrl(`${API}/videos`));
-        xhr.upload.onprogress = event => {
-            if (event.lengthComputable) onProgress(Math.round(100 * event.loaded / event.total));
+        xhr.upload.onprogress = (event) => {
+            if (event.lengthComputable) onProgress(Math.round((100 * event.loaded) / event.total));
         };
         xhr.onerror = () => reject(new Error('The video upload was interrupted.'));
         xhr.onload = () => {

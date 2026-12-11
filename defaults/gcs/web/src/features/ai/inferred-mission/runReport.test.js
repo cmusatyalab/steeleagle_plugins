@@ -13,7 +13,8 @@ describe('video section count', () => {
 describe('run report', () => {
     it('follows the highest-index visual result or error despite out-of-order updates', () => {
         const session = {
-            source_type: 'uploaded_video', settings: { section_mode: 'sliding' },
+            source_type: 'uploaded_video',
+            settings: { section_mode: 'sliding' },
             sections: [
                 { index: 4, status: 'inferring' },
                 { index: 3, status: 'failed', error: 'Missing footage' },
@@ -22,14 +23,17 @@ describe('run report', () => {
             ],
         };
         const sections = orderedSections(session);
-        expect(sections.map(row => row.index)).toEqual([1, 2, 3, 4]);
+        expect(sections.map((row) => row.index)).toEqual([1, 2, 3, 4]);
         expect(latestSection(sections, session)).toBe(3);
         expect(latestSection(sections, { ...session, settings: { section_mode: 'non_overlapping' } })).toBe(4);
     });
 
     it('freezes paused wall time and omits missing and uncompiled DSL timings from means', () => {
         const session = {
-            status: 'paused', created_at: 100, updated_at: 115, sections: [
+            status: 'paused',
+            created_at: 100,
+            updated_at: 115,
+            sections: [
                 { status: 'completed', compile_status: 'compiled', inference_elapsed: 4, elapsed: 10 },
                 { status: 'completed', compile_status: 'compiled', elapsed: 8 },
                 { status: 'completed', compile_status: 'needs_context', inference_elapsed: 3, elapsed: 20 },
@@ -41,7 +45,9 @@ describe('run report', () => {
         expect(paused).toEqual({ runElapsed: 15, averageVision: 3, averageDSL: 9 });
         expect(summarizeRun({ ...session, status: 'analyzing' }, 200).runElapsed).toBe(100);
         expect(summarizeRun({ ...session, sections: [] }, 200)).toEqual({
-            runElapsed: 15, averageVision: null, averageDSL: null,
+            runElapsed: 15,
+            averageVision: null,
+            averageDSL: null,
         });
     });
 });

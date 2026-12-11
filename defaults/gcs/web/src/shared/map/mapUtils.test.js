@@ -1,20 +1,46 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest';
-import { defaultFeatureName, featuresToGeoJson, featuresToKml, parseImportFile, bboxFromFeature, vehicleColor, vehicleSpeed, hasTelemetry, isVehicleDisconnected, isVehicleSelectable, vehicleStatus, vehicleStatusColor, vehicleStatusRailFill, vehicleStatusMapColor, vehicleStatusTextColor, sortVehiclesForDisplay, vehicleTracksGeoJSON, vehicleTrackLabelsGeoJSON, TRACK_ELEVATION_SAMPLES } from './mapUtils.js';
+import {
+    defaultFeatureName,
+    featuresToGeoJson,
+    featuresToKml,
+    parseImportFile,
+    bboxFromFeature,
+    vehicleColor,
+    vehicleSpeed,
+    hasTelemetry,
+    isVehicleDisconnected,
+    isVehicleSelectable,
+    vehicleStatus,
+    vehicleStatusColor,
+    vehicleStatusRailFill,
+    vehicleStatusMapColor,
+    vehicleStatusTextColor,
+    sortVehiclesForDisplay,
+    vehicleTracksGeoJSON,
+    vehicleTrackLabelsGeoJSON,
+    TRACK_ELEVATION_SAMPLES,
+} from './mapUtils.js';
 
 const SAMPLE_FC = {
     type: 'FeatureCollection',
-    features: [{
-        type: 'Feature',
-        geometry: {
-            type: 'Polygon',
-            coordinates: [[
-                [-79.94, 40.44], [-79.93, 40.44],
-                [-79.93, 40.45], [-79.94, 40.44],
-            ]],
+    features: [
+        {
+            type: 'Feature',
+            geometry: {
+                type: 'Polygon',
+                coordinates: [
+                    [
+                        [-79.94, 40.44],
+                        [-79.93, 40.44],
+                        [-79.93, 40.45],
+                        [-79.94, 40.44],
+                    ],
+                ],
+            },
+            properties: { name: 'TestArea' },
         },
-        properties: { name: 'TestArea' },
-    }],
+    ],
 };
 const SAMPLE_FC_JSON = JSON.stringify(SAMPLE_FC);
 
@@ -96,7 +122,15 @@ describe('bboxFromFeature', () => {
             type: 'Feature',
             geometry: {
                 type: 'Polygon',
-                coordinates: [[[-80, 40], [-79, 40], [-79, 41], [-80, 41], [-80, 40]]],
+                coordinates: [
+                    [
+                        [-80, 40],
+                        [-79, 40],
+                        [-79, 41],
+                        [-80, 41],
+                        [-80, 40],
+                    ],
+                ],
             },
             properties: {},
         };
@@ -108,7 +142,10 @@ describe('bboxFromFeature', () => {
             type: 'Feature',
             geometry: {
                 type: 'LineString',
-                coordinates: [[-80, 40], [-79, 41]],
+                coordinates: [
+                    [-80, 40],
+                    [-79, 41],
+                ],
             },
             properties: {},
         };
@@ -324,28 +361,44 @@ describe('defaultFeatureName', () => {
 
 describe('vehicleTracksGeoJSON', () => {
     const v = (name, track, extra = {}) => ({
-        name, last_updated: 0, reachable: true,
-        current: { lat: 40.3, long: -79.7, alt: 10 }, track, ...extra,
+        name,
+        last_updated: 0,
+        reachable: true,
+        current: { lat: 40.3, long: -79.7, alt: 10 },
+        track,
+        ...extra,
     });
 
-    it('draws each track to the vehicle\'s current position', () => {
-        const fc = vehicleTracksGeoJSON([v('d1', [[-79.9, 40.1, 0], [-79.8, 40.2, 5]])], []);
+    it("draws each track to the vehicle's current position", () => {
+        const fc = vehicleTracksGeoJSON(
+            [
+                v('d1', [
+                    [-79.9, 40.1, 0],
+                    [-79.8, 40.2, 5],
+                ]),
+            ],
+            [],
+        );
         expect(fc.type).toBe('FeatureCollection');
         expect(fc.features).toHaveLength(1);
         expect(fc.features[0].geometry).toEqual({
             type: 'LineString',
-            coordinates: [[-79.9, 40.1, 0], [-79.8, 40.2, 5], [-79.7, 40.3, 10]],
+            coordinates: [
+                [-79.9, 40.1, 0],
+                [-79.8, 40.2, 5],
+                [-79.7, 40.3, 10],
+            ],
         });
         expect(fc.features[0].properties.name).toBe('d1');
         expect(fc.features[0].properties.status).toBe('online');
     });
 
     it('carries the vehicle status for coloring', () => {
-        const fc = vehicleTracksGeoJSON([
-            v('d1', [[-79.9, 40.1, 0]]),
-            v('d2', [[-79.9, 40.1, 0]], { last_updated: 1e6, reachable: false }),
-        ], ['d1']);
-        expect(fc.features.map(f => f.properties.status)).toEqual(['selected', 'offline']);
+        const fc = vehicleTracksGeoJSON(
+            [v('d1', [[-79.9, 40.1, 0]]), v('d2', [[-79.9, 40.1, 0]], { last_updated: 1e6, reachable: false })],
+            ['d1'],
+        );
+        expect(fc.features.map((f) => f.properties.status)).toEqual(['selected', 'offline']);
     });
 
     it('skips vehicles without a track', () => {
@@ -354,13 +407,27 @@ describe('vehicleTracksGeoJSON', () => {
     });
 
     it('does not repeat the current position when it ends the track', () => {
-        const fc = vehicleTracksGeoJSON([v('d1', [[-79.9, 40.1, 0], [-79.7, 40.3, 10]])], []);
-        expect(fc.features[0].geometry.coordinates).toEqual([[-79.9, 40.1, 0], [-79.7, 40.3, 10]]);
+        const fc = vehicleTracksGeoJSON(
+            [
+                v('d1', [
+                    [-79.9, 40.1, 0],
+                    [-79.7, 40.3, 10],
+                ]),
+            ],
+            [],
+        );
+        expect(fc.features[0].geometry.coordinates).toEqual([
+            [-79.9, 40.1, 0],
+            [-79.7, 40.3, 10],
+        ]);
     });
 
     it('samples the altitude evenly along the line, for line-z-offset', () => {
         // Along a meridian: the first leg is three times the second
-        const track = [[-79.7, 40.0, 0], [-79.7, 40.3, 30]];
+        const track = [
+            [-79.7, 40.0, 0],
+            [-79.7, 40.3, 30],
+        ];
         const fc = vehicleTracksGeoJSON([v('d1', track, { current: { lat: 40.4, long: -79.7, alt: 40 } })], []);
         const elevation = fc.features[0].properties.elevation;
         expect(elevation).toHaveLength(TRACK_ELEVATION_SAMPLES);
@@ -376,8 +443,12 @@ describe('vehicleTracksGeoJSON', () => {
 describe('vehicleTrackLabelsGeoJSON', () => {
     // 0.001 degrees of latitude is ~111 m
     const v = (name, track, extra = {}) => ({
-        name, last_updated: 0, reachable: true,
-        current: { lat: 40.002, long: -79.7, alt: 20 }, track, ...extra,
+        name,
+        last_updated: 0,
+        reachable: true,
+        current: { lat: 40.002, long: -79.7, alt: 20 },
+        track,
+        ...extra,
     });
 
     // Straight north from 40.0, a point every ~111 m
@@ -394,25 +465,39 @@ describe('vehicleTrackLabelsGeoJSON', () => {
         expect(f.geometry.coordinates[1]).toBeCloseTo(latAt(50), 6);
         expect(f.properties).toMatchObject({ label: 'alpha', status: 'online' });
         expect(fc.features.map((g) => g.geometry.coordinates[1])).toEqual(
-            [50, 100, 150].map((m) => expect.closeTo(latAt(m), 6)));
+            [50, 100, 150].map((m) => expect.closeTo(latAt(m), 6)),
+        );
     });
 
     it('keeps each label where it was as the track moves on', () => {
         const before = vehicleTrackLabelsGeoJSON([v('d1', north(40.0, 3))], [], 50);
         // Flown ~111 m on: the oldest point dropped, ~111 m flown before the rest
-        const after = vehicleTrackLabelsGeoJSON([v('d1', north(40.001, 3), {
-            current: { lat: 40.003, long: -79.7, alt: 0 }, track_start: 111.195,
-        })], [], 50);
+        const after = vehicleTrackLabelsGeoJSON(
+            [
+                v('d1', north(40.001, 3), {
+                    current: { lat: 40.003, long: -79.7, alt: 0 },
+                    track_start: 111.195,
+                }),
+            ],
+            [],
+            50,
+        );
         const lats = (fc) => fc.features.map((f) => f.geometry.coordinates[1]);
         // 150 m is in both, at the same spot; 200, 250 and 300 m are new
         expect(lats(after)).toEqual([150, 200, 250, 300].map((m) => expect.closeTo(latAt(m), 6)));
         expect(lats(after)[0]).toBeCloseTo(lats(before)[2], 8);
     });
 
-    it('ignores the live leg to the vehicle\'s current position', () => {
-        const fc = vehicleTrackLabelsGeoJSON([v('d1', north(40.0, 2), {
-            current: { lat: 40.003, long: -79.7, alt: 0 },
-        })], [], 50);
+    it("ignores the live leg to the vehicle's current position", () => {
+        const fc = vehicleTrackLabelsGeoJSON(
+            [
+                v('d1', north(40.0, 2), {
+                    current: { lat: 40.003, long: -79.7, alt: 0 },
+                }),
+            ],
+            [],
+            50,
+        );
         // Only the ~111 m recorded: 50 m; 100 m is too near the newest point
         expect(fc.features).toHaveLength(1);
     });

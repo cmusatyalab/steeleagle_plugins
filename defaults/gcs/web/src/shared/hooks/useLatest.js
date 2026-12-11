@@ -43,7 +43,12 @@ export function useLatest(fetcher, deps) {
     }, [reload]);
 
     // An answer arriving after unmount is dropped too
-    useEffect(() => () => { latest.current += 1; }, []);
+    useEffect(
+        () => () => {
+            latest.current += 1;
+        },
+        [],
+    );
 
     return { ...state, reload };
 }

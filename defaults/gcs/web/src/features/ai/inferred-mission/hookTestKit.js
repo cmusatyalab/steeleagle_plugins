@@ -17,9 +17,12 @@ export async function renderHook(useHook, props) {
     const container = document.createElement('div');
     const root = createRoot(container);
     const probe = { current: null };
-    const keep = value => { probe.current = value; };
+    const keep = (value) => {
+        probe.current = value;
+    };
     await act(async () => root.render(createElement(Probe, { useHook, onValue: keep, hookProps: props })));
-    probe.rerender = async next => act(async () => root.render(createElement(Probe, { useHook, onValue: keep, hookProps: next })));
+    probe.rerender = async (next) =>
+        act(async () => root.render(createElement(Probe, { useHook, onValue: keep, hookProps: next })));
     probe.unmount = async () => act(async () => root.unmount());
     return probe;
 }
@@ -41,9 +44,20 @@ export function stubGCS(routes) {
 // A stand-in EventSource; RunEvents.last is the newest one opened.
 export class RunEvents {
     static last = null;
-    constructor(url) { this.url = url; RunEvents.last = this; }
-    addEventListener(name, receive) { if (name === 'update') this.receive = receive; }
-    removeEventListener() { this.receive = null; }
-    close() { this.closed = true; }
-    update(run) { this.receive({ data: JSON.stringify(run) }); }
+    constructor(url) {
+        this.url = url;
+        RunEvents.last = this;
+    }
+    addEventListener(name, receive) {
+        if (name === 'update') this.receive = receive;
+    }
+    removeEventListener() {
+        this.receive = null;
+    }
+    close() {
+        this.closed = true;
+    }
+    update(run) {
+        this.receive({ data: JSON.stringify(run) });
+    }
 }

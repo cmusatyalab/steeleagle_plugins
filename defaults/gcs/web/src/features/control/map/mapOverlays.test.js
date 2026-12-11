@@ -1,13 +1,22 @@
 import { describe, it, expect } from 'vitest';
 import { groundDistance } from '../../../shared/map/mapUtils.js';
 import {
-    CAMERA_MAX_RANGE_M, cameraRay, cameraFootprint, vehicleFootprintGeoJSON, setpointPath, cameraLabel, setpointLabel,
-    vehicleCameraGeoJSON, vehicleSetpointGeoJSON,
+    CAMERA_MAX_RANGE_M,
+    cameraRay,
+    cameraFootprint,
+    vehicleFootprintGeoJSON,
+    setpointPath,
+    cameraLabel,
+    setpointLabel,
+    vehicleCameraGeoJSON,
+    vehicleSetpointGeoJSON,
 } from './mapOverlays.js';
 
 // A vehicle at [0, 0], 40 m up, flying 5 m/s, with fresh telemetry.
 const vehicle = (extra = {}) => ({
-    name: 'd1', last_updated: 0, reachable: true,
+    name: 'd1',
+    last_updated: 0,
+    reachable: true,
     current: { lat: 0, long: 0, alt: 40 },
     velocity: { x_vel: 3, y_vel: 4, z_vel: 0, angular_vel: 0 },
     ...extra,
@@ -89,11 +98,10 @@ describe('cameraLabel', () => {
 
 describe('vehicleCameraGeoJSON', () => {
     it('draws a line from each eligible vehicle to its ray end', () => {
-        const fc = vehicleCameraGeoJSON([
-            vehicle(camera(-30)),
-            vehicle({ ...camera(-5), name: 'd2' }),
-            vehicle({ name: 'd3' }),
-        ], ['d2']);
+        const fc = vehicleCameraGeoJSON(
+            [vehicle(camera(-30)), vehicle({ ...camera(-5), name: 'd2' }), vehicle({ name: 'd3' })],
+            ['d2'],
+        );
         expect(fc.type).toBe('FeatureCollection');
         expect(fc.features).toHaveLength(2);
         const [a, b] = fc.features;
@@ -106,18 +114,18 @@ describe('vehicleCameraGeoJSON', () => {
 });
 
 describe('vehicleSetpointGeoJSON', () => {
-    it('draws only the selected vehicles\' setpoints', () => {
+    it("draws only the selected vehicles' setpoints", () => {
         const fc = vehicleSetpointGeoJSON([vehicle(setpoint(0.001))], []);
         expect(fc.features).toEqual([]);
     });
 
     it('draws a line from each eligible vehicle to its setpoint', () => {
-        const fc = vehicleSetpointGeoJSON([
-            vehicle(setpoint(0.001, 55)),
-            vehicle({ name: 'd2' }),
-        ], ['d1']);
+        const fc = vehicleSetpointGeoJSON([vehicle(setpoint(0.001, 55)), vehicle({ name: 'd2' })], ['d1']);
         expect(fc.features).toHaveLength(1);
-        expect(fc.features[0].geometry.coordinates).toEqual([[0, 0], [0, 0.001]]);
+        expect(fc.features[0].geometry.coordinates).toEqual([
+            [0, 0],
+            [0, 0.001],
+        ]);
         expect(fc.features[0].properties).toEqual({ name: 'd1', status: 'selected', elevation: [40, 55] });
     });
 });
@@ -134,7 +142,12 @@ describe('cameraFootprint', () => {
         const fp = cameraFootprint(vehicle(fov(-90)));
         expect(fp.clamped).toBe(false);
         // far-left, far-right, near-right, near-left: 40 tan 30 ahead/behind, 40 tan 45 aside
-        const expected = [[23.09, -40], [23.09, 40], [-23.09, 40], [-23.09, -40]];
+        const expected = [
+            [23.09, -40],
+            [23.09, 40],
+            [-23.09, 40],
+            [-23.09, -40],
+        ];
         fp.corners.forEach((c, i) => {
             const [n, e] = northEast(c);
             expect(n).toBeCloseTo(expected[i][0], 1);

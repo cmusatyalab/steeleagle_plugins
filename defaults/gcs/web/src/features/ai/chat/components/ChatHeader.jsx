@@ -34,12 +34,8 @@ function ChatHeader({ active = true, title, onClear, canClear }) {
     const modelDetails = llmStatus?.model
         ? `${llmStatus.model}${temperature != null && temperature !== '' ? ` · temperature ${temperature}` : ''}`
         : '';
-    const providerTip = llmStatus
-        ? `Using ${llmStatus.label}${modelDetails ? ` (${modelDetails})` : ''}`
-        : '';
-    const noKeyTip = llmStatus?.label
-        ? `No API key configured for ${llmStatus.label}`
-        : 'No API key configured';
+    const providerTip = llmStatus ? `Using ${llmStatus.label}${modelDetails ? ` (${modelDetails})` : ''}` : '';
+    const noKeyTip = llmStatus?.label ? `No API key configured for ${llmStatus.label}` : 'No API key configured';
 
     return (
         <div className="se-chat-header">
@@ -54,11 +50,7 @@ function ChatHeader({ active = true, title, onClear, canClear }) {
                             severity="danger"
                             className="ml-2 se-chat-live-tag"
                         />
-                        <Tooltip
-                            target="#se-chat-live-tag"
-                            content="Chat backend is unreachable"
-                            position="bottom"
-                        />
+                        <Tooltip target="#se-chat-live-tag" content="Chat backend is unreachable" position="bottom" />
                     </>
                 )}
                 {!offline && showNoKey && (
@@ -69,27 +61,18 @@ function ChatHeader({ active = true, title, onClear, canClear }) {
                             severity="danger"
                             className="ml-2 se-chat-live-tag"
                         />
-                        <Tooltip
-                            target="#se-chat-live-tag"
-                            content={noKeyTip}
-                            position="bottom"
-                        />
+                        <Tooltip target="#se-chat-live-tag" content={noKeyTip} position="bottom" />
                     </>
                 )}
-                {!offline && modelDetails && <span className="se-chat-header__model" title={modelDetails}>{modelDetails}</span>}
+                {!offline && modelDetails && (
+                    <span className="se-chat-header__model" title={modelDetails}>
+                        {modelDetails}
+                    </span>
+                )}
                 {!offline && showLive && (
                     <>
-                        <Tag
-                            id="se-chat-live-tag"
-                            value="Live"
-                            severity="success"
-                            className="ml-2 se-chat-live-tag"
-                        />
-                        <Tooltip
-                            target="#se-chat-live-tag"
-                            content={providerTip}
-                            position="bottom"
-                        />
+                        <Tag id="se-chat-live-tag" value="Live" severity="success" className="ml-2 se-chat-live-tag" />
+                        <Tooltip target="#se-chat-live-tag" content={providerTip} position="bottom" />
                     </>
                 )}
             </div>

@@ -32,8 +32,14 @@ function rowsReducer(state, action) {
 
 function sleep(ms, signal) {
     return new Promise((resolve) => {
-        const onAbort = () => { clearTimeout(t); resolve(); };
-        const t = setTimeout(() => { signal.removeEventListener('abort', onAbort); resolve(); }, ms);
+        const onAbort = () => {
+            clearTimeout(t);
+            resolve();
+        };
+        const t = setTimeout(() => {
+            signal.removeEventListener('abort', onAbort);
+            resolve();
+        }, ms);
         signal.addEventListener('abort', onAbort, { once: true });
     });
 }
@@ -61,7 +67,8 @@ function StructuredText({ structured }) {
             {structured.message && <span className="log-message">{structured.message}</span>}
             {structured.fields.map(([k, v]) => (
                 <span key={k} className={k === 'error' ? 'log-field log-field-error' : 'log-field'}>
-                    <span className="log-field-key">{k}=</span>{v}
+                    <span className="log-field-key">{k}=</span>
+                    {v}
                 </span>
             ))}
         </>
@@ -73,7 +80,10 @@ const LogRow = React.memo(function LogRow({ row, expanded, onToggle }) {
 
     if (row.dropped > 0) {
         return (
-            <div className="flex align-items-center px-2 text-xs text-color-secondary" style={{ minHeight: ROW_HEIGHT, fontStyle: 'italic', opacity: 0.7 }}>
+            <div
+                className="flex align-items-center px-2 text-xs text-color-secondary"
+                style={{ minHeight: ROW_HEIGHT, fontStyle: 'italic', opacity: 0.7 }}
+            >
                 {`${row.source}: ${row.text}`}
             </div>
         );
@@ -102,16 +112,31 @@ const LogRow = React.memo(function LogRow({ row, expanded, onToggle }) {
                         <i className={copied ? 'pi pi-check' : 'pi pi-copy'} />
                     </button>
                     {row.structured && (
-                        <button type="button" className="log-gutter-btn log-gutter-expand" title={expanded ? 'Collapse' : 'Show JSON'} onClick={() => onToggle(row.key)}>
+                        <button
+                            type="button"
+                            className="log-gutter-btn log-gutter-expand"
+                            title={expanded ? 'Collapse' : 'Show JSON'}
+                            onClick={() => onToggle(row.key)}
+                        >
                             <i className={expanded ? 'pi pi-chevron-down' : 'pi pi-chevron-right'} />
                         </button>
                     )}
                 </div>
-                <span className="text-color-secondary log-mono" style={{ flexShrink: 0 }}>{row.time.toLocaleTimeString()}</span>
-                <span className="text-color-secondary log-mono" style={{ flexShrink: 0, minWidth: '9rem' }}>{row.source}</span>
-                {row.level
-                    ? <Tag severity={LOG_LEVEL_SEVERITY[row.level] ?? 'secondary'} value={row.level} style={{ flexShrink: 0, minWidth: '3.5rem', textAlign: 'center' }} />
-                    : <span style={{ flexShrink: 0, minWidth: '3.5rem' }} />}
+                <span className="text-color-secondary log-mono" style={{ flexShrink: 0 }}>
+                    {row.time.toLocaleTimeString()}
+                </span>
+                <span className="text-color-secondary log-mono" style={{ flexShrink: 0, minWidth: '9rem' }}>
+                    {row.source}
+                </span>
+                {row.level ? (
+                    <Tag
+                        severity={LOG_LEVEL_SEVERITY[row.level] ?? 'secondary'}
+                        value={row.level}
+                        style={{ flexShrink: 0, minWidth: '3.5rem', textAlign: 'center' }}
+                    />
+                ) : (
+                    <span style={{ flexShrink: 0, minWidth: '3.5rem' }} />
+                )}
                 <div className={row.structured ? 'log-text log-text-structured' : 'log-text'} onClick={onMessageClick}>
                     {row.structured ? <StructuredText structured={row.structured} /> : row.text}
                 </div>
@@ -160,7 +185,13 @@ function LogStream({ address, sources, levels }) {
                     await fetchEventSource(apiUrl('/api/daemons/logs/stream'), {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ address, sources, tail: INITIAL_TAIL, follow: true, after_seq: cursors }),
+                        body: JSON.stringify({
+                            address,
+                            sources,
+                            tail: INITIAL_TAIL,
+                            follow: true,
+                            after_seq: cursors,
+                        }),
                         signal: ctrl.signal,
                         openWhenHidden: true, // reopening on tab-visible would resend a stale body
                         async onopen(res) {
@@ -178,8 +209,12 @@ function LogStream({ address, sources, levels }) {
                                 serverError = JSON.parse(ev.data).error;
                             }
                         },
-                        onclose() { throw new Error('stream closed'); },
-                        onerror(err) { throw err; },
+                        onclose() {
+                            throw new Error('stream closed');
+                        },
+                        onerror(err) {
+                            throw err;
+                        },
                     });
                 } catch (err) {
                     if (ctrl.signal.aborted) return;
@@ -193,7 +228,10 @@ function LogStream({ address, sources, levels }) {
         };
         run();
 
-        return () => { ctrl.abort(); clearInterval(flush); };
+        return () => {
+            ctrl.abort();
+            clearInterval(flush);
+        };
     }, [address, sources]);
 
     const rows = useMemo(() => filterRows(state.records, levels), [state.records, levels]);
@@ -215,7 +253,9 @@ function LogStream({ address, sources, levels }) {
     // another page is shown, which drops this container's scroll position.
     // When it gets a size again, jump back to the tail or to where the user was.
     const followRef = useRef(follow);
-    useEffect(() => { followRef.current = follow; }, [follow]);
+    useEffect(() => {
+        followRef.current = follow;
+    }, [follow]);
     const savedScrollTopRef = useRef(0);
     useEffect(() => {
         const el = containerRef.current;
@@ -235,7 +275,9 @@ function LogStream({ address, sources, levels }) {
                     {status === 'live' && <span style={{ color: 'var(--green-500)' }}>Live</span>}
                     {status === 'connecting' && <span className="text-color-secondary">Connecting...</span>}
                     {status === 'retrying' && <Tag severity="warning" value="Disconnected, retrying..." />}
-                    {status === 'retrying' && lastError && <span className="text-color-secondary ml-2">{lastError}</span>}
+                    {status === 'retrying' && lastError && (
+                        <span className="text-color-secondary ml-2">{lastError}</span>
+                    )}
                 </span>
                 <span className="text-color-secondary">{rows.length} lines</span>
             </div>
@@ -278,7 +320,9 @@ function LogViewer({ daemon, initialSources = [] }) {
         let cancelled = false;
         const load = async () => {
             try {
-                const res = await fetch(apiUrl(`/api/daemons/log-sources?address=${encodeURIComponent(daemon.address)}`));
+                const res = await fetch(
+                    apiUrl(`/api/daemons/log-sources?address=${encodeURIComponent(daemon.address)}`),
+                );
                 const body = await res.json();
                 if (!cancelled && body.reachable) setAvailable(body.sources);
             } catch {
@@ -287,7 +331,10 @@ function LogViewer({ daemon, initialSources = [] }) {
         };
         load();
         const id = setInterval(load, SOURCES_POLL_MS);
-        return () => { cancelled = true; clearInterval(id); };
+        return () => {
+            cancelled = true;
+            clearInterval(id);
+        };
     }, [daemon.address]);
 
     // Selected sources the daemon doesn't list (yet) stay selectable, so a
@@ -319,7 +366,12 @@ function LogViewer({ daemon, initialSources = [] }) {
                     className="w-12rem"
                 />
             </div>
-            <LogStream key={selectedSources.join('\n')} address={daemon.address} sources={selectedSources} levels={levels} />
+            <LogStream
+                key={selectedSources.join('\n')}
+                address={daemon.address}
+                sources={selectedSources}
+                levels={levels}
+            />
         </div>
     );
 }

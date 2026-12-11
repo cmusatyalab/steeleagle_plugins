@@ -19,10 +19,18 @@ export function NodeShell({ kind, label, data, selected, children }) {
                 boxShadow: selected ? `0 0 0 2px ${SELECTED_COLOR}` : undefined,
             }}
         >
-            <div style={{ fontSize: 9, color: 'var(--node-id-color)', textTransform: 'uppercase', letterSpacing: 1 }}>{kind}</div>
+            <div style={{ fontSize: 9, color: 'var(--node-id-color)', textTransform: 'uppercase', letterSpacing: 1 }}>
+                {kind}
+            </div>
             <div style={{ fontWeight: 'bold', fontSize: 12, color: 'var(--node-text)' }}>{label}</div>
             {children}
-            <div style={{ fontSize: 9, marginTop: 4, color: resolution && !resolution.resolved ? ERROR_COLOR : 'var(--node-id-color)' }}>
+            <div
+                style={{
+                    fontSize: 9,
+                    marginTop: 4,
+                    color: resolution && !resolution.resolved ? ERROR_COLOR : 'var(--node-id-color)',
+                }}
+            >
                 {statusText(resolution, data.forwarded)}
             </div>
         </div>

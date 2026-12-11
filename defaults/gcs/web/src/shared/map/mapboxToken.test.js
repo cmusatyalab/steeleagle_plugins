@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { hasMapboxToken, mapboxToken, setMapboxToken } from './mapboxToken.js';
 
 describe('the Mapbox token', () => {
-    it('is missing until main.jsx stores the GCS\'s', () => {
+    it("is missing until main.jsx stores the GCS's", () => {
         expect(hasMapboxToken()).toBe(false);
         setMapboxToken('pk.x');
         expect(hasMapboxToken()).toBe(true);

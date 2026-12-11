@@ -24,9 +24,17 @@ function render(status) {
     const container = document.createElement('div');
     document.body.appendChild(container);
     const root = createRoot(container);
-    act(() => root.render(
-        <VehicleVideoPanel vehicle="100.64.0.2.drone" engine={null} setEngine={() => {}} height="20rem" noVideoLabel="No video" />,
-    ));
+    act(() =>
+        root.render(
+            <VehicleVideoPanel
+                vehicle="100.64.0.2.drone"
+                engine={null}
+                setEngine={() => {}}
+                height="20rem"
+                noVideoLabel="No video"
+            />,
+        ),
+    );
     return { container, root };
 }
 

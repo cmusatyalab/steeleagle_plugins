@@ -39,13 +39,10 @@ export function useChatSessions(getPlanningContext) {
         () => () => {
             abortRef.current?.abort();
         },
-        []
+        [],
     );
 
-    const activeSession = useMemo(
-        () => sessions.find((s) => s.id === activeId) ?? null,
-        [sessions, activeId]
-    );
+    const activeSession = useMemo(() => sessions.find((s) => s.id === activeId) ?? null, [sessions, activeId]);
 
     const newConversation = useCallback(() => {
         const session = createSession();
@@ -72,17 +69,13 @@ export function useChatSessions(getPlanningContext) {
                 return remaining;
             });
         },
-        [activeId]
+        [activeId],
     );
 
     const clearActive = useCallback(() => {
         if (!activeId) return;
         const fresh = createSession();
-        setSessions((prev) =>
-            prev.map((s) =>
-                s.id === activeId ? { ...fresh, id: s.id, title: s.title } : s
-            )
-        );
+        setSessions((prev) => prev.map((s) => (s.id === activeId ? { ...fresh, id: s.id, title: s.title } : s)));
     }, [activeId]);
 
     const sendMessage = useCallback(
@@ -99,9 +92,9 @@ export function useChatSessions(getPlanningContext) {
             });
 
             const historyForApi = [...activeSession.messages, userMsg]
-                .filter(m => (m.role === 'user' || m.role === 'assistant') && m.status !== 'sending')
+                .filter((m) => (m.role === 'user' || m.role === 'assistant') && m.status !== 'sending')
                 .slice(-128)
-                .map(m => ({ role: m.role, content: m.content || '' }));
+                .map((m) => ({ role: m.role, content: m.content || '' }));
             const draftDsl = activeSession.currentDraft?.normalized_dsl ?? null;
 
             setSessions((prev) =>
@@ -111,7 +104,7 @@ export function useChatSessions(getPlanningContext) {
                     next = appendMessage(next, pendingMsg);
                     if (isPristine(s)) next = { ...next, title: deriveTitle(content) };
                     return next;
-                })
+                }),
             );
 
             setIsResponding(true);
@@ -124,11 +117,11 @@ export function useChatSessions(getPlanningContext) {
                 settled = true;
                 setSessions((prev) =>
                     prev.map((s) => {
-                        if (s.id !== activeId || !s.messages.some(m => m.id === pendingId)) return s;
+                        if (s.id !== activeId || !s.messages.some((m) => m.id === pendingId)) return s;
                         let next = updateMessage(s, pendingId, patch);
                         if (draft?.normalized_dsl) next = setCurrentDraft(next, draft);
                         return next;
-                    })
+                    }),
                 );
                 if (abortRef.current === controller) {
                     setIsResponding(false);
@@ -152,9 +145,7 @@ export function useChatSessions(getPlanningContext) {
                 async onopen(response) {
                     if (response.ok) return;
                     const body = await response.json().catch(() => null);
-                    throw new Error(
-                        body?.detail || `Chat request failed (${response.status})`
-                    );
+                    throw new Error(body?.detail || `Chat request failed (${response.status})`);
                 },
                 onmessage(ev) {
                     if (!ev.event || !ev.data) return;
@@ -165,24 +156,23 @@ export function useChatSessions(getPlanningContext) {
                         return;
                     }
                     if (ev.event === 'status') {
-                        setSessions(prev => prev.map(s => s.id === activeId
-                            ? updateMessage(s, pendingId, { content: data.detail || '' }) : s));
+                        setSessions((prev) =>
+                            prev.map((s) =>
+                                s.id === activeId ? updateMessage(s, pendingId, { content: data.detail || '' }) : s,
+                            ),
+                        );
                     } else if (ev.event === 'done') {
                         finish(
                             {
                                 content: data.content || '',
                                 status: 'complete',
-                                artifacts: Array.isArray(data.artifacts)
-                                    ? data.artifacts
-                                    : [],
+                                artifacts: Array.isArray(data.artifacts) ? data.artifacts : [],
                             },
-                            data.draft
+                            data.draft,
                         );
                     } else if (ev.event === 'error') {
                         finish({
-                            content:
-                                data.message ||
-                                'The assistant could not complete this request.',
+                            content: data.message || 'The assistant could not complete this request.',
                             status: 'complete',
                             artifacts: [],
                         });
@@ -220,7 +210,7 @@ export function useChatSessions(getPlanningContext) {
                 });
             });
         },
-        [activeId, activeSession, getPlanningContext]
+        [activeId, activeSession, getPlanningContext],
     );
 
     const stopResponding = useCallback(() => {
@@ -231,11 +221,9 @@ export function useChatSessions(getPlanningContext) {
             prev.map((s) => ({
                 ...s,
                 messages: s.messages.map((m) =>
-                    m.status === 'sending'
-                        ? { ...m, status: 'complete', content: '(stopped)' }
-                        : m
+                    m.status === 'sending' ? { ...m, status: 'complete', content: '(stopped)' } : m,
                 ),
-            }))
+            })),
         );
     }, []);
 

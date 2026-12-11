@@ -1,9 +1,25 @@
 import { describe, it, expect } from 'vitest';
-import { classColor, pinOpacity, relativeTime, pinCardHTML, classCounts, visiblePins, PIN_FADE_START } from './detectionPins.js';
+import {
+    classColor,
+    pinOpacity,
+    relativeTime,
+    pinCardHTML,
+    classCounts,
+    visiblePins,
+    PIN_FADE_START,
+} from './detectionPins.js';
 
 const pin = (extra = {}) => ({
-    id: '1', engine: '100.64.0.1.yolo', class: 'car', lat: 40, long: -80,
-    sightings: 47, first_seen_s: 125, last_seen_s: 4.2, vehicles: ['alpha', 'bravo'], ...extra,
+    id: '1',
+    engine: '100.64.0.1.yolo',
+    class: 'car',
+    lat: 40,
+    long: -80,
+    sightings: 47,
+    first_seen_s: 125,
+    last_seen_s: 4.2,
+    vehicles: ['alpha', 'bravo'],
+    ...extra,
 });
 
 describe('classColor', () => {
@@ -61,7 +77,10 @@ describe('pinCardHTML', () => {
 describe('classCounts and visiblePins', () => {
     const pins = [pin({ id: '1' }), pin({ id: '2', class: 'person' }), pin({ id: '3' })];
     it('counts by class, sorted', () => {
-        expect(classCounts(pins)).toEqual([{ cls: 'car', count: 2 }, { cls: 'person', count: 1 }]);
+        expect(classCounts(pins)).toEqual([
+            { cls: 'car', count: 2 },
+            { cls: 'person', count: 1 },
+        ]);
     });
     it('filters hidden classes', () => {
         expect(visiblePins(pins, new Set(['car'])).map((p) => p.id)).toEqual(['2']);

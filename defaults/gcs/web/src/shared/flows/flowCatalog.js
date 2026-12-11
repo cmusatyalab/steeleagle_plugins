@@ -27,9 +27,11 @@ export function createCatalogLoader(onCatalog) {
         const catalog = await fetchCatalog();
         if (request !== latest) return;
         if (!catalog.error) lastGood = catalog;
-        onCatalog(catalog.error && lastGood
-            ? { daemons: lastGood.daemons, unavailable: lastGood.unavailable, error: catalog.error }
-            : catalog);
+        onCatalog(
+            catalog.error && lastGood
+                ? { daemons: lastGood.daemons, unavailable: lastGood.unavailable, error: catalog.error }
+                : catalog,
+        );
     };
 }
 
@@ -103,16 +105,27 @@ export function resolveHost(catalog, host) {
     for (const byLabel of [false, true]) {
         if (byLabel && isIp) break; // an IP has no short name
         const matches = catalog.daemons
-            .filter((d) => sameName(byLabel ? firstLabel(d.hostname ?? '') : (d.hostname ?? ''), byLabel ? firstLabel(host) : host))
+            .filter((d) =>
+                sameName(
+                    byLabel ? firstLabel(d.hostname ?? '') : (d.hostname ?? ''),
+                    byLabel ? firstLabel(host) : host,
+                ),
+            )
             .sort((a, b) => (a.ip < b.ip ? -1 : a.ip > b.ip ? 1 : 0));
         if (matches.length > 1) {
-            return { daemon: null, error: `flow host ${host} is ambiguous: it matches ${matches[0].ip} and ${matches[1].ip}` };
+            return {
+                daemon: null,
+                error: `flow host ${host} is ambiguous: it matches ${matches[0].ip} and ${matches[1].ip}`,
+            };
         }
         if (matches.length === 1) return { daemon: matches[0], error: null };
     }
-    const down = (catalog.unavailable ?? []).find((u) => u.ip === host
-        || sameName(u.hostname ?? '', host)
-        || (!isIp && sameName(firstLabel(u.hostname ?? ''), firstLabel(host))));
+    const down = (catalog.unavailable ?? []).find(
+        (u) =>
+            u.ip === host ||
+            sameName(u.hostname ?? '', host) ||
+            (!isIp && sameName(firstLabel(u.hostname ?? ''), firstLabel(host))),
+    );
     if (down) return { daemon: null, error: `daemon ${down.hostname || down.ip} is unavailable: ${down.reason}` };
     return { daemon: null, error: `flow host ${host} is not a known daemon` };
 }
@@ -122,9 +135,14 @@ export function resolveHost(catalog, host) {
 // or by first label), else its address.
 export function hostLabel(catalog, daemon) {
     const first = (h) => h.split('.')[0].toLowerCase();
-    const clash = (catalog.unavailable ?? []).some((u) => u.hostname
-        && (u.hostname.toLowerCase() === daemon.hostname?.toLowerCase() || first(u.hostname) === first(daemon.hostname ?? '')));
-    if (daemon.hostname && !clash && resolveHost(catalog, daemon.hostname).daemon?.ip === daemon.ip) return daemon.hostname;
+    const clash = (catalog.unavailable ?? []).some(
+        (u) =>
+            u.hostname &&
+            (u.hostname.toLowerCase() === daemon.hostname?.toLowerCase() ||
+                first(u.hostname) === first(daemon.hostname ?? '')),
+    );
+    if (daemon.hostname && !clash && resolveHost(catalog, daemon.hostname).daemon?.ip === daemon.ip)
+        return daemon.hostname;
     return daemon.ip;
 }
 
@@ -168,8 +186,15 @@ export function engineLocation(catalog, vehicleName, engineTemplate) {
 // `eventTypes` ({label: message type}) and `category` are an engine's.
 // `location` is an engine's, or an engine producer's engine's.
 const EMPTY = {
-    output: null, stream: null, accepts: [], forwards: '*', events: [], eventTypes: {}, category: null,
-    typed: true, problem: null,
+    output: null,
+    stream: null,
+    accepts: [],
+    forwards: '*',
+    events: [],
+    eventTypes: {},
+    category: null,
+    typed: true,
+    problem: null,
 };
 
 // A producer node is either a stream of the flow's vehicle ({stream}) or a
@@ -212,8 +237,12 @@ export function resolveNode(flow, catalog, node) {
         const producer = (engine.producers ?? []).find((p) => p.name === node.producer);
         if (!producer) return unresolved(`${node.engine} has no producer ${node.producer}`);
         return {
-            resolved: true, reason: null, ...EMPTY, output: producer.type,
-            typed: engine.typed, problem: engine.problem ?? null,
+            resolved: true,
+            reason: null,
+            ...EMPTY,
+            output: producer.type,
+            typed: engine.typed,
+            problem: engine.problem ?? null,
             location: engineLocation(catalog, flow.vehicle, node.engine),
         };
     }
@@ -223,7 +252,15 @@ export function resolveNode(flow, catalog, node) {
         if (!vehicle) return unresolved(missingReason(catalog, flow.vehicle, 'vehicle'));
         const stream = vehicle.streams.find((s) => s.name === node.stream);
         if (!stream) return unresolved(`${displayName(flow.vehicle)} has no stream ${node.stream}`);
-        return { resolved: true, reason: null, ...EMPTY, output: stream.type, stream, typed: vehicle.typed, problem: vehicle.problem ?? null };
+        return {
+            resolved: true,
+            reason: null,
+            ...EMPTY,
+            output: stream.type,
+            stream,
+            typed: vehicle.typed,
+            problem: vehicle.problem ?? null,
+        };
     }
     const { engine, reason } = resolveEngine(catalog, node.engine);
     if (!engine) return unresolved(reason);

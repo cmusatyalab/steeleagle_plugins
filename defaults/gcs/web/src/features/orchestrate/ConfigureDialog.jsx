@@ -23,7 +23,10 @@ import ConfirmStep from './ConfirmStep.jsx';
 import { duplicateService, newService } from './configForm.js';
 import { useConfigEditor } from './useConfigEditor.js';
 
-const MODES = [{ label: 'Form', value: 'form' }, { label: 'Raw TOML', value: 'raw' }];
+const MODES = [
+    { label: 'Form', value: 'form' },
+    { label: 'Raw TOML', value: 'raw' },
+];
 const DAEMON_FIELDS = [
     { key: 'hostname', label: 'Hostname', type: 'text' },
     { key: 'port', label: 'Port', type: 'port' },
@@ -35,9 +38,38 @@ const DAEMON_FIELDS = [
 function ConfigureDialog({ daemon, focus, onHide, onApplied }) {
     const editor = useConfigEditor(daemon, focus, onApplied);
     const {
-        name, loading, loadError, notice, loaded, packages, mode, state, setState, raw, setRaw, expanded, tab, setTab, busy,
-        error, errorList, conflict, confirm, setConfirm, ticked, shown, guard, load, switchMode, review, apply,
-        updateService, removeService, toggle, addService, serviceErrors,
+        name,
+        loading,
+        loadError,
+        notice,
+        loaded,
+        packages,
+        mode,
+        state,
+        setState,
+        raw,
+        setRaw,
+        expanded,
+        tab,
+        setTab,
+        busy,
+        error,
+        errorList,
+        conflict,
+        confirm,
+        setConfirm,
+        ticked,
+        shown,
+        guard,
+        load,
+        switchMode,
+        review,
+        apply,
+        updateService,
+        removeService,
+        toggle,
+        addService,
+        serviceErrors,
     } = editor;
 
     const daemonField = ({ key, label, type, placeholder }) => {
@@ -49,9 +81,21 @@ function ConfigureDialog({ daemon, focus, onHide, onApplied }) {
             <div key={key} className="flex flex-column gap-1" style={{ minWidth: '14rem' }}>
                 <label className="text-sm">{label}</label>
                 {type === 'port' ? (
-                    <InputNumber value={value} onValueChange={(e) => set(e.value ?? null)} useGrouping={false} disabled={busy} invalid={!!err} />
+                    <InputNumber
+                        value={value}
+                        onValueChange={(e) => set(e.value ?? null)}
+                        useGrouping={false}
+                        disabled={busy}
+                        invalid={!!err}
+                    />
                 ) : (
-                    <InputText value={value ?? ''} placeholder={placeholder} onChange={(e) => set(e.target.value === '' ? null : e.target.value)} disabled={busy} invalid={!!err} />
+                    <InputText
+                        value={value ?? ''}
+                        placeholder={placeholder}
+                        onChange={(e) => set(e.target.value === '' ? null : e.target.value)}
+                        disabled={busy}
+                        invalid={!!err}
+                    />
                 )}
                 {err && <small className="p-error">{err}</small>}
                 {warn && <small style={{ color: 'var(--orange-500)' }}>{warn}</small>}
@@ -73,12 +117,25 @@ function ConfigureDialog({ daemon, focus, onHide, onApplied }) {
     ) : (
         <div className="flex justify-content-end gap-2">
             <Button label="Cancel" text onClick={onHide} disabled={busy} />
-            <Button label="Apply..." icon="pi pi-check" onClick={review} disabled={busy || loading || !!loadError || conflict} />
+            <Button
+                label="Apply..."
+                icon="pi pi-check"
+                onClick={review}
+                disabled={busy || loading || !!loadError || conflict}
+            />
         </div>
     );
 
     return (
-        <Dialog header={`Configure ${name}`} visible onHide={onHide} footer={footer} style={{ width: 'min(60rem, 95vw)' }} maximizable modal>
+        <Dialog
+            header={`Configure ${name}`}
+            visible
+            onHide={onHide}
+            footer={footer}
+            style={{ width: 'min(60rem, 95vw)' }}
+            maximizable
+            modal
+        >
             {loading && <div className="text-color-secondary">Loading the config...</div>}
             {loadError && <Message severity="error" text={loadError} className="w-full" />}
             {!loading && !loadError && confirm && <ConfirmStep editor={editor} />}
@@ -87,25 +144,40 @@ function ConfigureDialog({ daemon, focus, onHide, onApplied }) {
                     {notice && <Message severity="warn" text={notice} className="w-full" />}
                     {conflict && (
                         <div className="flex align-items-center gap-2">
-                            <Message severity="error" text="The config changed on the daemon since it was loaded." className="flex-1" />
+                            <Message
+                                severity="error"
+                                text="The config changed on the daemon since it was loaded."
+                                className="flex-1"
+                            />
                             <Button label="Reload" icon="pi pi-refresh" size="small" onClick={load} />
                         </div>
                     )}
                     {error && <Message severity="error" text={error} className="w-full" />}
-                    {errorList && errorList.map((e) => <Message key={e} severity="error" text={e} className="w-full" />)}
+                    {errorList &&
+                        errorList.map((e) => <Message key={e} severity="error" text={e} className="w-full" />)}
                     <SelectButton value={mode} options={MODES} onChange={(e) => switchMode(e.value)} disabled={busy} />
                     {mode === 'raw' && (
-                        <InputTextarea value={raw} onChange={(e) => setRaw(e.target.value)} rows={24} disabled={busy} style={{ fontFamily: 'monospace', width: '100%' }} />
+                        <InputTextarea
+                            value={raw}
+                            onChange={(e) => setRaw(e.target.value)}
+                            rows={24}
+                            disabled={busy}
+                            style={{ fontFamily: 'monospace', width: '100%' }}
+                        />
                     )}
                     {mode === 'form' && state && (
                         <TabView activeIndex={tab} onTabChange={(e) => setTab(e.index)}>
                             <TabPanel header="Daemon">
                                 <div className="flex flex-wrap gap-3">{DAEMON_FIELDS.map(daemonField)}</div>
                             </TabPanel>
-                            <TabPanel header={`Simulator${Object.keys(shown).some((k) => k.startsWith('simulator.')) ? ' ⚠' : ''}`}>
+                            <TabPanel
+                                header={`Simulator${Object.keys(shown).some((k) => k.startsWith('simulator.')) ? ' ⚠' : ''}`}
+                            >
                                 <SimulatorTab editor={editor} />
                             </TabPanel>
-                            <TabPanel header={`Services (${state.services.length})${Object.keys(shown).some((k) => k.startsWith('services.')) ? ' ⚠' : ''}`}>
+                            <TabPanel
+                                header={`Services (${state.services.length})${Object.keys(shown).some((k) => k.startsWith('services.')) ? ' ⚠' : ''}`}
+                            >
                                 <div className="flex flex-column gap-2">
                                     {state.services.map((svc) => (
                                         <ServiceEditor
@@ -125,7 +197,14 @@ function ConfigureDialog({ daemon, focus, onHide, onApplied }) {
                                         />
                                     ))}
                                     <div>
-                                        <Button label="Add service" icon="pi pi-plus" text size="small" onClick={() => addService(newService())} disabled={busy} />
+                                        <Button
+                                            label="Add service"
+                                            icon="pi pi-plus"
+                                            text
+                                            size="small"
+                                            onClick={() => addService(newService())}
+                                            disabled={busy}
+                                        />
                                     </div>
                                 </div>
                             </TabPanel>
