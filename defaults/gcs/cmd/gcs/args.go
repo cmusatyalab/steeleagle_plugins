@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/aiconfig"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/ai/aiconfig"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/mission"
 )
 

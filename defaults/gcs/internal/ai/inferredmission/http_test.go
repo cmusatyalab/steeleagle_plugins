@@ -11,13 +11,15 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/ai/nl2dsl"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/mission"
-	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/nl2dsl"
 	"github.com/rs/zerolog"
 )
 
@@ -104,7 +106,7 @@ func TestVideoUploadPauseResumeAndDownload(t *testing.T) {
 	block, entered := make(chan struct{}), make(chan struct{})
 	s := testService(t, root, block, entered)
 	mux := http.NewServeMux()
-	s.Register(mux, func() []Source { return nil })
+	httpapi.Mount(mux, s.Routes(func() []Source { return nil }))
 	var upload bytes.Buffer
 	form := multipart.NewWriter(&upload)
 	part, err := form.CreateFormFile("file", "fixture.mp4")
@@ -226,5 +228,36 @@ func TestLivePreservesCaptureTimesAndFlushesPartialSection(t *testing.T) {
 	if first.FrameCount != 2 || len(first.CaptureTimes) != 2 || first.CaptureTimes[0] == nil ||
 		*first.CaptureTimes[0] != seconds(anchor) || second.FrameCount != 1 || second.InputQuality != "partial" {
 		t.Fatalf("timestamps or trailing section lost: %+v %+v", first, second)
+	}
+}
+
+func TestInferredMissionRoutes(t *testing.T) {
+	var got []string
+	for _, r := range (&Service{}).Routes(nil) {
+		got = append(got, r.Pattern)
+	}
+	want := []string{
+		"GET /api/inferred-mission/detectors",
+		"GET /api/inferred-mission/sessions",
+		"POST /api/inferred-mission/sessions",
+		"GET /api/inferred-mission/sessions/{session}",
+		"PATCH /api/inferred-mission/sessions/{session}",
+		"GET /api/inferred-mission/sessions/{session}/events",
+		"POST /api/inferred-mission/sessions/{session}/pause",
+		"POST /api/inferred-mission/sessions/{session}/resume",
+		"GET /api/inferred-mission/sessions/{session}/sections",
+		"GET /api/inferred-mission/sessions/{session}/sections/{section}",
+		"GET /api/inferred-mission/sessions/{session}/sections/{section}/files/{file}",
+		"GET /api/inferred-mission/sessions/{session}/sections/{section}/frames/{frame}",
+		"POST /api/inferred-mission/sessions/{session}/stop",
+		"GET /api/inferred-mission/status",
+		"POST /api/inferred-mission/videos",
+		"GET /api/inferred-mission/videos/{asset}",
+		"GET /api/inferred-mission/videos/{asset}/media",
+	}
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("routes = %v, want %v", got, want)
 	}
 }

@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 )
 
 func savedRun(t *testing.T, s *Service, status string) *run {
@@ -39,7 +41,7 @@ func savedRun(t *testing.T, s *Service, status string) *run {
 
 func managementClient(s *Service) func(method, path, body string) *httptest.ResponseRecorder {
 	mux := http.NewServeMux()
-	s.Register(mux, func() []Source { return nil })
+	httpapi.Mount(mux, s.Routes(func() []Source { return nil }))
 	return func(method, path, body string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, httptest.NewRequest(method, api+path, strings.NewReader(body)))

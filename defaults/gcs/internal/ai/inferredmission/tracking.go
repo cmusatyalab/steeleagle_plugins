@@ -3,7 +3,7 @@ package inferredmission
 // When a live section's recommendation is Track, the vision model names the
 // detection box of the object the pilot is following (target_box). That
 // box's detector class becomes the Track class, and the box is checked
-// against the cliped verifier's prompt with the verifier's own model: if the
+// against the clipped verifier's prompt with the verifier's own model: if the
 // model says it isn't the prompt, a crop of the box becomes the verifier's
 // image prompt (prompt.jpg) through its live directory. The vision model
 // also names distractor_boxes, other objects of the target's class in the
@@ -35,11 +35,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/ai/nl2dsl"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/mission"
-	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/nl2dsl"
 )
 
-// The questions the cliped verifier asks (cliped/verifier.py), so the GCS
+// The questions the clipped verifier asks (cliped/verifier.py), so the GCS
 // and the verifier judge a box alike
 const (
 	verifierBoxQuestion = "This image is cut from an aerial drone video. Is the object inside the red box {prompt}? " +
@@ -180,17 +181,17 @@ func (s *Service) listDetectors(w http.ResponseWriter, r *http.Request) {
 	s.mu.RUnlock()
 	vehicle := r.URL.Query().Get("vehicle")
 	if list == nil || vehicle == "" {
-		reply(w, http.StatusOK, []DetectorOption{})
+		httpapi.JSON(w, http.StatusOK, []DetectorOption{})
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 	options, err := list(ctx, vehicle)
 	if err != nil {
-		failHTTP(w, http.StatusServiceUnavailable, "Could not list the detection engines: "+err.Error())
+		httpapi.Error(w, http.StatusServiceUnavailable, "Could not list the detection engines: "+err.Error())
 		return
 	}
-	reply(w, http.StatusOK, options)
+	httpapi.JSON(w, http.StatusOK, options)
 }
 
 // SetDeployer sets how live runs with auto_deploy send their missions.
@@ -651,7 +652,7 @@ func (s *Service) deploy(meta session, plan mission.PlanningContext, drafted mis
 	return record
 }
 
-// ollama asks an Ollama model about one image, as the cliped verifier does.
+// ollama asks an Ollama model about one image, as the clipped verifier does.
 type ollama struct {
 	host, model string
 }

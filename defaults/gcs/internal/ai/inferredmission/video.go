@@ -87,7 +87,7 @@ schedule:
 			break
 		}
 
-		start, end := cfg.window(index, meta.Video.Duration)
+		start, end := window(cfg, index, meta.Video.Duration)
 		row := section{sectionSummary: sectionSummary{Index: index, Start: start, End: end}, InputQuality: "complete"}
 		if end < start+cfg.SectionSeconds {
 			row.InputQuality = "partial"

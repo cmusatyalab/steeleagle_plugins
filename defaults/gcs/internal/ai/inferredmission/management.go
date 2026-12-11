@@ -12,6 +12,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 )
 
 type runPatch struct {
@@ -26,31 +28,31 @@ func (s *Service) manageRun(w http.ResponseWriter, req *http.Request, r *run) {
 	dec := json.NewDecoder(http.MaxBytesReader(w, req.Body, 4<<10))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&patch); err != nil || patch == nil {
-		failHTTP(w, http.StatusBadRequest, "Invalid analysis session update.")
+		httpapi.Error(w, http.StatusBadRequest, "Invalid analysis session update.")
 		return
 	}
 	if err := dec.Decode(new(json.RawMessage)); !errors.Is(err, io.EOF) {
-		failHTTP(w, http.StatusBadRequest, "Invalid analysis session update.")
+		httpapi.Error(w, http.StatusBadRequest, "Invalid analysis session update.")
 		return
 	}
 	if patch.Name != nil {
 		*patch.Name = strings.TrimSpace(*patch.Name)
 		if count := utf8.RuneCountInString(*patch.Name); count < 1 || count > 120 {
-			failHTTP(w, http.StatusUnprocessableEntity, "Display name must contain 1 to 120 characters.")
+			httpapi.Error(w, http.StatusUnprocessableEntity, "Display name must contain 1 to 120 characters.")
 			return
 		}
 	}
 	meta, err := r.patch(*patch)
 	if err != nil {
 		if errors.Is(err, errArchiveActive) {
-			failHTTP(w, http.StatusConflict, err.Error())
+			httpapi.Error(w, http.StatusConflict, err.Error())
 			return
 		}
 		s.log.Warn().Err(err).Msg("could not persist analysis session update")
-		failHTTP(w, http.StatusInternalServerError, "Could not save the analysis session update.")
+		httpapi.Error(w, http.StatusInternalServerError, "Could not save the analysis session update.")
 		return
 	}
-	reply(w, http.StatusOK, meta)
+	httpapi.JSON(w, http.StatusOK, meta)
 }
 
 func (r *run) patch(patch runPatch) (session, error) {

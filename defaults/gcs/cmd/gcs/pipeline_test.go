@@ -5,10 +5,10 @@ import (
 	"testing"
 
 	telemetrypb "github.com/cmusatyalab/steeleagle/api/go/steeleagle_protocol/v1/messages/telemetry"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/ai/inferredmission"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/dump"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/feed"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/fleet"
-	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/inferredmission"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/metrics"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/pins"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/rtc"

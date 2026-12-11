@@ -7,9 +7,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 )
 
 const (
@@ -243,7 +246,7 @@ func testStore(t *testing.T, openAIKey, anthropicKey string) (*Store, string) {
 
 func credentialMux(store *Store) *http.ServeMux {
 	mux := http.NewServeMux()
-	store.Register(mux)
+	httpapi.Mount(mux, store.Routes())
 	return mux
 }
 
@@ -286,4 +289,15 @@ func serve(t *testing.T, mux *http.ServeMux, req *http.Request, code int) *httpt
 		}
 	}
 	return res
+}
+
+func TestCredentialsRoutes(t *testing.T) {
+	var got []string
+	for _, r := range (&Store{}).Routes() {
+		got = append(got, r.Pattern)
+	}
+	want := []string{"GET /api/ai/credentials", "PUT /api/ai/credentials/{provider}", "DELETE /api/ai/credentials/{provider}"}
+	if !slices.Equal(got, want) {
+		t.Errorf("routes = %v, want %v", got, want)
+	}
 }

@@ -136,7 +136,7 @@ opens the compiled candidate on the canvas. Use Map, Flow Builder, Compile and
 Deploy to finish the mission. Link-loss activation requires a mission already
 loaded on the vehicle and a separate onboard trigger.
 
-See [Detector evidence in Inferred Mission](internal/inferredmission/detector-context.md)
+See [Detector evidence in Inferred Mission](internal/ai/inferredmission/detector-context.md)
 for live detector requirements and Aviary verification.
 
 In **Orchestrate → Configure**, open the GCS service and expand **AI**. Open
@@ -221,14 +221,14 @@ The mock supplies frames and telemetry. A draft referencing a detector or
 map feature requires the corresponding Flow Builder or Map configuration
 before compilation. Detector behavior requires a real detector.
 
-#### Live tracking with a detector and the cliped verifier
+#### Live tracking with a detector and the clipped verifier
 
 A live run can follow box_rerank's target and keep the vehicle's fallback
 mission current:
 
 ```toml
 [services.plugin.args.ai.inferred_mission]
-verifier = "qwen3-vl:30b-a3b-instruct" # the cliped verifier's Ollama model
+verifier = "qwen3-vl:30b-a3b-instruct" # the clipped verifier's Ollama model
 verifier_live_dir = "/root/verifier_live"
 auto_deploy = true
 ```

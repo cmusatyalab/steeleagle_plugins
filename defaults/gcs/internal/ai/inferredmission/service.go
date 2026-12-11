@@ -1,4 +1,3 @@
-// Package inferredmission analyzes uploaded MP4s and live camera streams.
 package inferredmission
 
 import (
@@ -16,9 +15,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/ai/nl2dsl"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/flows"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/mission"
-	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/nl2dsl"
 	"github.com/google/uuid"
 	"github.com/rs/zerolog"
 )
@@ -236,7 +235,7 @@ type Service struct {
 }
 
 func New(ctx context.Context, root string, settings Settings, vision, generation nl2dsl.Provider, generator nl2dsl.Generator, log zerolog.Logger) (*Service, error) {
-	settings = settings.withSectionDefault()
+	settings = withSectionDefault(settings)
 	if err := settings.Validate(); err != nil {
 		return nil, err
 	}
@@ -310,7 +309,7 @@ func (s *Service) recover() {
 			r.meta.SchemaVersion != 1 || r.meta.ID != id || r.meta.Settings.Validate() != nil {
 			continue
 		}
-		r.meta.Settings = r.meta.Settings.withSectionDefault()
+		r.meta.Settings = withSectionDefault(r.meta.Settings)
 		if r.meta.Updated == 0 {
 			r.meta.Updated = r.meta.Created
 			if info, err := os.Stat(sessionPath); err == nil {
@@ -385,7 +384,7 @@ func (s *Service) start(req startRequest) (*run, error) {
 			return nil, errors.New("The takeoff offset must be within the video.")
 		}
 		r.meta.Video, r.meta.Status = &video, "analyzing"
-		r.meta.Total = cfg.sectionCount(video.Duration)
+		r.meta.Total = sectionCount(cfg, video.Duration)
 	case "live":
 		if req.Vehicle == "" || req.Producer == "" {
 			return nil, errors.New("Select a vehicle camera to observe.")

@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/ai/nl2dsl"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/mission"
-	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/nl2dsl"
 	"github.com/rs/zerolog"
 )
 
@@ -252,8 +252,8 @@ func TestSlidingMP4WorkersHistoryAndPause(t *testing.T) {
 func TestSlidingShortMP4Window(t *testing.T) {
 	cfg := DefaultSettings()
 	cfg.SectionSeconds, cfg.SectionMode = 5, sectionSliding
-	start, end := cfg.window(1, 2.5)
-	if count := cfg.sectionCount(2.5); count != 1 || start != 0 || end != 2.5 {
+	start, end := window(cfg, 1, 2.5)
+	if count := sectionCount(cfg, 2.5); count != 1 || start != 0 || end != 2.5 {
 		t.Fatalf("short clip should produce exactly [0, 2.5): count=%d window=[%v,%v)", count, start, end)
 	}
 }

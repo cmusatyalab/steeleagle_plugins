@@ -21,6 +21,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/ai"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/daemons"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/dump"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/feed"
@@ -127,22 +128,24 @@ func run(engine, daemon, web, rawArgs string, log zerolog.Logger) error {
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	register, inference := registerAI(ctx, engine, a.AI, missions, hub, log)
-	if inference != nil {
-		defer inference.Close()
-		wireInference(inference, d, missions, gcsIP, results)
-		if defaultFlow.Path != "" && d != nil {
+	// The AI features (see package ai)
+	deps := ai.Deps{Engine: engine, GCSIP: gcsIP, Missions: missions, Streams: hub.Streams, Results: results, Log: log}
+	if d != nil {
+		deps.Catalog, deps.FlowOf, deps.Sender = d.catalog, d.flowOf, d.sender()
+		if defaultFlow.Path != "" {
 			// Inferred missions plan with the default flow, not whatever the
 			// Flow Builder in some browser has
-			inference.SetPlanningFlow(func(ctx context.Context, vehicle string) (flows.Template, bool, error) {
+			deps.PlanningFlow = func(ctx context.Context, vehicle string) (flows.Template, bool, error) {
 				cat, err := catalog(ctx)
 				if err != nil {
 					return flows.Template{}, true, fmt.Errorf("cannot list the flow catalog: %w", err)
 				}
 				return defaultFlow.For(cat, vehicle, gcsIP)
-			})
+			}
 		}
 	}
+	features := ai.New(ctx, a.AI, deps)
+	defer features.Close()
 	if d != nil {
 		// Detections of the engines on this machine are placed on the map
 		collector := pins.NewCollector(pinStore, poses, log)
@@ -154,7 +157,7 @@ func run(engine, daemon, web, rawArgs string, log zerolog.Logger) error {
 		return err
 	}
 	server := &http.Server{
-		Handler:           newHandler(hub, ctlRoutes, vehicles, plan, daemonsRoutes, metricRoutes, pinStore, ui, web, log, register),
+		Handler:           newHandler(hub, ctlRoutes, vehicles, plan, daemonsRoutes, metricRoutes, pinStore, ui, web, log, features.Routes()),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	errs := make(chan error, 2)
@@ -168,7 +171,7 @@ func run(engine, daemon, web, rawArgs string, log zerolog.Logger) error {
 		// Each frame and telemetry message goes through the pipeline (see
 		// pipeline.go); the dump directory is opened here, so a bad one
 		// stops the GCS
-		p := pipeline{frameAge: frameAge, tracker: tracker, poses: poses, hub: hub, inference: inference}
+		p := pipeline{frameAge: frameAge, tracker: tracker, poses: poses, hub: hub, inference: features.Inference()}
 		if a.DumpDir != "" {
 			recorder, err := dump.New(a.DumpDir, log)
 			if err != nil {

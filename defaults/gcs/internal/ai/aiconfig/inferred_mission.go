@@ -1,4 +1,4 @@
-package inferredmission
+package aiconfig
 
 import (
 	"errors"
@@ -8,13 +8,16 @@ import (
 	"unicode"
 )
 
+// The section modes: sections one after another, or a section starting
+// every second.
 const (
-	sectionNonOverlapping = "non_overlapping"
-	sectionSliding        = "sliding"
-	slidingVideoLimit     = 5
+	SectionNonOverlapping = "non_overlapping"
+	SectionSliding        = "sliding"
 )
 
-type Settings struct {
+// InferredMission is the settings of Inferred Mission: how videos are cut into
+// sections and analyzed, its limits, and the engines live runs use.
+type InferredMission struct {
 	SectionMode       string  `json:"section_mode"`
 	SectionSeconds    float64 `json:"section_seconds"`
 	FrameFPS          float64 `json:"frame_fps"`
@@ -38,7 +41,7 @@ type Settings struct {
 	LocalDetector string `json:"local_detector,omitempty"`
 	// Verifier is the Ollama model (at OLLAMA_HOST, else localhost:11434)
 	// that checks the object a live run finds the vehicle tracking against
-	// the cliped verifier's prompt in VerifierLiveDir, and makes a crop of it
+	// the clipped verifier's prompt in VerifierLiveDir, and makes a crop of it
 	// the verifier's image prompt (prompt.jpg) when it isn't the one; empty
 	// skips the check.
 	Verifier        string `json:"verifier,omitempty"`
@@ -49,16 +52,17 @@ type Settings struct {
 	AutoDeploy bool `json:"auto_deploy,omitempty"`
 }
 
-func DefaultSettings() Settings {
-	return Settings{
-		SectionMode: sectionNonOverlapping, SectionSeconds: 15, FrameFPS: 1, MaxFrameSide: 768, HistoryMode: "recency", HistorySections: 10,
+// DefaultInferredMission is the Inferred Mission settings the GCS starts with.
+func DefaultInferredMission() InferredMission {
+	return InferredMission{
+		SectionMode: SectionNonOverlapping, SectionSeconds: 15, FrameFPS: 1, MaxFrameSide: 768, HistoryMode: "recency", HistorySections: 10,
 		HalfLifeSections: 3, RequestTimeout: 60, GenerationTimeout: 120,
 		MaxVideoBytes: 1 << 30, MaxVideoSeconds: 3600, MaxActiveRuns: 4,
 	}
 }
 
 // Validate checks the supported inference settings and resource limits.
-func (s Settings) Validate() error {
+func (s InferredMission) Validate() error {
 	if s.SectionSeconds < 1 || s.SectionSeconds > 60 || s.SectionSeconds*s.FrameFPS < 1 || s.SectionSeconds*s.FrameFPS > 60 ||
 		s.MaxFrameSide < 32 || s.MaxFrameSide > 2048 || s.HistorySections < 0 || s.HistorySections > 30 ||
 		s.HalfLifeSections <= 0 || s.RequestTimeout <= 0 || s.RequestTimeout > 600 ||
@@ -80,7 +84,7 @@ func (s Settings) Validate() error {
 		return errors.New("The verifier's live directory must be an absolute path.")
 	}
 	switch s.SectionMode {
-	case "", sectionNonOverlapping, sectionSliding:
+	case "", SectionNonOverlapping, SectionSliding:
 	default:
 		return errors.New("Unknown section mode.")
 	}
@@ -90,30 +94,4 @@ func (s Settings) Validate() error {
 	default:
 		return errors.New("Unknown history mode.")
 	}
-}
-
-func (s Settings) withSectionDefault() Settings {
-	if s.SectionMode == "" {
-		s.SectionMode = sectionNonOverlapping
-	}
-	return s
-}
-
-func (s Settings) stride() float64 {
-	if s.SectionMode == sectionSliding {
-		return 1
-	}
-	return s.SectionSeconds
-}
-
-func (s Settings) sectionCount(duration float64) int {
-	if s.SectionMode == sectionSliding {
-		return 1 + int(math.Ceil(math.Max(0, duration-s.SectionSeconds)))
-	}
-	return int(math.Ceil(duration / s.SectionSeconds))
-}
-
-func (s Settings) window(index int, duration float64) (start, end float64) {
-	start = float64(index-1) * s.stride()
-	return start, math.Min(start+s.SectionSeconds, duration)
 }

@@ -19,13 +19,14 @@ import (
 	"time"
 
 	framepb "github.com/cmusatyalab/steeleagle/api/go/steeleagle_protocol/v1/messages/frame"
-	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/aiconfig"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/ai"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/ai/aiconfig"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/ai/inferredmission"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/ai/nl2dsl"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/feed"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/fleet"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/flows"
-	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/inferredmission"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/mission"
-	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/nl2dsl"
 	"github.com/rs/zerolog"
 )
 
@@ -183,8 +184,11 @@ func runHeadless(engine, daemon, rawArgs string, log zerolog.Logger) error {
 		}
 		return ""
 	}
-	chat, vision := aiProvider(a.AI, lookup)
-	dataDir := defaultString(os.Getenv("STEELEAGLE_INFERRED_MISSION_DATA"), a.AI.DataDir)
+	chat, vision := ai.Providers(a.AI, lookup)
+	dataDir := os.Getenv("STEELEAGLE_INFERRED_MISSION_DATA")
+	if dataDir == "" {
+		dataDir = a.AI.DataDir
+	}
 	if dataDir == "" {
 		dataDir = filesPath(headlessPlugin)
 	}
@@ -197,7 +201,8 @@ func runHeadless(engine, daemon, rawArgs string, log zerolog.Logger) error {
 		return err
 	}
 	defer inference.Close()
-	wireInference(inference, d, missions, gcsIP, feed.Subscriber(log))
+	ai.WireInference(inference, ai.Deps{GCSIP: gcsIP, Missions: missions, Results: feed.Subscriber(log),
+		Catalog: d.catalog, FlowOf: d.flowOf, Sender: d.sender()})
 	settings := a.AI.InferredMission
 	log.Info().Str("vehicle", a.Vehicle).Str("camera", a.Camera).Str("flow", a.Flow).Str("detector", settings.Detector).
 		Str("local_detector", settings.LocalDetector).Str("verifier", settings.Verifier).Bool("auto_deploy", settings.AutoDeploy).
@@ -248,7 +253,7 @@ func runHeadless(engine, daemon, rawArgs string, log zerolog.Logger) error {
 		if frame := msg.Frame; frame != nil && frame.GetCodec() == framepb.Codec_CODEC_H264 && a.camera(msg.Vehicle, msg.Producer) {
 			start(msg.Vehicle, msg.Producer)
 		}
-		observeFeed(inference, msg)
+		ai.ObserveFeed(inference, msg)
 	}
 	err = feed.Run(ctx, engine, a.MaxInputSize, log, publish)
 	if ctx.Err() != nil {

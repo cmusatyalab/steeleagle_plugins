@@ -17,7 +17,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/nl2dsl"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/ai/nl2dsl"
 )
 
 type Video struct {

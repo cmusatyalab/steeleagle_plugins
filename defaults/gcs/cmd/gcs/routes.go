@@ -34,9 +34,8 @@ import (
 // control and vehicles are the Control page's routes, plan the Plan page's
 // (see planRoutes), orchestration the Orchestrate page's, metricsRoutes the
 // Metrics page's routes and /metrics, pinStore the detection pins, and ui
-// the web UI's settings. extensions register optional routes, such as the
-// AI ones.
-func registerAPI(mux httpapi.Mux, hub *rtc.Hub, control, vehicles, plan, orchestration []httpapi.Route, metricsRoutes map[string]http.Handler, pinStore *pins.Store, ui uiConfig, log zerolog.Logger, extensions ...func(httpapi.Mux)) {
+// the web UI's settings, and aiRoutes the AI features' routes (see package ai).
+func registerAPI(mux httpapi.Mux, hub *rtc.Hub, control, vehicles, plan, orchestration []httpapi.Route, metricsRoutes map[string]http.Handler, pinStore *pins.Store, ui uiConfig, log zerolog.Logger, aiRoutes []httpapi.Route) {
 	mux.HandleFunc("GET /api/config", func(w http.ResponseWriter, _ *http.Request) {
 		httpapi.JSON(w, http.StatusOK, ui)
 	})
@@ -64,9 +63,9 @@ func registerAPI(mux httpapi.Mux, hub *rtc.Hub, control, vehicles, plan, orchest
 		mux.Handle(pattern, h)
 	}
 
-	for _, register := range extensions {
-		register(mux)
-	}
+	// AI features
+	httpapi.Mount(mux, aiRoutes)
+
 	mux.HandleFunc("/api/", http.NotFound)
 }
 

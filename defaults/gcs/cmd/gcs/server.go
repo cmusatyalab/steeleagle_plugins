@@ -26,9 +26,9 @@ type uiConfig struct {
 
 // newHandler serves the API (see registerAPI, in routes.go), and the web UI
 // from the directory web.
-func newHandler(hub *rtc.Hub, control, vehicles, plan, orchestration []httpapi.Route, metricsRoutes map[string]http.Handler, pinStore *pins.Store, ui uiConfig, web string, log zerolog.Logger, extensions ...func(httpapi.Mux)) http.Handler {
+func newHandler(hub *rtc.Hub, control, vehicles, plan, orchestration []httpapi.Route, metricsRoutes map[string]http.Handler, pinStore *pins.Store, ui uiConfig, web string, log zerolog.Logger, aiRoutes []httpapi.Route) http.Handler {
 	mux := http.NewServeMux()
-	registerAPI(mux, hub, control, vehicles, plan, orchestration, metricsRoutes, pinStore, ui, log, extensions...)
+	registerAPI(mux, hub, control, vehicles, plan, orchestration, metricsRoutes, pinStore, ui, log, aiRoutes)
 	if _, err := os.Stat(filepath.Join(web, "index.html")); err != nil {
 		log.Warn().Err(err).Str("web", web).Msg("no web UI to serve; serving only the API")
 		return mux

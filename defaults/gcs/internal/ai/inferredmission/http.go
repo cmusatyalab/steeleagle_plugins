@@ -28,32 +28,56 @@ type Source struct {
 	Vehicle  string `json:"vehicle"`
 }
 
-func (s *Service) Register(mux httpapi.Mux, sources func() []Source) {
-	mux.HandleFunc("GET "+api+"/status", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
-		ctx, cancel := context.WithTimeout(r.Context(), 500*time.Millisecond)
-		defer cancel()
-		_, err := s.generator.Compiler.DraftReference(ctx, mission.PlanningContext{})
-		reply(w, http.StatusOK, map[string]any{
-			"settings": s.settings, "models": s.models(), "configured": s.configured(), "media_available": mediaAvailable(),
-			"compiler_available": err == nil, "prompt_version": promptVersion,
-		})
+// Routes returns Inferred Mission's routes: its status and detectors,
+// uploaded videos, and the analysis sessions of videos and of the cameras
+// sources lists as streaming.
+func (s *Service) Routes(sources func() []Source) []httpapi.Route {
+	routes := []httpapi.Route{
+		{Pattern: "GET " + api + "/status", Handler: s.serveStatus},
+		{Pattern: "GET " + api + "/detectors", Handler: s.listDetectors},
+		{Pattern: "POST " + api + "/videos", Handler: s.upload},
+		{Pattern: "GET " + api + "/videos/{asset}", Handler: s.videoMetadata},
+		{Pattern: "GET " + api + "/videos/{asset}/media", Handler: s.videoMedia},
+		{Pattern: "GET " + api + "/sessions", Handler: s.sessions},
+		{Pattern: "POST " + api + "/sessions", Handler: s.serveStart(sources)},
+		{Pattern: "GET " + api + "/sessions/{session}", Handler: s.withRun(s.serveSession)},
+		{Pattern: "PATCH " + api + "/sessions/{session}", Handler: s.withRun(s.manageRun)},
+		{Pattern: "GET " + api + "/sessions/{session}/events", Handler: s.withRun(s.events)},
+		{Pattern: "GET " + api + "/sessions/{session}/sections", Handler: s.withRun(s.sections)},
+		{Pattern: "GET " + api + "/sessions/{session}/sections/{section}", Handler: s.withRun(s.section)},
+		{Pattern: "GET " + api + "/sessions/{session}/sections/{section}/frames/{frame}", Handler: s.withRun(s.frame)},
+		{Pattern: "GET " + api + "/sessions/{session}/sections/{section}/files/{file}", Handler: s.withRun(s.artifact)},
+	}
+	for _, action := range []string{"pause", "resume", "stop"} {
+		routes = append(routes, httpapi.Route{Pattern: "POST " + api + "/sessions/{session}/" + action, Handler: s.withRun(s.serveChange(action))})
+	}
+	return routes
+}
+
+func (s *Service) serveStatus(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	ctx, cancel := context.WithTimeout(r.Context(), 500*time.Millisecond)
+	defer cancel()
+	_, err := s.generator.Compiler.DraftReference(ctx, mission.PlanningContext{})
+	httpapi.JSON(w, http.StatusOK, map[string]any{
+		"settings": s.settings, "models": s.models(), "configured": s.configured(), "media_available": mediaAvailable(),
+		"compiler_available": err == nil, "prompt_version": promptVersion,
 	})
-	mux.HandleFunc("GET "+api+"/detectors", s.listDetectors)
-	mux.HandleFunc("POST "+api+"/videos", s.upload)
-	mux.HandleFunc("GET "+api+"/videos/{asset}", s.videoMetadata)
-	mux.HandleFunc("GET "+api+"/videos/{asset}/media", s.videoMedia)
-	mux.HandleFunc("GET "+api+"/sessions", s.sessions)
-	mux.HandleFunc("POST "+api+"/sessions", func(w http.ResponseWriter, r *http.Request) {
+}
+
+// serveStart starts an analysis session, of a video or of a camera sources
+// lists as streaming.
+func (s *Service) serveStart(sources func() []Source) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
 		if !s.configured() || !mediaAvailable() {
-			failHTTP(w, http.StatusServiceUnavailable, "Configure the vision model and install FFmpeg and ffprobe.")
+			httpapi.Error(w, http.StatusServiceUnavailable, "Configure the vision model and install FFmpeg and ffprobe.")
 			return
 		}
 		var req startRequest
 		dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2<<20))
 		dec.DisallowUnknownFields()
 		if err := dec.Decode(&req); err != nil {
-			failHTTP(w, http.StatusBadRequest, "Invalid analysis session request.")
+			httpapi.Error(w, http.StatusBadRequest, "Invalid analysis session request.")
 			return
 		}
 		if req.Source == "live" {
@@ -61,7 +85,7 @@ func (s *Service) Register(mux httpapi.Mux, sources func() []Source) {
 				return source.Vehicle == req.Vehicle && source.Producer == req.Producer
 			})
 			if !found {
-				failHTTP(w, http.StatusNotFound, "The selected vehicle camera is not streaming.")
+				httpapi.Error(w, http.StatusNotFound, "The selected vehicle camera is not streaming.")
 				return
 			}
 		}
@@ -71,31 +95,28 @@ func (s *Service) Register(mux httpapi.Mux, sources func() []Source) {
 			if errors.Is(err, os.ErrNotExist) {
 				code = http.StatusNotFound
 			}
-			failHTTP(w, code, err.Error())
+			httpapi.Error(w, code, err.Error())
 			return
 		}
 		state, _ := run.snap()
-		reply(w, http.StatusCreated, state)
-	})
-	mux.HandleFunc("GET "+api+"/sessions/{session}", s.withRun(func(w http.ResponseWriter, _ *http.Request, run *run) {
+		httpapi.JSON(w, http.StatusCreated, state)
+	}
+}
+
+func (s *Service) serveSession(w http.ResponseWriter, _ *http.Request, run *run) {
+	state, _ := run.snap()
+	httpapi.JSON(w, http.StatusOK, state)
+}
+
+// serveChange pauses, resumes or stops a session, by action.
+func (s *Service) serveChange(action string) func(http.ResponseWriter, *http.Request, *run) {
+	return func(w http.ResponseWriter, r *http.Request, run *run) {
+		if err := s.change(run, action); err != nil {
+			httpapi.Error(w, http.StatusConflict, err.Error())
+			return
+		}
 		state, _ := run.snap()
-		reply(w, http.StatusOK, state)
-	}))
-	mux.HandleFunc("PATCH "+api+"/sessions/{session}", s.withRun(s.manageRun))
-	mux.HandleFunc("GET "+api+"/sessions/{session}/events", s.withRun(s.events))
-	mux.HandleFunc("GET "+api+"/sessions/{session}/sections", s.withRun(s.sections))
-	mux.HandleFunc("GET "+api+"/sessions/{session}/sections/{section}", s.withRun(s.section))
-	mux.HandleFunc("GET "+api+"/sessions/{session}/sections/{section}/frames/{frame}", s.withRun(s.frame))
-	mux.HandleFunc("GET "+api+"/sessions/{session}/sections/{section}/files/{file}", s.withRun(s.artifact))
-	for _, action := range []string{"pause", "resume", "stop"} {
-		mux.HandleFunc("POST "+api+"/sessions/{session}/"+action, s.withRun(func(w http.ResponseWriter, r *http.Request, run *run) {
-			if err := s.change(run, action); err != nil {
-				failHTTP(w, http.StatusConflict, err.Error())
-				return
-			}
-			state, _ := run.snap()
-			reply(w, http.StatusOK, state)
-		}))
+		httpapi.JSON(w, http.StatusOK, state)
 	}
 }
 
@@ -133,26 +154,26 @@ func (s *Service) change(r *run, action string) error {
 
 func (s *Service) upload(w http.ResponseWriter, r *http.Request) {
 	if !mediaAvailable() {
-		failHTTP(w, http.StatusServiceUnavailable, "Install FFmpeg and ffprobe to analyze MP4 files.")
+		httpapi.Error(w, http.StatusServiceUnavailable, "Install FFmpeg and ffprobe to analyze MP4 files.")
 		return
 	}
 	select {
 	case s.uploads <- struct{}{}:
 		defer func() { <-s.uploads }()
 	default:
-		failHTTP(w, http.StatusTooManyRequests, "The GCS is handling too many video uploads.")
+		httpapi.Error(w, http.StatusTooManyRequests, "The GCS is handling too many video uploads.")
 		return
 	}
 	limit := s.settings.MaxVideoBytes
 	r.Body = http.MaxBytesReader(w, r.Body, limit+(1<<20))
 	reader, err := r.MultipartReader()
 	if err != nil {
-		failHTTP(w, http.StatusBadRequest, "Expected a multipart MP4 upload.")
+		httpapi.Error(w, http.StatusBadRequest, "Expected a multipart MP4 upload.")
 		return
 	}
 	part, err := reader.NextPart()
 	if err != nil || part.FormName() != "file" || !strings.EqualFold(filepath.Ext(part.FileName()), ".mp4") {
-		failHTTP(w, http.StatusBadRequest, "Select an MP4 file.")
+		httpapi.Error(w, http.StatusBadRequest, "Select an MP4 file.")
 		return
 	}
 	name := part.FileName()
@@ -168,10 +189,10 @@ func (s *Service) upload(w http.ResponseWriter, r *http.Request) {
 	var tooLarge *http.MaxBytesError
 	switch {
 	case written > limit || errors.As(copyErr, &tooLarge):
-		failHTTP(w, http.StatusRequestEntityTooLarge, "Video exceeds the maximum upload size.")
+		httpapi.Error(w, http.StatusRequestEntityTooLarge, "Video exceeds the maximum upload size.")
 		return
 	case copyErr != nil || written == 0:
-		failHTTP(w, http.StatusBadRequest, "The MP4 upload was empty or interrupted.")
+		httpapi.Error(w, http.StatusBadRequest, "The MP4 upload was empty or interrupted.")
 		return
 	case closeErr != nil:
 		s.storageError(w, closeErr)
@@ -179,7 +200,7 @@ func (s *Service) upload(w http.ResponseWriter, r *http.Request) {
 	}
 	video, err := probeVideo(r.Context(), temp.Name(), s.settings.MaxVideoSeconds)
 	if err != nil {
-		failHTTP(w, http.StatusUnprocessableEntity, err.Error())
+		httpapi.Error(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
 	video.ID, video.Name, video.SHA256 = uuid.NewString(), name, hex.EncodeToString(sum.Sum(nil))
@@ -196,7 +217,7 @@ func (s *Service) upload(w http.ResponseWriter, r *http.Request) {
 		s.storageError(w, err)
 		return
 	}
-	reply(w, http.StatusCreated, video)
+	httpapi.JSON(w, http.StatusCreated, video)
 }
 
 func (s *Service) videoPath(id string) string {
@@ -214,16 +235,16 @@ func (s *Service) video(id string) (Video, error) {
 func (s *Service) videoMetadata(w http.ResponseWriter, r *http.Request) {
 	video, err := s.video(r.PathValue("asset"))
 	if err != nil {
-		failHTTP(w, http.StatusNotFound, "Uploaded video not found.")
+		httpapi.Error(w, http.StatusNotFound, "Uploaded video not found.")
 		return
 	}
-	reply(w, http.StatusOK, video)
+	httpapi.JSON(w, http.StatusOK, video)
 }
 
 func (s *Service) videoMedia(w http.ResponseWriter, r *http.Request) {
 	video, err := s.video(r.PathValue("asset"))
 	if err != nil {
-		failHTTP(w, http.StatusNotFound, "Uploaded video not found.")
+		httpapi.Error(w, http.StatusNotFound, "Uploaded video not found.")
 		return
 	}
 	w.Header().Set("Content-Type", "video/mp4")
@@ -233,7 +254,7 @@ func (s *Service) videoMedia(w http.ResponseWriter, r *http.Request) {
 func (s *Service) sessions(w http.ResponseWriter, r *http.Request) {
 	includeArchived, err := strconv.ParseBool(first(r.URL.Query().Get("include_archived"), "false"))
 	if err != nil {
-		failHTTP(w, http.StatusBadRequest, "Invalid include_archived value.")
+		httpapi.Error(w, http.StatusBadRequest, "Invalid include_archived value.")
 		return
 	}
 	s.mu.RLock()
@@ -260,7 +281,7 @@ func (s *Service) sessions(w http.ResponseWriter, r *http.Request) {
 			return strings.Compare(a.ID, b.ID)
 		}
 	})
-	reply(w, http.StatusOK, states)
+	httpapi.JSON(w, http.StatusOK, states)
 }
 
 func (s *Service) withRun(fn func(http.ResponseWriter, *http.Request, *run)) http.HandlerFunc {
@@ -269,7 +290,7 @@ func (s *Service) withRun(fn func(http.ResponseWriter, *http.Request, *run)) htt
 		run := s.runs[r.PathValue("session")]
 		s.mu.RUnlock()
 		if run == nil {
-			failHTTP(w, http.StatusNotFound, "Analysis session not found.")
+			httpapi.Error(w, http.StatusNotFound, "Analysis session not found.")
 			return
 		}
 		fn(w, r, run)
@@ -311,12 +332,12 @@ func (s *Service) sections(w http.ResponseWriter, r *http.Request, run *run) {
 	offset, err1 := strconv.Atoi(first(r.URL.Query().Get("offset"), "0"))
 	limit, err2 := strconv.Atoi(first(r.URL.Query().Get("limit"), "100"))
 	if err1 != nil || err2 != nil || offset < 0 || limit < 1 || limit > 250 {
-		failHTTP(w, http.StatusBadRequest, "Invalid section pagination.")
+		httpapi.Error(w, http.StatusBadRequest, "Invalid section pagination.")
 		return
 	}
 	total := len(state.Sections)
 	start := min(total, offset)
-	reply(w, http.StatusOK, map[string]any{"items": state.Sections[start:min(total, start+limit)], "total": total})
+	httpapi.JSON(w, http.StatusOK, map[string]any{"items": state.Sections[start:min(total, start+limit)], "total": total})
 }
 
 func first(value, fallback string) string {
@@ -332,7 +353,7 @@ func readSection(w http.ResponseWriter, r *http.Request, run *run) (section, boo
 	row, ok := run.rows[index]
 	run.mu.Unlock()
 	if err != nil || !ok {
-		failHTTP(w, http.StatusNotFound, "Section not found.")
+		httpapi.Error(w, http.StatusNotFound, "Section not found.")
 		return section{}, false
 	}
 	return row, true
@@ -340,7 +361,7 @@ func readSection(w http.ResponseWriter, r *http.Request, run *run) (section, boo
 
 func (s *Service) section(w http.ResponseWriter, r *http.Request, run *run) {
 	if row, ok := readSection(w, r, run); ok {
-		reply(w, http.StatusOK, row)
+		httpapi.JSON(w, http.StatusOK, row)
 	}
 }
 
@@ -351,7 +372,7 @@ func (s *Service) frame(w http.ResponseWriter, r *http.Request, run *run) {
 	}
 	i, err := strconv.Atoi(r.PathValue("frame"))
 	if err != nil || i < 0 || i >= row.FrameCount {
-		failHTTP(w, http.StatusNotFound, "Frame not found.")
+		httpapi.Error(w, http.StatusNotFound, "Frame not found.")
 		return
 	}
 	w.Header().Set("Content-Type", "image/jpeg")
@@ -385,23 +406,13 @@ func (s *Service) artifact(w http.ResponseWriter, r *http.Request, run *run) {
 		meta := run.meta
 		run.mu.Unlock()
 		w.Header().Set("Content-Disposition", jsonDownloadDisposition(meta, row.Index, name))
-		reply(w, http.StatusOK, data)
+		httpapi.JSON(w, http.StatusOK, data)
 		return
 	}
-	failHTTP(w, http.StatusNotFound, "This section has no such artifact.")
+	httpapi.Error(w, http.StatusNotFound, "This section has no such artifact.")
 }
 
 func (s *Service) storageError(w http.ResponseWriter, err error) {
 	s.log.Warn().Err(err).Msg("could not save video asset")
-	failHTTP(w, http.StatusInternalServerError, "Could not save the video. Check GCS storage.")
-}
-
-func failHTTP(w http.ResponseWriter, status int, detail string) {
-	reply(w, status, map[string]string{"detail": detail})
-}
-
-func reply(w http.ResponseWriter, status int, data any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(data)
+	httpapi.Error(w, http.StatusInternalServerError, "Could not save the video. Check GCS storage.")
 }

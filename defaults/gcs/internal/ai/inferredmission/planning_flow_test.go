@@ -12,7 +12,7 @@ import (
 
 func TestPlanningFlowReplacesTheRunsFlow(t *testing.T) {
 	s := &Service{ctx: context.Background(), log: zerolog.Nop()}
-	builder := &flows.Template{Vehicle: "100.64.0.2.charlie", Engines: []flows.TemplateEngine{{Name: "stale.cliped"}}}
+	builder := &flows.Template{Vehicle: "100.64.0.2.charlie", Engines: []flows.TemplateEngine{{Name: "stale.clipped"}}}
 	plan := mission.PlanningContext{Vehicle: "100.64.0.2.charlie", Flow: builder}
 	if got := s.planningContext(plan); got.Flow != builder {
 		t.Error("the run's flow was replaced without a planning flow")

@@ -8,7 +8,7 @@ import (
 	"os"
 
 	"github.com/cmusatyalab/steeleagle/config"
-	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/aiconfig"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/ai/aiconfig"
 )
 
 const maxAIConfigBytes = 64 << 10

@@ -12,8 +12,8 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/ai/nl2dsl"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/mission"
-	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/nl2dsl"
 )
 
 const fallbackWait = 30

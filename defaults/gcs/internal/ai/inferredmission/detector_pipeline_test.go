@@ -15,11 +15,11 @@ import (
 	"time"
 
 	"github.com/cmusatyalab/steeleagle/config"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/ai/nl2dsl"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/feed"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/fleet"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/flows"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/mission"
-	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/nl2dsl"
 	"github.com/rs/zerolog"
 )
 
@@ -207,7 +207,7 @@ const detectorTestIP = "100.64.0.1"
 
 func detectorTestCompiler(t *testing.T) (*mission.Service, *detectorSDKRecorder, mission.PlanningContext) {
 	t.Helper()
-	raw, err := os.ReadFile("../mission/testdata/registry.json")
+	raw, err := os.ReadFile("../../mission/testdata/registry.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +226,7 @@ func detectorTestCompiler(t *testing.T) (*mission.Service, *detectorSDKRecorder,
 		"fields": []any{map[string]any{"name": "Camera_front"}, map[string]any{"name": "Camera_rear"}},
 	}
 
-	plugin, err := os.ReadFile("../mission/testdata/driver.plugin.toml")
+	plugin, err := os.ReadFile("../../mission/testdata/driver.plugin.toml")
 	if err != nil {
 		t.Fatal(err)
 	}

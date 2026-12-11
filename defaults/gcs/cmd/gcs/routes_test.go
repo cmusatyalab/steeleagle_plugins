@@ -10,7 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/aiconfig"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/ai"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/ai/aiconfig"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/pins"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/rtc"
@@ -41,16 +42,16 @@ func TestRouteTable(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	missions := testMissions()
-	ai, inference := registerAI(ctx, "100.64.0.1.gcs", aiconfig.Defaults(), missions, hub, zerolog.Nop())
-	if inference == nil {
+	features := ai.New(ctx, aiconfig.Defaults(), ai.Deps{Engine: "100.64.0.1.gcs", Missions: missions, Streams: hub.Streams, Log: zerolog.Nop()})
+	if features.Inference() == nil {
 		t.Fatal("Inferred Mission couldn't start, so its routes can't be listed")
 	}
-	defer inference.Close()
+	defer features.Close()
 
 	stub := http.NotFoundHandler()
 	rec := httpapi.NewRecorder(http.NewServeMux())
 	registerAPI(rec, hub, testControl(), testVehicles(), testPlan(missions), testDaemons(),
-		newMetricsRoutes(prometheus.NewRegistry(), stub, stub), pins.NewStore(), uiConfig{}, zerolog.Nop(), ai)
+		newMetricsRoutes(prometheus.NewRegistry(), stub, stub), pins.NewStore(), uiConfig{}, zerolog.Nop(), features.Routes())
 	got := routeTable(rec.Patterns())
 
 	if *update {

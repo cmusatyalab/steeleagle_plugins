@@ -4,11 +4,13 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/ai/nl2dsl"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/mission"
-	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/nl2dsl"
 )
 
 type conversationCompiler struct{}
@@ -31,9 +33,10 @@ func TestChatStreamsValidatedArtifact(t *testing.T) {
 	defer model.Close()
 	provider := nl2dsl.Provider{Name: "anthropic", ModelID: "test", Key: "fake-key", BaseURL: model.URL}
 	mux := http.NewServeMux()
-	New(provider, nl2dsl.Generator{Model: provider, Compiler: conversationCompiler{}}, func() Credentials {
+	h := New(provider, nl2dsl.Generator{Model: provider, Compiler: conversationCompiler{}}, func() Credentials {
 		return Credentials{Anthropic: true}
-	}).Register(mux)
+	})
+	httpapi.Mount(mux, h.Routes())
 	request := httptest.NewRequest(http.MethodPost, "/api/chat", strings.NewReader(`{"messages":[{"role":"user","content":"Wait five seconds."}]}`))
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, request)
@@ -47,5 +50,15 @@ func TestChatStreamsValidatedArtifact(t *testing.T) {
 	mux.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/chat/status", nil))
 	if !strings.Contains(w.Body.String(), `"configured":true`) || strings.Contains(w.Body.String(), "fake-key") {
 		t.Fatalf("bad status: %s", w.Body.String())
+	}
+}
+
+func TestChatRoutes(t *testing.T) {
+	var got []string
+	for _, r := range (&Handler{}).Routes() {
+		got = append(got, r.Pattern)
+	}
+	if want := []string{"GET /api/chat/status", "POST /api/chat"}; !slices.Equal(got, want) {
+		t.Errorf("routes = %v, want %v", got, want)
 	}
 }

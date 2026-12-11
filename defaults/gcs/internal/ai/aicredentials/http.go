@@ -50,23 +50,37 @@ func statusOf(saved, env string) providerStatus {
 	}
 }
 
-// Register mounts credential metadata and same-origin loopback management.
-func (s *Store) Register(mux httpapi.Mux) {
-	mux.HandleFunc("GET "+api, func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, s.status(s.canManage(r, false)))
-	})
-	mux.HandleFunc("PUT "+api+"/{provider}", s.update)
-	mux.HandleFunc("DELETE "+api+"/{provider}", s.update)
+// Routes returns the credential routes: which keys are set, and setting or
+// removing a key over a direct, same-origin loopback connection. No answer
+// is cached.
+func (s *Store) Routes() []httpapi.Route {
+	return []httpapi.Route{
+		{Pattern: "GET " + api, Handler: noStore(s.serveStatus)},
+		{Pattern: "PUT " + api + "/{provider}", Handler: noStore(s.serveUpdate)},
+		{Pattern: "DELETE " + api + "/{provider}", Handler: noStore(s.serveUpdate)},
+	}
 }
 
-func (s *Store) update(w http.ResponseWriter, r *http.Request) {
+// noStore keeps browsers and proxies from caching h's answers.
+func noStore(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		h(w, r)
+	}
+}
+
+func (s *Store) serveStatus(w http.ResponseWriter, r *http.Request) {
+	httpapi.JSON(w, http.StatusOK, s.status(s.canManage(r, false)))
+}
+
+func (s *Store) serveUpdate(w http.ResponseWriter, r *http.Request) {
 	if !s.canManage(r, true) {
-		failure(w, http.StatusForbidden, "Credential changes require a direct, same-origin loopback connection.")
+		httpapi.Error(w, http.StatusForbidden, "Credential changes require a direct, same-origin loopback connection.")
 		return
 	}
 	provider := r.PathValue("provider")
 	if provider != openAI && provider != anthropic {
-		failure(w, http.StatusNotFound, "Unknown credential provider.")
+		httpapi.Error(w, http.StatusNotFound, "Unknown credential provider.")
 		return
 	}
 	key := ""
@@ -87,20 +101,20 @@ func (s *Store) update(w http.ResponseWriter, r *http.Request) {
 		}
 		var oversized *http.MaxBytesError
 		if errors.As(err, &oversized) {
-			failure(w, http.StatusRequestEntityTooLarge, "Credential request is too large.")
+			httpapi.Error(w, http.StatusRequestEntityTooLarge, "Credential request is too large.")
 			return
 		}
 		key = strings.TrimSpace(body.Key)
 		if err != nil || !validKey(key) {
-			failure(w, http.StatusBadRequest, "Provide a valid key in a JSON object.")
+			httpapi.Error(w, http.StatusBadRequest, "Provide a valid key in a JSON object.")
 			return
 		}
 	}
 	if err := s.replace(provider, key); err != nil {
-		failure(w, http.StatusInternalServerError, "The credential could not be saved.")
+		httpapi.Error(w, http.StatusInternalServerError, "The credential could not be saved.")
 		return
 	}
-	writeJSON(w, http.StatusOK, s.status(true))
+	httpapi.JSON(w, http.StatusOK, s.status(true))
 }
 
 func (s *Store) canManage(r *http.Request, requireOrigin bool) bool {
@@ -144,15 +158,4 @@ func (s *Store) canManage(r *http.Request, requireOrigin bool) bool {
 		scheme = "https://"
 	}
 	return len(origins) == 1 && origins[0] == scheme+r.Host
-}
-
-func failure(w http.ResponseWriter, status int, detail string) {
-	writeJSON(w, status, map[string]string{"detail": detail})
-}
-
-func writeJSON(w http.ResponseWriter, status int, value any) {
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(value)
 }

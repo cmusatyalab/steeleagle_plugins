@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/ai/nl2dsl"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/mission"
-	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/nl2dsl"
 )
 
 // Credentials reports whether the GCS has a key for each provider.
@@ -32,15 +32,19 @@ func New(provider nl2dsl.Provider, generate nl2dsl.Generator, credentials func()
 	return &Handler{provider: provider, generate: generate, active: make(chan struct{}, 4), credentials: credentials}
 }
 
-func (h *Handler) Register(mux httpapi.Mux) {
-	mux.HandleFunc("GET /api/chat/status", h.status)
-	mux.HandleFunc("POST /api/chat", h.chat)
+// Routes returns the AI Assistant's routes: its status, and a chat turn,
+// answered as server-sent events.
+func (h *Handler) Routes() []httpapi.Route {
+	return []httpapi.Route{
+		{Pattern: "GET /api/chat/status", Handler: h.serveStatus},
+		{Pattern: "POST /api/chat", Handler: h.serveChat},
+	}
 }
 
-func (h *Handler) status(w http.ResponseWriter, _ *http.Request) {
+func (h *Handler) serveStatus(w http.ResponseWriter, _ *http.Request) {
 	label := map[string]string{"openai": "ChatGPT", "anthropic": "Claude"}[h.provider.Name]
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, map[string]any{
+	httpapi.JSON(w, http.StatusOK, map[string]any{
 		"configured": h.provider.Configured(), "provider": h.provider.Name,
 		"model": h.provider.ModelID, "label": label,
 		"reasoning_effort": h.provider.Reasoning, "temperature": h.provider.Temperature, "credentials": h.credentials(),
@@ -64,15 +68,15 @@ An unspecified patrol area is named PatrolZone. Identify a missing matching Map 
 Preserve requested completion and conditional transitions. Add an explicit completion transition when the user names the next action after the patrol.
 Return a short explanation without a JSON preview.`
 
-func (h *Handler) chat(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) serveChat(w http.ResponseWriter, r *http.Request) {
 	if !h.provider.Configured() {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"detail": "Configure an API key for the selected chat model."})
+		httpapi.JSON(w, http.StatusServiceUnavailable, map[string]string{"detail": "Configure an API key for the selected chat model."})
 		return
 	}
 	var req request
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2<<20))
 	if err := dec.Decode(&req); err != nil || len(req.Draft) > 24_000 || len(req.Messages) > 128 {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"detail": "Invalid chat request. Use a shorter conversation or start a new one."})
+		httpapi.JSON(w, http.StatusBadRequest, map[string]string{"detail": "Invalid chat request. Use a shorter conversation or start a new one."})
 		return
 	}
 	messages := make([]nl2dsl.Message, 0, len(req.Messages))
@@ -82,13 +86,13 @@ func (h *Handler) chat(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if len(messages) == 0 || messages[len(messages)-1].Role != "user" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"detail": "Send a user message to start a chat turn."})
+		httpapi.JSON(w, http.StatusBadRequest, map[string]string{"detail": "Send a user message to start a chat turn."})
 		return
 	}
 	select {
 	case h.active <- struct{}{}:
 	default:
-		writeJSON(w, http.StatusTooManyRequests, map[string]string{"detail": "The GCS is handling too many chat requests. Try again shortly."})
+		httpapi.JSON(w, http.StatusTooManyRequests, map[string]string{"detail": "The GCS is handling too many chat requests. Try again shortly."})
 		return
 	}
 
@@ -187,10 +191,4 @@ func writeEvent(w io.Writer, name string, data any) error {
 	}
 	_, err = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", name, encoded)
 	return err
-}
-
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
 }

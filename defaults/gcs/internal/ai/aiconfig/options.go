@@ -8,24 +8,22 @@ import (
 	"fmt"
 	"io"
 	"strings"
-
-	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/inferredmission"
 )
 
 type Options struct {
-	ChatProvider      string                   `json:"chat_provider,omitempty"`
-	ChatModel         string                   `json:"chat_model,omitempty"`
-	ChatReasoning     string                   `json:"chat_reasoning_effort,omitempty"`
-	ChatTemperature   *float64                 `json:"chat_temperature,omitempty"`
-	VisionModel       string                   `json:"vision_model,omitempty"`
-	VisionReasoning   string                   `json:"vision_reasoning_effort,omitempty"`
-	VisionTemperature *float64                 `json:"vision_temperature,omitempty"`
-	DataDir           string                   `json:"data_dir,omitempty"`
-	InferredMission   inferredmission.Settings `json:"inferred_mission"`
+	ChatProvider      string          `json:"chat_provider,omitempty"`
+	ChatModel         string          `json:"chat_model,omitempty"`
+	ChatReasoning     string          `json:"chat_reasoning_effort,omitempty"`
+	ChatTemperature   *float64        `json:"chat_temperature,omitempty"`
+	VisionModel       string          `json:"vision_model,omitempty"`
+	VisionReasoning   string          `json:"vision_reasoning_effort,omitempty"`
+	VisionTemperature *float64        `json:"vision_temperature,omitempty"`
+	DataDir           string          `json:"data_dir,omitempty"`
+	InferredMission   InferredMission `json:"inferred_mission"`
 }
 
 func Defaults() Options {
-	return Options{InferredMission: inferredmission.DefaultSettings()}
+	return Options{InferredMission: DefaultInferredMission()}
 }
 
 // Parse accepts only the documented AI fields. In particular the config
