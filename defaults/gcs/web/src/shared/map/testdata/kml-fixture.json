@@ -1,0 +1,13 @@
+{"type":"FeatureCollection","features":[
+ {"type":"Feature","geometry":{"type":"Point","coordinates":[-79.94,40.44]},"properties":{"name":"Pad & <A> \"x\" 'y'","description":"Landing > here & \"there\""}},
+ {"type":"Feature","geometry":{"type":"LineString","coordinates":[[-79.94,40.44,10],[-79.93,40.45,12.5]]},"properties":{"name":"Route"}},
+ {"type":"Feature","geometry":{"type":"Polygon","coordinates":[[[-79.94,40.44],[-79.93,40.44],[-79.93,40.45],[-79.94,40.44]],[[-79.935,40.442],[-79.934,40.442],[-79.934,40.443],[-79.935,40.442]]]},"properties":{"name":"Area with hole","count":3,"active":true,"note":null,"tags":["a","b"],"meta":{"k":1},"timestamp":"2026-12-11T10:00:00Z"}},
+ {"type":"Feature","geometry":{"type":"MultiPoint","coordinates":[[1,2],[3,4]]},"properties":{}},
+ {"type":"Feature","geometry":{"type":"MultiLineString","coordinates":[[[1,2],[3,4]],[[5,6],[7,8]]]},"properties":{"name":"Lines"}},
+ {"type":"Feature","geometry":{"type":"MultiPolygon","coordinates":[[[[0,0],[1,0],[1,1],[0,0]]],[[[2,2],[3,2],[3,3],[2,2]]]]},"properties":{"name":"Two areas"}},
+ {"type":"Feature","geometry":{"type":"GeometryCollection","geometries":[{"type":"Point","coordinates":[9,9]},{"type":"LineString","coordinates":[[9,9],[10,10]]}]},"properties":{"name":"Mixed"}},
+ {"type":"Feature","geometry":{"type":"Polygon","coordinates":[]},"properties":{"name":"Empty polygon"}},
+ {"type":"Feature","geometry":{"type":"Point","coordinates":[5,5]},"properties":null},
+ {"type":"Feature","geometry":null,"properties":{"name":"No geometry"}},
+ {"type":"Feature","geometry":{"type":"Circle","coordinates":[1,1]},"properties":{"name":"Unknown type"}}
+]}

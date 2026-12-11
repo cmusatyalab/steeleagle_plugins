@@ -117,13 +117,23 @@ the routes behind it. For running the GCS, see [README.md](README.md).
 
 ## Tests and checks
 
-Run these before you push:
+Run this before you push:
+
+```sh
+pixi run check                # go vet + eslint, then every Go and web test
+```
+
+`pixi run vuln` checks for known vulnerabilities (govulncheck and
+`npm audit`). It needs network access, so it isn't part of `check`; run it
+before a release or after changing dependencies.
+
+For a faster loop while you work on one side:
 
 ```sh
 pixi run test                 # builds, then every Go test
+pixi run lint                 # go vet and eslint (0 warnings)
 cd web
-npx vitest run                # every web test (or: pixi run web-test)
-npx eslint --max-warnings 0 src
+npx vitest run src/features/plan   # some web tests (or: pixi run web-test for all)
 npx vite build
 ```
 

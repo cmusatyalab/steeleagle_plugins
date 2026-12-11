@@ -34,5 +34,8 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    // Node 25+ has a built-in localStorage that shadows jsdom's (and is undefined without
+    // --localstorage-file), so tests that use localStorage would fail. Turn Node's off.
+    execArgv: ['--no-experimental-webstorage'],
   },
 })

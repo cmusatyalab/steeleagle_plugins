@@ -14,7 +14,10 @@ platforms = ["linux-64", "linux-aarch64"]
 
 [dependencies]
 # Builds the server; it also compiles missions at runtime, which runs `go build`
-go = ">=1.26.5"
+# Held below 1.27.4: its new cgo check scans -L directories inside the project and rejects
+# GNU ld scripts, so conda's libgcc_s.so in .pixi/envs fails the build. 1.27.4+ fixes
+# stdlib vulnerabilities (see govulncheck); revisit when that's resolved.
+go = ">=1.26.5,<1.27.4"
 go-cgo = "*"
 c-compiler = "*"
 # Only needed to build the web UI, which the server serves as static files
@@ -81,6 +84,37 @@ depends-on = ["build"]
 cmd = "npm test"
 cwd = "web"
 depends-on = ["web-deps"]
+
+# Static checks: go vet and eslint (zero warnings)
+[tasks.go-vet]
+cmd = "go vet ./..."
+depends-on = ["uriel"]
+
+[tasks.web-lint]
+cmd = "npm run lint"
+cwd = "web"
+depends-on = ["web-deps"]
+
+[tasks.lint]
+depends-on = ["go-vet", "web-lint"]
+
+# Known vulnerabilities in the Go module (and the Go standard library it's built with) and
+# in the web UI's production dependencies. Needs network access, so it isn't part of check.
+[tasks.go-vuln]
+cmd = "go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./..."
+depends-on = ["uriel"]
+
+[tasks.web-vuln]
+cmd = "npm audit --omit=dev"
+cwd = "web"
+depends-on = ["web-deps"]
+
+[tasks.vuln]
+depends-on = ["go-vuln", "web-vuln"]
+
+# Everything to run before committing: lint, then the Go and web tests
+[tasks.check]
+depends-on = ["lint", "test", "web-test"]
 
 # Serves the web UI with live reload, against a GCS server running on :8002
 [tasks.web-dev]

@@ -1,5 +1,5 @@
 import { displayName } from '../vehicles/vehicleNames.js';
-import tokml from 'tokml';
+import { toKml } from './kml.js';
 import { kml as kmlToGeoJson } from '@tmcw/togeojson';
 import ColorHash from 'color-hash';
 
@@ -147,7 +147,7 @@ export function featuresToGeoJson(featuresJson) {
 }
 
 export function featuresToKml(featuresJson) {
-    return tokml(JSON.parse(featuresJson));
+    return toKml(JSON.parse(featuresJson));
 }
 
 export function parseImportFile(filename, text) {

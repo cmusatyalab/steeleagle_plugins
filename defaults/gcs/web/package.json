@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "lint": "eslint .",
+    "lint": "eslint --max-warnings 0 .",
+    "format": "prettier --write src",
+    "format:check": "prettier --check src",
     "preview": "vite preview",
     "test": "vitest run"
   },
@@ -28,8 +30,7 @@
     "react-dom": "^19.2.1",
     "react-gamepad-tl": "^1.0.1",
     "react-markdown": "^10.1.0",
-    "react-use-websocket": "^4.13.0",
-    "tokml": "^0.4.0"
+    "react-use-websocket": "^4.13.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",
@@ -41,6 +42,7 @@
     "eslint-plugin-react-refresh": "^0.4.24",
     "globals": "^16.5.0",
     "jsdom": "^29.1.1",
+    "prettier": "3.10.2",
     "vite": "^7.2.4",
     "vitest": "^4.1.9"
   }

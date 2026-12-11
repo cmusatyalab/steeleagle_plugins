@@ -430,7 +430,7 @@ also checks every query against that server.
 
 ## Pixi tasks
 
-Run these in `gcs/`. The package builds on its own: `go.mod` takes `api/go` and
+Run these in `defaults/gcs/`. The package builds on its own: `go.mod` takes `api/go` and
 `config` from steeleagle as tagged versions, and the `uriel` task downloads Uriel's
 prebuilt native library (the release `go.mod` requires) into the Pixi environment.
 
@@ -438,6 +438,9 @@ prebuilt native library (the release `go.mod` requires) into the Pixi environmen
 - `pixi run start`: build, then run the server (what the daemon invokes).
 - `pixi run test`: Go tests for the whole module (builds the server and web UI first).
 - `pixi run web-test`: web UI unit tests (vitest).
+- `pixi run lint`: `go vet` and eslint (zero warnings).
+- `pixi run check`: lint, then the Go and web tests. Run it before pushing.
+- `pixi run vuln`: govulncheck and `npm audit` for production dependencies (needs network).
 - `pixi run web-dev`: web UI dev server with live reload, against a GCS on `:8002`.
 - `pixi run mock`: build, then run the GCS under the mock harness (below).
 
