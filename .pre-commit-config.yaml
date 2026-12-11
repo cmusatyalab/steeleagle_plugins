@@ -41,23 +41,23 @@ repos:
     hooks:
       - id: gcs-go-vet
         name: go vet (gcs)
-        entry: bash -c 'cd gcs && pixi=$(command -v pixi || echo "$HOME/.pixi/bin/pixi") && "$pixi" run -q uriel >/dev/null && "$pixi" run go vet ./...'
+        entry: bash -c 'cd defaults/gcs && pixi=$(command -v pixi || echo "$HOME/.pixi/bin/pixi") && "$pixi" run -q uriel >/dev/null && "$pixi" run go vet ./...'
         language: system
-        files: ^gcs/.*\.go$|^gcs/go\.(mod|sum)$
+        files: ^defaults/gcs/.*\.go$|^defaults/gcs/go\.(mod|sum)$
         pass_filenames: false
         require_serial: true
       - id: gcs-go-unit-tests
         name: go unit tests (gcs)
-        entry: bash -c 'cd gcs && pixi=$(command -v pixi || echo "$HOME/.pixi/bin/pixi") && "$pixi" run -q uriel >/dev/null && "$pixi" run go test -short -timeout 120s ./...'
+        entry: bash -c 'cd defaults/gcs && pixi=$(command -v pixi || echo "$HOME/.pixi/bin/pixi") && "$pixi" run -q uriel >/dev/null && "$pixi" run go test -short -timeout 120s ./...'
         language: system
-        files: ^gcs/.*\.go$|^gcs/go\.(mod|sum)$
+        files: ^defaults/gcs/.*\.go$|^defaults/gcs/go\.(mod|sum)$
         pass_filenames: false
         require_serial: true
       - id: gcs-eslint
         name: eslint (gcs/web)
-        entry: bash -c 'cd gcs/web && pixi=$(command -v pixi || echo "$HOME/.pixi/bin/pixi") && "$pixi" run -q web-deps >/dev/null && "$pixi" run npx --no-install eslint --no-warn-ignored "${@#gcs/web/}"' --
+        entry: bash -c 'cd defaults/gcs/web && pixi=$(command -v pixi || echo "$HOME/.pixi/bin/pixi") && "$pixi" run -q web-deps >/dev/null && "$pixi" run npx --no-install eslint --no-warn-ignored "${@#defaults/gcs/web/}"' --
         language: system
-        files: ^gcs/web/src/.*\.jsx?$
+        files: ^defaults/gcs/web/src/.*\.jsx?$
 
 #  - repo: https://github.com/fsfe/reuse-tool
 #    rev: v1.0.0
