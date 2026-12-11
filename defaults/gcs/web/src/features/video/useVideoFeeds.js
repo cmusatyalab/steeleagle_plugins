@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getApiUrl } from './urls.js';
+import { fetchStreams } from './api.js';
 import { createVideoFeedTracker } from './videoFeeds.js';
 
 // Whether each vehicle's video is reaching the GCS, as
@@ -12,14 +12,10 @@ export function useVideoFeeds(pollMs = 1000) {
     const tracker = createVideoFeedTracker();
     let cancelled = false;
     const poll = async () => {
-      try {
-        const res = await fetch(getApiUrl('/api/streams'));
-        if (!res.ok || cancelled) return;
-        const streams = await res.json();
-        if (!cancelled) setFeeds(tracker.observe(streams));
-      } catch {
-        // The GCS is unreachable; the rest of the UI says so
-      }
+      // On a failure the last feeds stay: the GCS is unreachable, and the
+      // rest of the UI says so
+      const { data: streams, error } = await fetchStreams();
+      if (!error && !cancelled) setFeeds(tracker.observe(streams));
     };
     poll();
     const timer = setInterval(poll, pollMs);

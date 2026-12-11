@@ -1,5 +1,5 @@
 import Status from './Status.jsx';
-import { useVideoFeeds } from './useVideoFeeds.js';
+import { useVideoFeeds } from './features/video/useVideoFeeds.js';
 
 function VehicleGrid({ vehicles, selectable, squadList, onToggle, cardColumnClass = 'col-12 lg:col-3 p-2' }) {
     // One poll of /api/streams for every card

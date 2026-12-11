@@ -4,9 +4,9 @@ import { Dropdown } from 'primereact/dropdown';
 import { SelectButton } from 'primereact/selectbutton';
 import { Message } from 'primereact/message';
 import MetricsNode from './MetricsNode.jsx';
-import { flowCanvasThemeVars } from './canvasTheme.js';
-import { displayName } from './vehicleNames.js';
-import { getApiUrl } from './urls.js';
+import { flowCanvasThemeVars } from '../../canvasTheme.js';
+import { displayName } from '../../vehicleNames.js';
+import { fetchFlowMetrics } from './api.js';
 import {
     DEFAULT_WINDOW, ESTIMATE_NOTE, POLL_INTERVAL_MS, WINDOWS, formatEstimate, formatSeconds, formatShare, toReactFlow,
 } from './metricsView.js';
@@ -38,18 +38,10 @@ function MetricsPage({ vehicles, theme, active }) {
         const controller = new AbortController();
         let timer;
         const load = async () => {
-            const query = new URLSearchParams({ vehicle, window: timeWindow });
-            try {
-                const response = await fetch(getApiUrl(`/api/metrics/flow?${query}`), { signal: controller.signal });
-                const body = await response.json();
-                setResult(response.ok
-                    ? { key, view: body, error: null }
-                    : { key, view: null, error: body.detail ?? `HTTP ${response.status}` });
-            } catch (e) {
-                if (controller.signal.aborted) return;
-                setResult({ key, view: null, error: e.message ?? String(e) });
-            }
-            if (!controller.signal.aborted) timer = setTimeout(load, POLL_INTERVAL_MS);
+            const { data, error, aborted } = await fetchFlowMetrics(vehicle, timeWindow, controller.signal);
+            if (aborted || controller.signal.aborted) return;
+            setResult(error ? { key, view: null, error } : { key, view: data, error: null });
+            timer = setTimeout(load, POLL_INTERVAL_MS);
         };
         load();
         return () => {

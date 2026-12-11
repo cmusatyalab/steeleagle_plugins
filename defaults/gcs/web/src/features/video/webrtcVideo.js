@@ -1,4 +1,4 @@
-import { getApiUrl } from './urls.js';
+import { getApiUrl } from '../../urls.js';
 
 export const RECONNECT_DELAY_MS = 2000;
 const TRACK_TIMEOUT_MS = 10000;
@@ -59,6 +59,18 @@ function waitForIceComplete(pc) {
 // peer connection, its first remote stream and its data channel. The peer connection is closed
 // again if anything fails. `onPeer(pc)` is called as soon as the connection
 // exists so a caller can close it while the handshake is still in flight.
+// Why the GCS refused an offer: the {"detail"} of its JSON answer, or the
+// answer's text when it isn't JSON.
+function offerError(text) {
+  try {
+    const detail = JSON.parse(text)?.detail;
+    if (typeof detail === 'string') return detail;
+  } catch {
+    // not JSON: the text itself says why
+  }
+  return text;
+}
+
 export async function connectVideo({ producer, fetchImpl = fetch, PeerConnection = RTCPeerConnection, onPeer }) {
   const pc = new PeerConnection();
   if (onPeer) onPeer(pc);
@@ -94,7 +106,7 @@ export async function connectVideo({ producer, fetchImpl = fetch, PeerConnection
     }));
     if (!res.ok) {
       const text = await guard(res.text()).catch(() => '');
-      throw new Error(text || `HTTP error! status: ${res.status}`);
+      throw new Error(offerError(text) || `HTTP error! status: ${res.status}`);
     }
     const answer = await guard(res.json());
     await guard(pc.setRemoteDescription({ type: answer.type, sdp: answer.sdp }));

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { getApiUrl } from './urls.js';
+import { fetchStreams } from './api.js';
 import { createVideoSession, startStreamMonitor } from './webrtcVideo.js';
 
 const IDLE = { stream: null, status: 'idle', error: null };
@@ -50,10 +50,8 @@ export function useVehicleVideo(vehicle, engine = null, onResult = null) {
     const stop = startStreamMonitor({
       vehicle,
       session,
-      fetchStreams: async () => {
-        const res = await fetch(getApiUrl('/api/streams'));
-        return res.ok ? res.json() : null;
-      },
+      // null when the streams can't be read, so this poll is skipped
+      fetchStreams: async () => (await fetchStreams()).data,
     });
 
     return () => {

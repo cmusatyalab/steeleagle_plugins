@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Knob } from 'primereact/knob';
 import { Chip } from 'primereact/chip';
 import { Button } from 'primereact/button';
-import { fetchPins, putPinSettings, clearPins } from './detectionPins.js';
-import { useToast } from './shared/toast.jsx';
+import { fetchPins, putPinSettings, clearPins } from './api.js';
+import { useToast } from '../../shared/toast.jsx';
 
 // How often the shared settings and pin count are re-read while shown.
 const POLL_MS = 2000;

@@ -7,7 +7,7 @@ import { useVehicleVideo } from './useVehicleVideo.js';
 
 vi.mock('./useVehicleVideo.js', () => ({ useVehicleVideo: vi.fn() }));
 // The engine catalog isn't fetched
-vi.mock('./flowCatalog.js', async (importOriginal) => ({
+vi.mock('../../flowCatalog.js', async (importOriginal) => ({
     ...(await importOriginal()),
     createCatalogLoader: () => () => {},
 }));

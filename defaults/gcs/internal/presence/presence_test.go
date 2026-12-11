@@ -10,17 +10,24 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 	"github.com/rs/zerolog"
 )
 
-// serve serves r and returns its websocket URL.
+// serve serves r's routes and returns its websocket URL.
 func serve(t *testing.T, r *Registry) string {
 	t.Helper()
-	server := httptest.NewServer(r)
+	routes := r.Routes()
+	if len(routes) != 1 || routes[0].Pattern != "GET /ws/presence" {
+		t.Fatalf("routes %+v, want just GET /ws/presence", routes)
+	}
+	mux := http.NewServeMux()
+	httpapi.Mount(mux, routes)
+	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
-	return "ws" + strings.TrimPrefix(server.URL, "http")
+	return "ws" + strings.TrimPrefix(server.URL, "http") + "/ws/presence"
 }
 
 // newRegistry is a registry whose lookups resolve 127.0.0.1 to name, or

@@ -10,6 +10,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/daemons"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 	"github.com/rs/zerolog"
 )
 
@@ -98,6 +99,6 @@ func NewTargetsHandler(d DaemonConfigs, log zerolog.Logger) http.HandlerFunc {
 			log.Warn().Msg("could not list the daemons to scrape")
 			groups = []TargetGroup{}
 		}
-		writeJSON(w, http.StatusOK, groups)
+		httpapi.JSON(w, http.StatusOK, groups)
 	}
 }

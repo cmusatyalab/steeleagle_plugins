@@ -14,58 +14,41 @@ import (
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/metrics"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/mission"
-	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/pins"
-	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/presence"
-	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/rtc"
 	promapi "github.com/prometheus/client_golang/api"
 	promv1 "github.com/prometheus/client_golang/api/prometheus/v1"
 	"github.com/prometheus/client_golang/prometheus"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/rs/zerolog"
 )
 
-// registerAPI registers every API route of the GCS on mux: this is the one
-// place each feature's routes are mounted. testdata/routes.txt lists the
-// result, and TestRouteTable keeps it up to date.
-//
-// To add a feature's routes, give its package a Routes() []httpapi.Route
-// (see daemons.Handler.Routes) and mount it here with httpapi.Mount.
-//
-// control and vehicles are the Control page's routes, plan the Plan page's
-// (see planRoutes), orchestration the Orchestrate page's, metricsRoutes the
-// Metrics page's routes and /metrics, pinStore the detection pins, and ui
-// the web UI's settings, and aiRoutes the AI features' routes (see package ai).
-func registerAPI(mux httpapi.Mux, hub *rtc.Hub, control, vehicles, plan, orchestration []httpapi.Route, metricsRoutes map[string]http.Handler, pinStore *pins.Store, ui uiConfig, log zerolog.Logger, aiRoutes []httpapi.Route) {
+// pages is every feature's routes, by page: run fills it, and so does
+// TestRouteTable, which fails if a page is left empty. To add a feature, add
+// its page here, to routes, and in run.
+type pages struct {
+	Video       []httpapi.Route // video and telemetry to browsers (rtc)
+	Control     []httpapi.Route // Control page
+	Vehicles    []httpapi.Route // the Control page's vehicles
+	Pins        []httpapi.Route // detection pins on the map
+	Plan        []httpapi.Route // Plan page: missions and flows
+	Presence    []httpapi.Route // who has the UI open
+	Orchestrate []httpapi.Route // Orchestrate page
+	Metrics     []httpapi.Route // Metrics page and the GCS's own metrics
+	AI          []httpapi.Route // AI features (see package ai)
+}
+
+// routes lists every page's routes, for registerAPI.
+func (p pages) routes() []httpapi.Route {
+	return slices.Concat(p.Video, p.Control, p.Vehicles, p.Pins, p.Plan, p.Presence, p.Orchestrate, p.Metrics, p.AI)
+}
+
+// registerAPI mounts routes, every feature's routes (see pages), then the
+// web UI's settings, ui, at GET /api/config. Any other /api/ path is not
+// found, rather than the web UI. testdata/routes.txt lists every route, and
+// TestRouteTable keeps it up to date.
+func registerAPI(mux httpapi.Mux, routes []httpapi.Route, ui uiConfig) {
+	httpapi.Mount(mux, routes)
 	mux.HandleFunc("GET /api/config", func(w http.ResponseWriter, _ *http.Request) {
 		httpapi.JSON(w, http.StatusOK, ui)
 	})
-
-	// Video and telemetry to browsers
-	mux.HandleFunc("POST /api/webrtc/offer", hub.ServeOffer)
-	mux.HandleFunc("GET /api/streams", hub.ServeStreams)
-
-	// Control page
-	httpapi.Mount(mux, control)
-	httpapi.Mount(mux, vehicles)
-	pins.Routes(mux, pinStore)
-
-	// Plan page: missions and flows
-	httpapi.Mount(mux, plan)
-
-	// Who has the UI open
-	mux.Handle("GET /ws/presence", presence.New(log))
-
-	// Orchestrate page
-	httpapi.Mount(mux, orchestration)
-
-	// Metrics page and the GCS's own metrics
-	for pattern, h := range metricsRoutes {
-		mux.Handle(pattern, h)
-	}
-
-	// AI features
-	httpapi.Mount(mux, aiRoutes)
-
 	mux.HandleFunc("/api/", http.NotFound)
 }
 
@@ -141,10 +124,10 @@ func orchestrationRoutes(d *daemonDeps, self daemons.Self, log zerolog.Logger) (
 }
 
 // metricsRoutes returns the Metrics page's routes and the GCS's own metrics
-// (see newMetricsRoutes), with the numbers queried from Prometheus at
+// (see metrics.Routes), with the numbers queried from Prometheus at
 // prometheusURL and the daemons' configs, and the frame age metric the feed
 // observes. Without a daemon (d nil) no vehicle's flow can be read.
-func metricsRoutes(d *daemonDeps, prometheusURL string, configs metrics.DaemonConfigs, gcsIP string, log zerolog.Logger) (map[string]http.Handler, *metrics.FrameAge, error) {
+func metricsRoutes(d *daemonDeps, prometheusURL string, configs metrics.DaemonConfigs, gcsIP string, log zerolog.Logger) ([]httpapi.Route, *metrics.FrameAge, error) {
 	reg := prometheus.NewRegistry()
 	frameAge := metrics.NewFrameAge(reg)
 	prom, err := promapi.NewClient(promapi.Config{Address: prometheusURL})
@@ -155,17 +138,6 @@ func metricsRoutes(d *daemonDeps, prometheusURL string, configs metrics.DaemonCo
 	if d != nil {
 		flowOf = d.flowOf
 	}
-	return newMetricsRoutes(reg, metrics.NewTargetsHandler(configs, log),
+	return metrics.Routes(reg, metrics.NewTargetsHandler(configs, log),
 		metrics.NewFlowHandler(flowOf, configs, promv1.NewAPI(prom), gcsIP, log)), frameAge, nil
-}
-
-// newMetricsRoutes are the Metrics page's routes, targets (the daemons
-// Prometheus scrapes) and flow (a vehicle's flow with its numbers), and the
-// GCS's own metrics, which Prometheus scrapes from reg.
-func newMetricsRoutes(reg *prometheus.Registry, targets, flow http.Handler) map[string]http.Handler {
-	return map[string]http.Handler{
-		"GET /metrics":             promhttp.HandlerFor(reg, promhttp.HandlerOpts{}),
-		"GET /api/metrics/targets": targets,
-		"GET /api/metrics/flow":    flow,
-	}
 }

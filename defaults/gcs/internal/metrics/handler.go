@@ -2,11 +2,11 @@ package metrics
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"slices"
 	"time"
 
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 	"github.com/rs/zerolog"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -36,27 +36,27 @@ func NewFlowHandler(flows FlowFetcher, d DaemonConfigs, q Querier, orchestratorI
 			window = DefaultWindow
 		}
 		if vehicle == "" {
-			writeDetail(w, http.StatusBadRequest, "vehicle is required")
+			httpapi.Error(w, http.StatusBadRequest, "vehicle is required")
 			return
 		}
 		if !slices.Contains(Windows, window) {
-			writeDetail(w, http.StatusBadRequest, "window must be one of 1m, 5m, 15m, 1h")
+			httpapi.Error(w, http.StatusBadRequest, "window must be one of 1m, 5m, 15m, 1h")
 			return
 		}
 
 		flowTOML, err := flows(r.Context(), vehicle)
 		if err != nil {
 			if status.Code(err) == codes.NotFound {
-				writeDetail(w, http.StatusNotFound, status.Convert(err).Message())
+				httpapi.Error(w, http.StatusNotFound, status.Convert(err).Message())
 				return
 			}
 			log.Warn().Err(err).Str("vehicle", vehicle).Msg("could not read the vehicle's flow for its metrics")
-			writeDetail(w, http.StatusBadGateway, status.Convert(err).Message())
+			httpapi.Error(w, http.StatusBadGateway, status.Convert(err).Message())
 			return
 		}
 		view, err := BuildView(flowTOML, vehicle, orchestratorIP, hostnames(r.Context(), d))
 		if err != nil {
-			writeDetail(w, http.StatusBadGateway, "the vehicle's flow can't be parsed: "+err.Error())
+			httpapi.Error(w, http.StatusBadGateway, "the vehicle's flow can't be parsed: "+err.Error())
 			return
 		}
 		view.Window = window
@@ -76,7 +76,7 @@ func NewFlowHandler(flows FlowFetcher, d DaemonConfigs, q Querier, orchestratorI
 			MarkBottlenecks(&view)
 			view.State = StateOK
 		}
-		writeJSON(w, http.StatusOK, view)
+		httpapi.JSON(w, http.StatusOK, view)
 	}
 }
 
@@ -92,14 +92,4 @@ func hostnames(ctx context.Context, d DaemonConfigs) map[string]string {
 		out[daemon.IP] = daemon.Hostname
 	}
 	return out
-}
-
-func writeJSON(w http.ResponseWriter, code int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(v)
-}
-
-func writeDetail(w http.ResponseWriter, code int, detail string) {
-	writeJSON(w, code, map[string]string{"detail": detail})
 }

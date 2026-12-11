@@ -5,18 +5,16 @@ import App from './app/App.jsx'
 import { ToastProvider } from './shared/toast.jsx'
 import { PrimeReactProvider } from "primereact/api";
 import mapboxgl from 'mapbox-gl'
-import { getApiUrl } from './urls.js'
+import { get } from './shared/api.js'
 
 // The maps' Mapbox token is the GCS's, read from .mapbox in its daemon's files directory. It is set before the
 // first render, since the maps are created as they mount; without it they
 // draw a placeholder instead (see mapboxToken.js).
 async function loadMapboxToken() {
-  try {
-    const resp = await fetch(getApiUrl('/api/config'))
-    if (resp.ok) mapboxgl.accessToken = (await resp.json()).mapbox ?? ''
-  } catch {
-    // the GCS is unreachable; the rest of the UI says so
-  }
+  // When the GCS is unreachable the token stays unset; the rest of the UI
+  // says so
+  const { data, error } = await get('/api/config')
+  if (!error) mapboxgl.accessToken = data.mapbox ?? ''
 }
 
 loadMapboxToken().then(() => createRoot(document.getElementById('root')).render(

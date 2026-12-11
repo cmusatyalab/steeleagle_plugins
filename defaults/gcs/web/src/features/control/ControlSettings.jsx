@@ -9,7 +9,7 @@ import { Knob } from 'primereact/knob';
 import { Chip } from 'primereact/chip';
 import { Divider } from 'primereact/divider';
 import ControlMappingsTable from './ControlMappingsTable.jsx';
-import DetectionSettings from '../../DetectionSettings.jsx';
+import DetectionSettings from '../pins/DetectionSettings.jsx';
 
 function Setting({ label, icon, value, onChange, min, max, step = 1, unit }) {
     return (

@@ -17,7 +17,7 @@
 import React from 'react';
 import ControlPage from '../features/control/ControlPage.jsx';
 import OrchestrationPage from '../features/orchestrate/OrchestrationPage.jsx';
-import MetricsPage from '../MetricsPage.jsx';
+import MetricsPage from '../features/metrics/MetricsPage.jsx';
 import PlanPage from '../features/plan/PlanPage.jsx';
 
 export const DEFAULT_PAGE = 'orchestrate';

@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 	"github.com/google/uuid"
@@ -84,6 +85,11 @@ func New(log zerolog.Logger) *Registry {
 		log:            log,
 		hosts:          map[string]string{},
 	}
+}
+
+// Routes serves the viewer list's websocket at GET /ws/presence.
+func (r *Registry) Routes() []httpapi.Route {
+	return []httpapi.Route{{Pattern: "GET /ws/presence", Handler: r.ServeHTTP}}
 }
 
 // ServeHTTP accepts a viewer's websocket and lists the viewer until the

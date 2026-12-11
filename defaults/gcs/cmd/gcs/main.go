@@ -29,6 +29,7 @@ import (
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/flows"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/mission"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/pins"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/presence"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/rtc"
 	"github.com/rs/zerolog"
 )
@@ -156,8 +157,20 @@ func run(engine, daemon, web, rawArgs string, log zerolog.Logger) error {
 	if err != nil {
 		return err
 	}
+	// Every feature's routes, by page (see pages, in routes.go)
+	routes := pages{
+		Video:       hub.Routes(),
+		Control:     ctlRoutes,
+		Vehicles:    vehicles,
+		Pins:        pinStore.Routes(),
+		Plan:        plan,
+		Presence:    presence.New(log).Routes(),
+		Orchestrate: daemonsRoutes,
+		Metrics:     metricRoutes,
+		AI:          features.Routes(),
+	}.routes()
 	server := &http.Server{
-		Handler:           newHandler(hub, ctlRoutes, vehicles, plan, daemonsRoutes, metricRoutes, pinStore, ui, web, log, features.Routes()),
+		Handler:           newHandler(routes, ui, web, log),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	errs := make(chan error, 2)

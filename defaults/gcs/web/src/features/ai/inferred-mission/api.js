@@ -36,8 +36,9 @@ export const fetchSection = (id, index, signal) => get(`${API}/sessions/${id}/se
 // The detectors a live run on this vehicle's camera can use.
 export const listDetectors = (vehicle, signal) => get(`${API}/detectors`, { vehicle }, signal);
 
-// Every stream the GCS receives; the caller keeps the live video ones.
-export const listStreams = signal => get('/api/streams', undefined, signal);
+// Every stream the GCS receives (see features/video); the caller keeps the
+// live video ones.
+export { fetchStreams as listStreams } from '../../video/api.js';
 
 // Starts a run; data is the new run.
 export async function startRun(body) {

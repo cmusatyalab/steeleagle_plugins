@@ -97,6 +97,17 @@ describe('connectVideo', () => {
         expect(FakePC.instances[0].closed).toBe(true);
     });
 
+    it("rejects with the server's detail when the error is JSON", async () => {
+        const fetchImpl = vi.fn(async () => ({ ok: false, status: 400, text: async () => '{"detail":"invalid offer: x"}\n' }));
+        await expect(connectVideo({ producer: 'p', fetchImpl, PeerConnection: FakePC })).rejects.toThrow(/^invalid offer: x$/);
+        expect(FakePC.instances[0].closed).toBe(true);
+    });
+
+    it('rejects with the status when the error has no body', async () => {
+        const fetchImpl = vi.fn(async () => ({ ok: false, status: 503, text: async () => '' }));
+        await expect(connectVideo({ producer: 'p', fetchImpl, PeerConnection: FakePC })).rejects.toThrow(/^HTTP error! status: 503$/);
+    });
+
     it('waits for ICE gathering to complete', async () => {
         class SlowPC extends FakePC {
             async setLocalDescription(d) { this.localDescription = d; }

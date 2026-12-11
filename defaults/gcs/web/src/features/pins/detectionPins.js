@@ -1,8 +1,7 @@
 // Detection pins: objects engines found, placed on the ground and grouped by
 // the GCS (internal/pins), as /api/pins serves them. Helpers for drawing them
-// on the map and for the Detections settings.
-import { getApiUrl } from './urls.js';
-import { displayName } from './vehicleNames.js';
+// on the map and for the Detections settings; the calls are in api.js.
+import { displayName } from '../../vehicleNames.js';
 
 // A pin starts fading once this fraction of the expiry has passed since its
 // last sighting, down to MIN_OPACITY at expiry.
@@ -64,37 +63,4 @@ export function classCounts(pins) {
 // The pins whose class isn't hidden.
 export function visiblePins(pins, hiddenClasses) {
     return pins.filter((p) => !hiddenClasses.has(p.class));
-}
-
-async function request(method, path, body) {
-    const init = { method };
-    if (body !== undefined) {
-        init.headers = { 'Content-Type': 'application/json' };
-        init.body = JSON.stringify(body);
-    }
-    const response = await fetch(getApiUrl(path), init);
-    let result = null;
-    try {
-        result = await response.json();
-    } catch {
-        // checked below
-    }
-    if (!response.ok) throw new Error(result?.detail ?? `HTTP ${response.status}`);
-    if (result === null) throw new Error('server returned a non-JSON response');
-    return result;
-}
-
-// The pins and the shared settings: {settings, pins}.
-export function fetchPins() {
-    return request('GET', '/api/pins');
-}
-
-// Replaces the shared settings; resolves to them as the server keeps them.
-export function putPinSettings(settings) {
-    return request('PUT', '/api/pins/settings', settings);
-}
-
-// Removes every pin for everyone; resolves to {cleared}.
-export function clearPins() {
-    return request('POST', '/api/pins/clear', {});
 }

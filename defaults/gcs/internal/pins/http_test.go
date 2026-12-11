@@ -3,14 +3,17 @@ package pins
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 )
 
 func serve(store *Store, method, path, contentType, body string) *httptest.ResponseRecorder {
 	mux := http.NewServeMux()
-	Routes(mux, store)
+	httpapi.Mount(mux, store.Routes())
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
@@ -18,6 +21,17 @@ func serve(store *Store, method, path, contentType, body string) *httptest.Respo
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, req)
 	return w
+}
+
+func TestRoutes(t *testing.T) {
+	var patterns []string
+	for _, r := range NewStore().Routes() {
+		patterns = append(patterns, r.Pattern)
+	}
+	want := []string{"GET /api/pins", "PUT /api/pins/settings", "POST /api/pins/clear"}
+	if !slices.Equal(patterns, want) {
+		t.Fatalf("patterns %v, want %v", patterns, want)
+	}
 }
 
 func TestGetPinsEmpty(t *testing.T) {

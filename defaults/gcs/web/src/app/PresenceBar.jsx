@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import useWebSocket, { ReadyState } from 'react-use-websocket';
-import { getWebSocketUrl } from './urls.js';
+import { getWebSocketUrl } from '../urls.js';
 import { groupViewers, viewerLabel } from './presence.js';
 
 export const PRESENCE_BAR_HEIGHT = 28;

@@ -1,5 +1,5 @@
 import { Handle, Position } from '@xyflow/react';
-import { ERROR_COLOR, NODE_COLOR } from './flowView.js';
+import { ERROR_COLOR, NODE_COLOR } from '../../flowView.js';
 import { NODE_WIDTH, formatEstimate, formatRate, formatSeconds, formatShare } from './metricsView.js';
 
 const PERCENT = 100;

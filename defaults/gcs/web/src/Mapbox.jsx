@@ -8,7 +8,7 @@ import { displayName } from './vehicleNames.js'
 import MapUnavailable from './MapUnavailable.jsx'
 import { cameraRay, setpointPath, cameraLabel, setpointLabel, vehicleCameraGeoJSON, vehicleSetpointGeoJSON, vehicleFootprintGeoJSON } from './mapOverlays.js'
 import { hasMapboxToken } from './mapboxToken.js'
-import { classColor, pinOpacity, pinCardHTML } from './detectionPins.js'
+import { classColor, pinOpacity, pinCardHTML } from './features/pins/detectionPins.js'
 import { badgesHTML } from './vehicleState.js'
 
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"testing"
@@ -13,7 +14,7 @@ import (
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/ai"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/ai/aiconfig"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
-	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/pins"
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/metrics"
 	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/rtc"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/rs/zerolog"
@@ -48,10 +49,25 @@ func TestRouteTable(t *testing.T) {
 	}
 	defer features.Close()
 
-	stub := http.NotFoundHandler()
+	stub := http.NotFound
 	rec := httpapi.NewRecorder(http.NewServeMux())
-	registerAPI(rec, hub, testControl(), testVehicles(), testPlan(missions), testDaemons(),
-		newMetricsRoutes(prometheus.NewRegistry(), stub, stub), pins.NewStore(), uiConfig{}, zerolog.Nop(), features.Routes())
+	p := testPages(hub, testVehicles())
+	p.Metrics = metrics.Routes(prometheus.NewRegistry(), stub, stub)
+	p.AI = features.Routes()
+	// Every page run fills must be listed, so routes.txt has all of them
+	pageCount := 0
+	v := reflect.ValueOf(p)
+	for i := range v.NumField() {
+		if v.Field(i).Len() == 0 {
+			t.Fatalf("pages.%s is empty: give it routes here as run does", v.Type().Field(i).Name)
+		}
+		pageCount += v.Field(i).Len()
+	}
+	routes := p.routes()
+	if len(routes) != pageCount {
+		t.Fatalf("pages.routes() lists %d routes, but the pages hold %d: a page is missing from it", len(routes), pageCount)
+	}
+	registerAPI(rec, routes, uiConfig{})
 	got := routeTable(rec.Patterns())
 
 	if *update {

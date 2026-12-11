@@ -6,6 +6,8 @@ import (
 	"errors"
 	"net/http"
 	"time"
+
+	"github.com/cmusatyalab/steeleagle_plugins/gcs/internal/httpapi"
 )
 
 const (
@@ -15,11 +17,23 @@ const (
 	gatherTimeout = 10 * time.Second
 )
 
+// Routes serves browsers' video connections:
+//
+//   - POST /api/webrtc/offer: an [Offer], answered with an [Answer]
+//   - GET /api/streams: the producers the hub has received from, as
+//     [StreamInfo]s
+func (h *Hub) Routes() []httpapi.Route {
+	return []httpapi.Route{
+		{Pattern: "POST /api/webrtc/offer", Handler: h.ServeOffer},
+		{Pattern: "GET /api/streams", Handler: h.ServeStreams},
+	}
+}
+
 // ServeOffer answers an [Offer] that is POSTed as JSON with an [Answer].
 func (h *Hub) ServeOffer(w http.ResponseWriter, r *http.Request) {
 	var offer Offer
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxOfferSize)).Decode(&offer); err != nil {
-		http.Error(w, "invalid offer: "+err.Error(), http.StatusBadRequest)
+		httpapi.Error(w, http.StatusBadRequest, "invalid offer: "+err.Error())
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), gatherTimeout)
@@ -27,13 +41,13 @@ func (h *Hub) ServeOffer(w http.ResponseWriter, r *http.Request) {
 	answer, err := h.Connect(ctx, offer)
 	switch {
 	case errors.Is(err, ErrClosed):
-		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+		httpapi.Error(w, http.StatusServiceUnavailable, err.Error())
 		return
 	case err != nil:
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		httpapi.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	writeJSON(w, answer)
+	httpapi.JSON(w, http.StatusOK, answer)
 }
 
 // ServeStreams lists the producers the hub has received from as JSON
@@ -43,10 +57,5 @@ func (h *Hub) ServeStreams(w http.ResponseWriter, r *http.Request) {
 	if streams == nil {
 		streams = []StreamInfo{}
 	}
-	writeJSON(w, streams)
-}
-
-func writeJSON(w http.ResponseWriter, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(v)
+	httpapi.JSON(w, http.StatusOK, streams)
 }
