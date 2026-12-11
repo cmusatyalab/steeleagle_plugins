@@ -1,0 +1,6 @@
+# Formatting-only commits, skipped by `git blame`.
+# GitHub uses this file automatically; locally run once:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Prettier reformat of the GCS web UI (defaults/gcs/web/src)
+4ad091705e6e15ceaf347cfc2c38ff251f4b4b5f
