@@ -11,8 +11,8 @@
 // Mission Builder tab should be shown.
 import { useState } from 'react';
 import { useToast } from '../../../shared/toast.jsx';
-import { applyUploadEvent, finishUpload, initialUploadState, isUploadFinished } from '../../../missionUpload.js';
-import { toTemplate, validateFlow } from '../../../flowModel.js';
+import { applyUploadEvent, finishUpload, initialUploadState, isUploadFinished } from '../../../shared/missionUpload/missionUpload.js';
+import { toTemplate, validateFlow } from '../../../shared/flows/flowModel.js';
 import { buildMission, compileMission, deployMission, parseDsl, renderDsl } from '../api.js';
 import { missionRequestBody } from './missionGraph.js';
 

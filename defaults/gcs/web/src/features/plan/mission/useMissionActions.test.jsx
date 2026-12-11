@@ -4,8 +4,8 @@ import { createRoot } from 'react-dom/client';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { useMissionActions } from './useMissionActions.js';
 import { compileMission, deployMission, parseDsl } from '../api.js';
-import { initialUploadState } from '../../../missionUpload.js';
-import { emptyFlow } from '../../../flowModel.js';
+import { initialUploadState } from '../../../shared/missionUpload/missionUpload.js';
+import { emptyFlow } from '../../../shared/flows/flowModel.js';
 
 const show = vi.hoisted(() => vi.fn());
 vi.mock('../../../shared/toast.jsx', () => ({ useToast: () => show }));

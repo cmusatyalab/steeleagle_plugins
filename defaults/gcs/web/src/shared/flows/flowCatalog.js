@@ -4,8 +4,8 @@
 // orchestrator, where remote engines run; `unavailable` lists daemons the
 // GCS knows of but couldn't list. Names are full service names
 // ("100.64.0.2.charlie"): vehicleNames.js splits them for display.
-import { get } from './shared/api.js';
-import { daemonOf, displayName, isIP } from './vehicleNames.js';
+import { get } from '../api.js';
+import { daemonOf, displayName, isIP } from '../vehicles/vehicleNames.js';
 
 // Resolves to {daemons, unavailable, error}; never rejects. `error` is the
 // server's reason (no daemon connection, a failed listing) or null.

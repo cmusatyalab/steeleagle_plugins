@@ -6,9 +6,9 @@ import { Panel } from 'primereact/panel';
 import { ButtonGroup } from 'primereact/buttongroup';
 import React from 'react';
 import VehicleGrid from './VehicleGrid.jsx';
-import { toggleVehicleInSquad, recallControlGroup, squadMatchesGroup } from './squadUtils.js';
-import { sortVehiclesForDisplay, vehicleStatus, vehicleStatusColor, vehicleStatusRailFill, isVehicleDisconnected, isVehicleSelectable } from './mapUtils.js';
-import { displayName } from './vehicleNames.js';
+import { toggleVehicleInSquad, recallControlGroup, squadMatchesGroup } from '../../shared/vehicles/squadUtils.js';
+import { sortVehiclesForDisplay, vehicleStatus, vehicleStatusColor, vehicleStatusRailFill, isVehicleDisconnected, isVehicleSelectable } from '../../shared/map/mapUtils.js';
+import { displayName } from '../../shared/vehicles/vehicleNames.js';
 
 const controlGroupDigits = ['1', '2', '3'];
 

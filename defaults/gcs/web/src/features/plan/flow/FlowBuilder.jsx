@@ -3,17 +3,17 @@ import { ReactFlow, ReactFlowProvider, Background, Controls, MiniMap, Panel, app
 import { Button } from 'primereact/button';
 import { InputText } from 'primereact/inputtext';
 import { ConfirmDialog, confirmDialog } from 'primereact/confirmdialog';
-import { createCatalogLoader } from '../../../flowCatalog.js';
+import { createCatalogLoader } from '../../../shared/flows/flowCatalog.js';
 import { defaultFlowLoaded, defaultFlowVehicle, fetchDefaultFlow, markDefaultFlowLoaded } from './defaultFlow.js';
-import { displayName } from '../../../vehicleNames.js';
+import { displayName } from '../../../shared/vehicles/vehicleNames.js';
 import {
     addEdge, addEngine, addEngineProducer, addProducer, availableStreams, canConnect, emptyFlow, fileBaseName,
     importFlowToml, parseFlowJson, removeEdge, removeNode, serializeFlow, toFlowToml, updateEdge, updateNode, validateFlow,
-} from '../../../flowModel.js';
+} from '../../../shared/flows/flowModel.js';
 import {
     ERROR_COLOR, FLOW_DRAG_TYPE, WARNING_COLOR,
     applyFlowEdgeChanges, applyFlowNodeChanges, connectionKind, legendEntries, mergeNodes, toReactFlow,
-} from '../../../flowView.js';
+} from '../../../shared/flows/flowView.js';
 import ProducerNode from './ProducerNode.jsx';
 import EngineNode from './EngineNode.jsx';
 import CallbackEdge from './CallbackEdge.jsx';
@@ -22,7 +22,7 @@ import FlowPanel from './FlowPanel.jsx';
 import CanvasContextMenu from '../CanvasContextMenu.jsx';
 import VehiclePicker from '../VehiclePicker.jsx';
 import { pushButtonState, pushFlow } from './flowPush.js';
-import { flowCanvasThemeVars } from '../../../canvasTheme.js';
+import { flowCanvasThemeVars } from '../../../shared/flows/canvasTheme.js';
 import { useToast } from '../../../shared/toast.jsx';
 import '@xyflow/react/dist/style.css';
 

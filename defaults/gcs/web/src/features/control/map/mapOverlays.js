@@ -2,7 +2,7 @@
 // where its gimbal camera's centre meets the ground, and the line from a
 // vehicle to the position it was sent to (its setpoint). The ground is taken
 // as flat at the takeoff altitude, which current.alt is relative to.
-import { groundDistance, hasTelemetry, isVehicleDisconnected, vehicleStatus } from './mapUtils.js';
+import { groundDistance, hasTelemetry, isVehicleDisconnected, vehicleStatus } from '../../../shared/map/mapUtils.js';
 
 // The farthest along the ground a camera line reaches: a camera near level
 // or pointing up would meet the ground far away or never.

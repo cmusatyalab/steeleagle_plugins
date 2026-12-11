@@ -25,7 +25,7 @@ import { useMissionGraph } from './mission/useMissionGraph.js';
 import { useMissionActions } from './mission/useMissionActions.js';
 import { useDslPreview } from './useDslPreview.js';
 import { useToast } from '../../shared/toast.jsx';
-import { OLD_VERSION_MESSAGE, emptyFlow, parseFlowJson, serializeFlow, templateIfValid } from '../../flowModel.js';
+import { OLD_VERSION_MESSAGE, emptyFlow, parseFlowJson, serializeFlow, templateIfValid } from '../../shared/flows/flowModel.js';
 
 const FLOW_DRAFT_KEY = 'steeleagle-flow-draft';
 

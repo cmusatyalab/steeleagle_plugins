@@ -1,7 +1,7 @@
 // Engine choices for mission fields of engine type (a task or event that
 // names an engine of the flow, e.g. a DetectionEngine). The flow on the Flow
 // Builder tab is the source of truth for which engines exist.
-import { engineLocation, findTemplateEngine } from '../../../flowCatalog.js';
+import { engineLocation, findTemplateEngine } from '../../../shared/flows/flowCatalog.js';
 
 const TYPED_ENGINES = new Set(['Detection', 'Classification', 'Guidance', 'Position', 'Generic']);
 

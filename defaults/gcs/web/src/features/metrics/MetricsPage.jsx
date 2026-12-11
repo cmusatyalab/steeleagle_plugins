@@ -4,8 +4,8 @@ import { Dropdown } from 'primereact/dropdown';
 import { SelectButton } from 'primereact/selectbutton';
 import { Message } from 'primereact/message';
 import MetricsNode from './MetricsNode.jsx';
-import { flowCanvasThemeVars } from '../../canvasTheme.js';
-import { displayName } from '../../vehicleNames.js';
+import { flowCanvasThemeVars } from '../../shared/flows/canvasTheme.js';
+import { displayName } from '../../shared/vehicles/vehicleNames.js';
 import { fetchFlowMetrics } from './api.js';
 import {
     DEFAULT_WINDOW, ESTIMATE_NOTE, POLL_INTERVAL_MS, WINDOWS, formatEstimate, formatSeconds, formatShare, toReactFlow,

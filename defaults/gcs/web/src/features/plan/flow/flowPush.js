@@ -1,8 +1,8 @@
 // The Flow Builder's push of its flow to its vehicle (POST /api/flows/push),
 // to test the flow without deploying a mission.
 import { pushFlowTemplate } from '../api.js';
-import { toTemplate } from '../../../flowModel.js';
-import { displayName } from '../../../vehicleNames.js';
+import { toTemplate } from '../../../shared/flows/flowModel.js';
+import { displayName } from '../../../shared/vehicles/vehicleNames.js';
 
 // The push button's {label, disabled, tooltip} for the flow, given the
 // catalog (null until loaded) and the flow's validation.

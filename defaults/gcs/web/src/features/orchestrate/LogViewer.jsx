@@ -7,7 +7,7 @@ import { fetchEventSource } from '@microsoft/fetch-event-source';
 import { MultiSelect } from 'primereact/multiselect';
 import { Button } from 'primereact/button';
 import { Tag } from 'primereact/tag';
-import { getApiUrl } from '../../urls.js';
+import { apiUrl } from '../../shared/api.js';
 import { LEVELS, initialLogState, toRow, advanceCursors, appendRows, filterRows } from './logState.js';
 
 const INITIAL_TAIL = 200;
@@ -157,7 +157,7 @@ function LogStream({ address, sources, levels }) {
                 try {
                     // tail applies to sources with no cursor; the server lets a
                     // cursor override it, so reconnects resume without repeats.
-                    await fetchEventSource(getApiUrl('/api/daemons/logs/stream'), {
+                    await fetchEventSource(apiUrl('/api/daemons/logs/stream'), {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ address, sources, tail: INITIAL_TAIL, follow: true, after_seq: cursors }),
@@ -278,7 +278,7 @@ function LogViewer({ daemon, initialSources = [] }) {
         let cancelled = false;
         const load = async () => {
             try {
-                const res = await fetch(getApiUrl(`/api/daemons/log-sources?address=${encodeURIComponent(daemon.address)}`));
+                const res = await fetch(apiUrl(`/api/daemons/log-sources?address=${encodeURIComponent(daemon.address)}`));
                 const body = await res.json();
                 if (!cancelled && body.reachable) setAvailable(body.sources);
             } catch {

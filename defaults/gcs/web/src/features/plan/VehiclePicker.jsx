@@ -1,9 +1,9 @@
 import { useMemo } from 'react';
 import { Dropdown } from 'primereact/dropdown';
 import { ConfirmDialog, confirmDialog } from 'primereact/confirmdialog';
-import { vehicleLabel, vehicleOptions } from '../../flowCatalog.js';
-import { displayName } from '../../vehicleNames.js';
-import { setVehicle } from '../../flowModel.js';
+import { vehicleLabel, vehicleOptions } from '../../shared/flows/flowCatalog.js';
+import { displayName } from '../../shared/vehicles/vehicleNames.js';
+import { setVehicle } from '../../shared/flows/flowModel.js';
 
 // The Plan page's vehicle, shown on both the Mission Builder and Flow Builder
 // toolbars. It is the flow's vehicle: the flow's producers stream from it,

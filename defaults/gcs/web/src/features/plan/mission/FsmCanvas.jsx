@@ -3,7 +3,7 @@
 // its schema's defaults; drawing a connection asks for the event
 // (ConnectModal); right-click sets the start state or deletes. Must be inside
 // a ReactFlowProvider.
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useEffectEvent } from 'react';
 import {
     ReactFlow, Background, Controls, MiniMap,
     applyNodeChanges, applyEdgeChanges, addEdge, useReactFlow,
@@ -130,10 +130,12 @@ function FsmCanvas({ nodes, edges, setNodes, setEdges, eventInstances, setEventI
         setContextMenu(null);
     }
 
-    // Sync namedAreas into all node data when features change
-    useEffect(() => {
+    // Sync namedAreas into all node data when features change (an effect
+    // event: namedAreas is derived from features, so it isn't a dependency)
+    const syncNamedAreas = useEffectEvent(() => {
         setNodes(ns => ns.map(n => ({ ...n, data: { ...n.data, namedAreas } })));
-    }, [features]);
+    });
+    useEffect(() => syncNamedAreas(), [features]);
 
     return (
         <div style={{ flex: 1, position: 'relative' }} onClick={() => setContextMenu(null)}>

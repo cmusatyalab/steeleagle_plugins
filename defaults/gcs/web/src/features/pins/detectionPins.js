@@ -1,7 +1,7 @@
 // Detection pins: objects engines found, placed on the ground and grouped by
 // the GCS (internal/pins), as /api/pins serves them. Helpers for drawing them
 // on the map and for the Detections settings; the calls are in api.js.
-import { displayName } from '../../vehicleNames.js';
+import { displayName } from '../../shared/vehicles/vehicleNames.js';
 
 // A pin starts fading once this fraction of the expiry has passed since its
 // last sighting, down to MIN_OPACITY at expiry.

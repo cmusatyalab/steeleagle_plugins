@@ -1,14 +1,14 @@
-import { useState, useRef, useEffect, useMemo } from 'react';
+import { useState, useRef, useEffect, useEffectEvent, useMemo } from 'react';
 import mapboxgl from 'mapbox-gl';
 import MapboxDraw from '@mapbox/mapbox-gl-draw';
 import 'mapbox-gl/dist/mapbox-gl.css';
-import MapUnavailable from '../../../MapUnavailable.jsx';
-import { hasMapboxToken } from '../../../mapboxToken.js';
+import MapUnavailable from '../../../shared/map/MapUnavailable.jsx';
+import { hasMapboxToken, mapboxToken } from '../../../shared/map/mapboxToken.js';
 import '@mapbox/mapbox-gl-draw/dist/mapbox-gl-draw.css';
 import { Button } from 'primereact/button';
 import { Dropdown } from 'primereact/dropdown';
-import { defaultFeatureName, featuresToGeoJson, featuresToKml, parseImportFile, bboxFromFeature } from '../../../mapUtils.js';
-import { STYLE_URLS, STYLE_OPTIONS, applyBasemapConfig, applySatelliteLayerVisibility } from '../../../mapStyles.js';
+import { defaultFeatureName, featuresToGeoJson, featuresToKml, parseImportFile, bboxFromFeature } from '../../../shared/map/mapUtils.js';
+import { STYLE_URLS, STYLE_OPTIONS, applyBasemapConfig, applySatelliteLayerVisibility } from '../../../shared/map/mapStyles.js';
 import FeatureList from './FeatureList.jsx';
 import { useToast } from '../../../shared/toast.jsx';
 
@@ -96,7 +96,11 @@ function MapDrawMap({ features, setFeatures }) {
         try { return JSON.parse(features).features ?? []; } catch { return []; }
     }, [features]);
 
+    // Stores what's drawn; an effect event, so the map's draw listeners,
+    // added once, always use the current setFeatures
+    const saveFeatures = useEffectEvent(() => setFeatures(JSON.stringify(draw.current.getAll())));
     useEffect(() => {
+        mapboxgl.accessToken = mapboxToken();
         mapRef.current = new mapboxgl.Map({
             container: mapContainerRef.current,
             style: 'mapbox://styles/mapbox/standard',
@@ -141,12 +145,12 @@ function MapDrawMap({ features, setFeatures }) {
             }
             draw.current.add(temp);
             draw.current.delete(e.features[0].id);
-            setFeatures(JSON.stringify(draw.current.getAll()));
+            saveFeatures();
         }
 
         function deleteFeature(e) {
             draw.current.delete(e.features[0].id);
-            setFeatures(JSON.stringify(draw.current.getAll()));
+            saveFeatures();
             setSelectedFeatureId(null);
         }
 

@@ -4,7 +4,7 @@
 // fail on others, so the message says which: success only when every
 // vehicle succeeded; otherwise an error listing each failed vehicle with its
 // reason and, if any succeeded, those too.
-import { displayName } from '../../vehicleNames.js';
+import { displayName } from '../../shared/vehicles/vehicleNames.js';
 
 export function resultMessage(label, { data, error }) {
     if (error) return { severity: 'error', summary: `${label} failed`, detail: error };

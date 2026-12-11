@@ -15,7 +15,7 @@ import {
     setCurrentDraft,
 } from './sessionLogic.js';
 import { ASSISTANT_NAME } from '../data/constants.js';
-import { getApiUrl } from '../../../../urls.js';
+import { apiUrl } from '../../../../shared/api.js';
 
 class ChatAbortError extends Error {
     constructor() {
@@ -136,7 +136,7 @@ export function useChatSessions(getPlanningContext) {
                 }
             };
 
-            fetchEventSource(getApiUrl('/api/chat'), {
+            fetchEventSource(apiUrl('/api/chat'), {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',

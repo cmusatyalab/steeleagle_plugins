@@ -22,10 +22,10 @@ import GameControls from '../features/control/GameControls.jsx'
 import ControlSettings from '../features/control/ControlSettings.jsx';
 import { useManualControl } from '../features/control/useManualControl.js';
 import { useControlSettings } from '../features/control/useControlSettings.js';
-import MissionUploadProgress from '../MissionUploadProgress.jsx';
-import VehicleSidebar, { VEHICLE_SIDEBAR_COLLAPSED_WIDTH, VEHICLE_SIDEBAR_EXPANDED_WIDTH } from '../VehicleSidebar.jsx';
+import MissionUploadProgress from '../shared/missionUpload/MissionUploadProgress.jsx';
+import VehicleSidebar, { VEHICLE_SIDEBAR_COLLAPSED_WIDTH, VEHICLE_SIDEBAR_EXPANDED_WIDTH } from './sidebar/VehicleSidebar.jsx';
 import PresenceBar, { PRESENCE_BAR_HEIGHT } from './PresenceBar.jsx';
-import { hasMapboxToken, MISSING_TOKEN_DETAIL } from '../mapboxToken.js';
+import { hasMapboxToken, MISSING_TOKEN_DETAIL } from '../shared/map/mapboxToken.js';
 import { useToast } from '../shared/toast.jsx';
 import { PAGES, DEFAULT_PAGE } from './pages.jsx';
 import PageHost from './PageHost.jsx';

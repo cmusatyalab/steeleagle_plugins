@@ -6,7 +6,7 @@
 // Nodes carry their type's schema and an onOpenPanel callback in data; the
 // draft and the undo snapshots drop both, and hydrateNodes puts them back.
 // schema is the action/event schema FsmPalette loaded.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { loadMissionDraft, saveMissionDraft, highestNodeNumber } from './missionDraft.js';
 import { bfsLayout, edgeAppearance } from './layout.js';
 
@@ -126,8 +126,10 @@ export function useMissionGraph(schema) {
     // Debounced, since dragging a node changes it every frame; pagehide
     // flushes whatever the debounce hasn't written yet.
     const missionDraftRef = useRef(null);
+    // An effect event: the draft is the graph the deps below describe
+    const draftSnapshot = useEffectEvent(() => snapshotCurrent());
     useEffect(() => {
-        missionDraftRef.current = { ...snapshotCurrent(), features };
+        missionDraftRef.current = { ...draftSnapshot(), features };
         const timer = setTimeout(() => saveMissionDraft(missionDraftRef.current), 500);
         return () => clearTimeout(timer);
     }, [nodes, edges, eventInstances, startNodeId, features]);

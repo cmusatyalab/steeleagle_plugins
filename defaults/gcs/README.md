@@ -4,6 +4,8 @@ The ground control station: a Go server and web UI. It runs as an engine plugin
 under `eagled`, receives frames and telemetry from dataflows, streams them to
 browsers over WebRTC, and controls vehicles through the daemon.
 
+To add a page or the routes behind it, see [DEVELOPING.md](DEVELOPING.md).
+
 ## Running under eagled
 
 Add the GCS as an engine service in the daemon's config. It needs `auth = "admin"`

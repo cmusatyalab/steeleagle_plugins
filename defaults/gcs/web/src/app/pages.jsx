@@ -3,7 +3,7 @@
 // To add a page:
 //   1. Put its code in features/<name>/: the page component, an api.js for
 //      its routes (see features/orchestrate/api.js), and its tests.
-//   2. Add an entry below:
+//   2. Import its page component with React.lazy below, and add an entry:
 //        id      a stable name
 //        label   the menu text; icon a PrimeIcons class
 //        mount   'always', 'lazy' or 'shown' (see PageHost.jsx). Prefer
@@ -15,10 +15,13 @@
 //                page in view, for pages that pause their work while hidden.
 //   3. Show outcomes with useToast() (shared/toast.jsx).
 import React from 'react';
-import ControlPage from '../features/control/ControlPage.jsx';
-import OrchestrationPage from '../features/orchestrate/OrchestrationPage.jsx';
-import MetricsPage from '../features/metrics/MetricsPage.jsx';
-import PlanPage from '../features/plan/PlanPage.jsx';
+
+// Each page's code loads when the page first mounts (see PageHost.jsx), so
+// the first load doesn't wait for the map or flow libraries
+const ControlPage = React.lazy(() => import('../features/control/ControlPage.jsx'));
+const OrchestrationPage = React.lazy(() => import('../features/orchestrate/OrchestrationPage.jsx'));
+const MetricsPage = React.lazy(() => import('../features/metrics/MetricsPage.jsx'));
+const PlanPage = React.lazy(() => import('../features/plan/PlanPage.jsx'));
 
 export const DEFAULT_PAGE = 'orchestrate';
 

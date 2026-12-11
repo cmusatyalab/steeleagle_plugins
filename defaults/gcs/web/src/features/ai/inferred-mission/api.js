@@ -4,13 +4,10 @@
 // Two kinds stay off shared/api: the video upload, an XMLHttpRequest because
 // fetch can't report upload progress, and the run events, an EventSource the
 // page opens on runEventsUrl. Media, frames and downloads are plain URLs.
-import { request } from '../../../shared/api.js';
-import { getApiUrl } from '../../../urls.js';
+import { apiUrl, request, result } from '../../../shared/api.js';
 
 const API = '/api/inferred-mission';
 
-// A call's { data, error, aborted }, with no data when it failed.
-const result = ({ data, error, aborted }) => ({ data: error || aborted ? null : data, error, aborted: !!aborted });
 // The data of a call's result, or a throw with the reason it failed, for
 // actions run through useInferredMission's task().
 export function must({ data, error }) {
@@ -57,9 +54,9 @@ export async function updateRun(id, changes) {
     return result(await request('PATCH', `${API}/sessions/${id}`, { body: changes }));
 }
 
-export const runEventsUrl = id => getApiUrl(`${API}/sessions/${id}/events`);
-export const sectionUrl = (id, index) => getApiUrl(`${API}/sessions/${id}/sections/${index}`);
-export const videoMediaUrl = videoId => getApiUrl(`${API}/videos/${videoId}/media`);
+export const runEventsUrl = id => apiUrl(`${API}/sessions/${id}/events`);
+export const sectionUrl = (id, index) => apiUrl(`${API}/sessions/${id}/sections/${index}`);
+export const videoMediaUrl = videoId => apiUrl(`${API}/videos/${videoId}/media`);
 
 // Uploads an MP4, calling onProgress with the percent sent. Resolves to the
 // stored video ({id, name, duration, …}); rejects with an Error saying why.
@@ -68,7 +65,7 @@ export function uploadVideo(file, onProgress) {
         const form = new FormData();
         form.append('file', file);
         const xhr = new XMLHttpRequest();
-        xhr.open('POST', getApiUrl(`${API}/videos`));
+        xhr.open('POST', apiUrl(`${API}/videos`));
         xhr.upload.onprogress = event => {
             if (event.lengthComputable) onProgress(Math.round(100 * event.loaded / event.total));
         };

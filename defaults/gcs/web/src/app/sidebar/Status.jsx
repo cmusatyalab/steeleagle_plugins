@@ -1,12 +1,12 @@
 import React from "react";
 import { Card } from 'primereact/card';
 import { Badge } from 'primereact/badge';
-import { vehicleBadges } from './vehicleState.js';
+import { vehicleBadges } from '../../shared/vehicles/vehicleState.js';
 import { ProgressBar } from 'primereact/progressbar';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faSatellite } from '@fortawesome/free-solid-svg-icons';
-import { vehicleSpeed, hasTelemetry, isVehicleDisconnected, isVehicleSelectable, vehicleStatus, vehicleStatusColor, bearingToCardinal } from './mapUtils.js';
-import { displayName } from './vehicleNames.js';
+import { vehicleSpeed, hasTelemetry, isVehicleDisconnected, isVehicleSelectable, vehicleStatus, vehicleStatusColor, bearingToCardinal } from '../../shared/map/mapUtils.js';
+import { displayName } from '../../shared/vehicles/vehicleNames.js';
 
 const cardPassthrough = {
     body: { style: { padding: '0.4rem 0.75rem' } },

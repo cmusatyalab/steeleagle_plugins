@@ -5,9 +5,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { get } from '../shared/api.js';
 import { useToast } from '../shared/toast.jsx';
-import { alertEvents } from '../vehicleState.js';
-import { hasTelemetry } from '../mapUtils.js';
-import { displayName } from '../vehicleNames.js';
+import { alertEvents } from '../shared/vehicles/vehicleState.js';
+import { hasTelemetry } from '../shared/map/mapUtils.js';
+import { displayName } from '../shared/vehicles/vehicleNames.js';
 
 const POLL_MS = 500;
 // How long a yellow alert toast stays; red ones stay until dismissed.

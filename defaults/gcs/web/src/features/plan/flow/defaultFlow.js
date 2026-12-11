@@ -4,7 +4,7 @@
 // is loaded once, replacing the Flow Builder's flow, so edits to it are kept
 // until the file changes.
 import { fetchDefaultFlow as getDefaultFlow } from '../api.js';
-import { displayName } from '../../../vehicleNames.js';
+import { displayName } from '../../../shared/vehicles/vehicleNames.js';
 
 const VERSION_KEY = 'steeleagle-flow-default-version';
 

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Dropdown } from 'primereact/dropdown';
 import { useVehicleVideo } from './useVehicleVideo.js';
-import { createCatalogLoader } from '../../flowCatalog.js';
-import { RESULT_TTL_MS, detectionBoxes, resultEngineOptions } from '../../resultView.js';
+import { createCatalogLoader } from '../../shared/flows/flowCatalog.js';
+import { RESULT_TTL_MS, detectionBoxes, resultEngineOptions } from './resultView.js';
 
 const fill = { position: 'absolute', inset: 0, width: '100%', height: '100%' };
 

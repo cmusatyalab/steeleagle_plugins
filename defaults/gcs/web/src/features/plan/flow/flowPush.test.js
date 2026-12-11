@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { catalogFixture, flowB, HARPY } from '../../../flowFixtures.js';
-import { emptyFlow, toTemplate, validateFlow } from '../../../flowModel.js';
+import { catalogFixture, flowB, HARPY } from '../../../shared/flows/flowFixtures.js';
+import { emptyFlow, toTemplate, validateFlow } from '../../../shared/flows/flowModel.js';
 import { pushButtonState, pushFlow } from './flowPush.js';
 
 afterEach(() => {

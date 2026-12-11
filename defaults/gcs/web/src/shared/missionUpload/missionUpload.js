@@ -1,4 +1,4 @@
-import { bytePercent, byteProgressLabel } from './shared/byteProgress.js';
+import { bytePercent, byteProgressLabel } from '../byteProgress.js';
 
 // Client side of the mission upload/deploy NDJSON streams -- see
 // docs/superpowers/specs/2026-09-28-mission-upload-streaming-design.md.

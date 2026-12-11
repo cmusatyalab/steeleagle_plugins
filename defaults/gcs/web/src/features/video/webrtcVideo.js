@@ -1,4 +1,4 @@
-import { getApiUrl } from '../../urls.js';
+import { apiUrl } from '../../shared/api.js';
 
 export const RECONNECT_DELAY_MS = 2000;
 const TRACK_TIMEOUT_MS = 10000;
@@ -99,7 +99,7 @@ export async function connectVideo({ producer, fetchImpl = fetch, PeerConnection
     const dc = pc.createDataChannel('gcs');
     await guard(pc.setLocalDescription(await guard(pc.createOffer())));
     await guard(waitForIceComplete(pc));
-    const res = await guard(fetchImpl(getApiUrl('/api/webrtc/offer'), {
+    const res = await guard(fetchImpl(apiUrl('/api/webrtc/offer'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ sdp: pc.localDescription.sdp, video: [producer] }),

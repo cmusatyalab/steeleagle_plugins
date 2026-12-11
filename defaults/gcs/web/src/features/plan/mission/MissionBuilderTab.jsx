@@ -17,7 +17,7 @@ import TaskNodePanel from './TaskNodePanel.jsx';
 import EdgePanel from './EdgePanel.jsx';
 import DeployDialog from './DeployDialog.jsx';
 import VehiclePicker from '../VehiclePicker.jsx';
-import { canvasThemeVars } from '../../../canvasTheme.js';
+import { canvasThemeVars } from '../../../shared/flows/canvasTheme.js';
 import { engineChoices } from '../flow/flowEngines.js';
 import { runValidation } from './validation.js';
 import { getNamedAreas } from './layout.js';

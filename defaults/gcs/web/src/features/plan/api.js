@@ -7,7 +7,7 @@
 // TOML import are flowCatalog.js's and flowModel.js's, since other pages use
 // them too.
 import { get, post, postBlob, request } from '../../shared/api.js';
-import { streamUpload } from '../../missionUpload.js';
+import { streamUpload } from '../../shared/missionUpload/missionUpload.js';
 
 // A call's { data, error }, with no data when it failed.
 const result = ({ data, error }) => ({ data: error ? null : data, error });

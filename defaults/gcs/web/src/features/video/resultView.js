@@ -1,8 +1,8 @@
 // What the video panel shows of engines' results: which engines can be picked,
 // and how their results are drawn. Results come from the GCS's data channel as
 // protobuf JSON (rtc.DataMessage), so fields are lowerCamelCase.
-import { orchestrator, shortType } from './flowCatalog.js';
-import { displayName } from './vehicleNames.js';
+import { orchestrator, shortType } from '../../shared/flows/flowCatalog.js';
+import { displayName } from '../../shared/vehicles/vehicleNames.js';
 
 // The result types the panel can show; a GenericResult has no known shape.
 export const DISPLAYABLE_RESULTS = ['DetectionResult', 'ClassificationResult', 'GuidanceResult', 'PositionResult'];

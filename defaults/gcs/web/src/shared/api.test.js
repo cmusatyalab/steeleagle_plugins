@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { get, post, postBlob, put, request, wsUrl } from './api.js';
+import { apiUrl, get, post, postBlob, put, request, result, wsUrl } from './api.js';
 
 afterEach(() => {
     vi.unstubAllGlobals();
@@ -95,5 +95,26 @@ describe('wsUrl', () => {
         expect(wsUrl('/ws/x')).toBe('wss://gcs:8000/ws/x');
         vi.stubGlobal('window', { location: { protocol: 'http:', host: 'gcs:8000' } });
         expect(wsUrl('/ws/x')).toBe('ws://gcs:8000/ws/x');
+    });
+});
+
+describe('apiUrl', () => {
+    it('is the absolute URL of a route on the host that served the page', () => {
+        vi.stubGlobal('window', { location: { protocol: 'https:', host: 'gcs:8000' } });
+        expect(apiUrl('/api/x')).toBe('https://gcs:8000/api/x');
+        vi.stubGlobal('window', { location: { protocol: 'http:', host: '10.0.0.1' } });
+        expect(apiUrl('/api/x?a=1')).toBe('http://10.0.0.1/api/x?a=1');
+    });
+});
+
+describe('result', () => {
+    it('drops the data of a failed call', () => {
+        expect(result({ data: 1, error: 'e' })).toEqual({ data: null, error: 'e', aborted: false });
+    });
+    it('drops the data of an aborted call', () => {
+        expect(result({ data: 1, error: null, aborted: true })).toEqual({ data: null, error: null, aborted: true });
+    });
+    it('keeps the data of a call that succeeded', () => {
+        expect(result({ ok: true, status: 200, data: 1, error: null })).toEqual({ data: 1, error: null, aborted: false });
     });
 });

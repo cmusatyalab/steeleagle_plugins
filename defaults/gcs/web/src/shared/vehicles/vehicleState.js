@@ -1,7 +1,7 @@
 // What a vehicle is doing, for its badges on the map and status card, and
 // the alerts it raises, for toasts. Read from /api/remote/vehicles: auto,
 // mode, motion and alerts (see fleet.VehicleJSON).
-import { hasTelemetry } from './mapUtils.js';
+import { hasTelemetry } from '../map/mapUtils.js';
 
 // The modes worth a badge, by the driver's mode name. TAKEOFF, LAND and RTH
 // only while the vehicle is in transit: drivers such as the Anafi's keep

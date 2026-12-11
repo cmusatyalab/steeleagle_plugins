@@ -4,12 +4,10 @@
 // Chat's replies (chat/hooks/useChatSessions.js) and Inferred Mission's run
 // events stream, so they use fetchEventSource and EventSource instead;
 // Inferred Mission's other calls are in inferred-mission/api.js.
-import { request } from '../../shared/api.js';
+import { request, result } from '../../shared/api.js';
 
 const CREDENTIALS = '/api/ai/credentials';
 
-// A call's { data, error, aborted }, with no data when it failed.
-const result = ({ data, error, aborted }) => ({ data: error || aborted ? null : data, error, aborted: !!aborted });
 
 // The chat model in use and whether its provider has a key.
 export async function fetchChatStatus(signal) {

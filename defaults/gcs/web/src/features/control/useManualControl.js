@@ -15,7 +15,7 @@
 // the Control page releases held keys, but not the sticks.
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useToast } from '../../shared/toast.jsx';
-import { assignControlGroup, recallControlGroup } from '../../squadUtils.js';
+import { assignControlGroup, recallControlGroup } from '../../shared/vehicles/squadUtils.js';
 import { sendCommand, sendGimbal, sendJoystick } from './api.js';
 import { resultMessage } from './results.js';
 import { keyActions, gamepadActions } from './controlKeys.js';

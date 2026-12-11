@@ -1,15 +1,15 @@
-import { useRef, useEffect } from 'react'
+import { useRef, useEffect, useEffectEvent } from 'react'
 import mapboxgl from 'mapbox-gl'
 import 'mapbox-gl/dist/mapbox-gl.css';
-import { vehicleColor, vehicleTracksGeoJSON, vehicleTrackLabelsGeoJSON, TRACK_ELEVATION_SAMPLES, isVehicleDisconnected, isVehicleSelectable, vehicleStatus, vehicleStatusMapColor, vehicleStatusTextColor } from './mapUtils.js'
-import { vehicleControlGroupDigits } from './squadUtils.js'
-import { STYLE_URLS, applyBasemapConfig, applySatelliteLayerVisibility } from './mapStyles.js'
-import { displayName } from './vehicleNames.js'
-import MapUnavailable from './MapUnavailable.jsx'
+import { vehicleColor, vehicleTracksGeoJSON, vehicleTrackLabelsGeoJSON, TRACK_ELEVATION_SAMPLES, isVehicleDisconnected, isVehicleSelectable, vehicleStatus, vehicleStatusMapColor, vehicleStatusTextColor } from '../../../shared/map/mapUtils.js'
+import { vehicleControlGroupDigits } from '../../../shared/vehicles/squadUtils.js'
+import { STYLE_URLS, applyBasemapConfig, applySatelliteLayerVisibility } from '../../../shared/map/mapStyles.js'
+import { displayName } from '../../../shared/vehicles/vehicleNames.js'
+import MapUnavailable from '../../../shared/map/MapUnavailable.jsx'
 import { cameraRay, setpointPath, cameraLabel, setpointLabel, vehicleCameraGeoJSON, vehicleSetpointGeoJSON, vehicleFootprintGeoJSON } from './mapOverlays.js'
-import { hasMapboxToken } from './mapboxToken.js'
-import { classColor, pinOpacity, pinCardHTML } from './features/pins/detectionPins.js'
-import { badgesHTML } from './vehicleState.js'
+import { hasMapboxToken, mapboxToken } from '../../../shared/map/mapboxToken.js'
+import { classColor, pinOpacity, pinCardHTML } from '../../pins/detectionPins.js'
+import { badgesHTML } from '../../../shared/vehicles/vehicleState.js'
 
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -292,6 +292,7 @@ function MapboxMap({ selectedVehicle, vehicles, mapPanelSize, tracking, detected
   const setpointLinesRef = useRef(NO_FEATURES);
   const footprintsRef = useRef(NO_FEATURES);
   useEffect(() => {
+    mapboxgl.accessToken = mapboxToken();
     mapRef.current = new mapboxgl.Map({
       container: mapContainerRef.current,
       style: 'mapbox://styles/mapbox/standard',
@@ -373,7 +374,9 @@ function MapboxMap({ selectedVehicle, vehicles, mapPanelSize, tracking, detected
   }, [mapPanelSize]);
 
 
-  useEffect(() => {
+  // Redraws the vehicle and detection markers. An effect event, so it reads
+  // the current selection and tracking without redrawing when only those change
+  const drawMarkers = useEffectEvent(() => {
 
     markerRefs.current.forEach(marker => marker.remove());
     markerRefs.current = [];
@@ -473,7 +476,8 @@ function MapboxMap({ selectedVehicle, vehicles, mapPanelSize, tracking, detected
       });
     }
 
-  }, [vehicles, detectedObjects, squadList, controlGroups]);
+  });
+  useEffect(() => drawMarkers(), [vehicles, detectedObjects, squadList, controlGroups]);
 
   // Detection pins: tags on the ground, with a card on hover. Kept apart from
   // the vehicle markers so they aren't rebuilt on every vehicle update.
@@ -516,7 +520,9 @@ function MapboxMap({ selectedVehicle, vehicles, mapPanelSize, tracking, detected
     };
   }, []);
 
-  useEffect(() => {
+  // Flies to the selected vehicle when the selection changes; an effect event,
+  // so a vehicle moving doesn't fly the map again
+  const flyToSelected = useEffectEvent(() => {
     let v = vehicles.find(v => v.name === selectedVehicle);
     if (v) {
       mapRef.current.flyTo({
@@ -525,9 +531,8 @@ function MapboxMap({ selectedVehicle, vehicles, mapPanelSize, tracking, detected
         essential: true, // this animation is considered essential with respect to prefers-reduced-motion
       });
     }
-
-
-  }, [selectedVehicle]);
+  });
+  useEffect(() => flyToSelected(), [selectedVehicle]);
 
   return (
     <div id='map-container' ref={mapContainerRef} style={{ width: '100%', height: mapHeight || '20rem' }} />

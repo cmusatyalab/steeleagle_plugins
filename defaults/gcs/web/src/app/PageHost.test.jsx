@@ -64,3 +64,33 @@ describe('PageHost', () => {
         expect(el('a').textContent).toBe('a:7:false');
     });
 });
+
+describe('PageHost with pages whose code loads on demand', () => {
+    function lazyPage(id, mount) {
+        let load;
+        const Page = React.lazy(() => new Promise(resolve => { load = () => resolve({ default: Counter }); }));
+        function Counter() {
+            const [n, setN] = React.useState(0);
+            return <button data-page={id} onClick={() => setN(n + 1)}>{`${id}:${n}`}</button>;
+        }
+        return { page: { id, label: id, icon: '', mount, render: () => <Page /> }, load: () => act(async () => load()) };
+    }
+
+    it('shows Loading… until the page\'s code arrives, then the page, which keeps its state', async () => {
+        const lazy = lazyPage('m', 'always');
+        const others = [lazy.page, page('home', 'always')];
+        root = null;
+        container = document.createElement('div');
+        document.body.appendChild(container);
+        root = createRoot(container);
+        const show2 = selected => act(async () => root.render(<PageHost pages={others} selected={selected} ctx={{ n: 1 }} />));
+        await show2('m');
+        expect(container.textContent).toContain('Loading…');
+        await lazy.load();
+        expect(el('m').textContent).toBe('m:0');
+        await act(async () => el('m').click());
+        await show2('home');
+        await show2('m');
+        expect(el('m').textContent).toBe('m:1');
+    });
+});

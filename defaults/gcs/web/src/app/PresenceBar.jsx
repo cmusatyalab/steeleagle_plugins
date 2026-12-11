@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import useWebSocket, { ReadyState } from 'react-use-websocket';
-import { getWebSocketUrl } from '../urls.js';
 import { groupViewers, viewerLabel } from './presence.js';
+import { wsUrl } from '../shared/api.js';
 
 export const PRESENCE_BAR_HEIGHT = 28;
 
@@ -9,7 +9,7 @@ export const PRESENCE_BAR_HEIGHT = 28;
 // the GCS open. The websocket itself is the presence signal: the backend
 // counts this tab as a viewer for exactly as long as the socket is open.
 function PresenceBar({ left }) {
-    const { lastJsonMessage, readyState } = useWebSocket(getWebSocketUrl('/ws/presence'), {
+    const { lastJsonMessage, readyState } = useWebSocket(wsUrl('/ws/presence'), {
         share: false,
         shouldReconnect: () => true,
     });

@@ -92,6 +92,18 @@ export const get = (path, query) => request('GET', path, { query });
 export const post = (path, body) => request('POST', path, { body });
 export const put = (path, body) => request('PUT', path, { body });
 
+// The absolute URL of a route on the host that served the page, for what
+// can't take a relative path: EventSource, XHR uploads, media and links.
+export function apiUrl(path) {
+    return `${window.location.protocol}//${window.location.host}${path}`;
+}
+
+// A call's { data, error, aborted }, with no data when it failed or was
+// aborted, for api.js functions that pass a request's answer on.
+export function result({ data, error, aborted }) {
+    return { data: error || aborted ? null : data, error, aborted: !!aborted };
+}
+
 // The URL of a websocket route on the host that served the page.
 export function wsUrl(path) {
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';

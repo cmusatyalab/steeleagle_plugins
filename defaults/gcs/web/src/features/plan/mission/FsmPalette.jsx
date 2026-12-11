@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { fetchSchema } from '../api.js';
 
 const TYPE_ICONS = {
@@ -19,6 +19,9 @@ function FsmPalette({ vehicle, onSchemaLoaded }) {
     const loading = loaded.vehicle !== vehicle;
     const { schema, error } = loaded;
 
+    // An effect event: the schema is loaded again for a new vehicle, not for a
+    // new callback
+    const schemaLoaded = useEffectEvent(schema => onSchemaLoaded(schema));
     useEffect(() => {
         const controller = new AbortController();
         fetchSchema(vehicle, controller.signal).then(({ data, error, aborted }) => {
@@ -28,7 +31,7 @@ function FsmPalette({ vehicle, onSchemaLoaded }) {
                 return;
             }
             setLoaded({ vehicle, schema: data, error: null });
-            onSchemaLoaded(data);
+            schemaLoaded(data);
         });
         return () => controller.abort();
     }, [vehicle]);

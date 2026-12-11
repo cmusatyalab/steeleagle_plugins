@@ -8,7 +8,7 @@ import { Button } from 'primereact/button';
 import { Dialog } from 'primereact/dialog';
 import { InputText } from 'primereact/inputtext';
 import { MultiSelect } from 'primereact/multiselect';
-import { validMissionName } from '../../../missionUpload.js';
+import { validMissionName } from '../../../shared/missionUpload/missionUpload.js';
 
 function DeployDialog({ visible, onHide, targets, setTargets, name, setName, vehicles, flow, onDeploy }) {
     const nameError = validMissionName(name);

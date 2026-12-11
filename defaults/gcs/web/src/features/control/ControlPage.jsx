@@ -9,18 +9,18 @@ import { MultiSelect } from 'primereact/multiselect';
 import { Dialog } from 'primereact/dialog';
 import { InputText } from 'primereact/inputtext';
 import React from 'react';
-import { getApiUrl } from '../../urls.js';
-import Mapbox from '../../Mapbox.jsx';
-import { toggleVehicleInSquad } from '../../squadUtils.js';
-import { STYLE_OPTIONS } from '../../mapStyles.js';
-import { streamUpload, initialUploadState, applyUploadEvent, isUploadFinished, finishUpload, validMissionName, defaultMissionName } from '../../missionUpload.js';
-import { displayName } from '../../vehicleNames.js';
+import Mapbox from './map/Mapbox.jsx';
+import { toggleVehicleInSquad } from '../../shared/vehicles/squadUtils.js';
+import { STYLE_OPTIONS } from '../../shared/map/mapStyles.js';
+import { streamUpload, initialUploadState, applyUploadEvent, isUploadFinished, finishUpload, validMissionName, defaultMissionName } from '../../shared/missionUpload/missionUpload.js';
+import { displayName } from '../../shared/vehicles/vehicleNames.js';
 import VehicleVideoPanel from '../video/VehicleVideoPanel.jsx';
 import { classCounts, visiblePins } from '../pins/detectionPins.js';
 import { fetchPins } from '../pins/api.js';
 import { useToast } from '../../shared/toast.jsx';
 import { startMission } from './api.js';
 import { resultMessage } from './results.js';
+import { apiUrl } from '../../shared/api.js';
 
 const vehicleOptionTemplate = (name) => (name ? <span title={name}>{displayName(name)}</span> : null);
 const vehicleValueTemplate = (name, props) => (name ? <span title={name}>{displayName(name)}</span> : props.placeholder);
@@ -125,7 +125,7 @@ function ControlPage({ vehicles, selectedVehicle, setSelectedVehicle, resultsEng
     for (const vehicle of targets) form.append('vehicles', vehicle);
     setUploadState(initialUploadState(targets));
     try {
-      await streamUpload(getApiUrl('/api/upload'), { method: 'POST', body: form },
+      await streamUpload(apiUrl('/api/upload'), { method: 'POST', body: form },
         (ev) => setUploadState(s => applyUploadEvent(s, ev)));
       setUploadState(s => finishUpload(s));
       event.options.clear();

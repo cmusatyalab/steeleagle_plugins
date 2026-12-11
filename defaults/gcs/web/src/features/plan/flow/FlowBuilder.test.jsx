@@ -3,7 +3,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import FlowBuilder from './FlowBuilder.jsx';
-import { emptyFlow } from '../../../flowModel.js';
+import { emptyFlow } from '../../../shared/flows/flowModel.js';
 
 const show = vi.hoisted(() => vi.fn());
 vi.mock('../../../shared/toast.jsx', () => ({ useToast: () => show }));

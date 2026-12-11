@@ -4,7 +4,20 @@
 //   lazy    mounted on its first visit, then kept like always
 //   shown   mounted only while shown, so it stops its work (video, polling)
 //           when left; state it must keep lives in App (see pages.jsx)
-import React, { useState } from 'react';
+//
+// A page's code loads on demand (pages.jsx imports each with React.lazy), so
+// each is rendered in a Suspense that shows PageLoading until it arrives.
+import React, { Suspense, useState } from 'react';
+import { ProgressSpinner } from 'primereact/progressspinner';
+
+function PageLoading() {
+    return (
+        <div className="flex align-items-center justify-content-center gap-2 p-5">
+            <ProgressSpinner style={{ width: '2rem', height: '2rem' }} />
+            <span>Loading…</span>
+        </div>
+    );
+}
 
 function PageHost({ pages, selected, ctx }) {
     const [visited, setVisited] = useState(() => new Set([selected]));
@@ -15,12 +28,12 @@ function PageHost({ pages, selected, ctx }) {
     return pages.map((page) => {
         const shown = page.id === selected;
         if (page.mount === 'shown') {
-            return shown ? <React.Fragment key={page.id}>{page.render(ctx, { shown })}</React.Fragment> : null;
+            return shown ? <Suspense key={page.id} fallback={<PageLoading />}>{page.render(ctx, { shown })}</Suspense> : null;
         }
         if (page.mount === 'lazy' && !visited.has(page.id) && !shown) return null;
         return (
             <div key={page.id} style={{ display: shown ? '' : 'none' }}>
-                {page.render(ctx, { shown })}
+                <Suspense fallback={<PageLoading />}>{page.render(ctx, { shown })}</Suspense>
             </div>
         );
     });

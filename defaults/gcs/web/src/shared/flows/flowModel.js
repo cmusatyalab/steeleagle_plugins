@@ -16,8 +16,8 @@ import {
     engineLocation, findDaemon, findTemplateEngine, findVehicle, hostLabel, isEngineProducer, orchestrator, resolveNode,
     serviceName, shortType, splitTemplateName, templateName,
 } from './flowCatalog.js';
-import { post } from './shared/api.js';
-import { daemonOf, displayName } from './vehicleNames.js';
+import { post } from '../api.js';
+import { daemonOf, displayName } from '../vehicles/vehicleNames.js';
 
 export const SCHEMA_VERSION = 3;
 export const OLD_VERSION_MESSAGE = "This flow was saved by an older Flow Builder and can't be loaded; rebuild it or load its TOML export";

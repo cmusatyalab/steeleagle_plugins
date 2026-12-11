@@ -3,8 +3,8 @@ import { Sidebar } from 'primereact/sidebar';
 import { Dropdown } from 'primereact/dropdown';
 import { InputNumber } from 'primereact/inputnumber';
 import { InputText } from 'primereact/inputtext';
-import { daemonLabel, isEngineProducer, resolveHost, resolveNode, shortType, splitTemplateName } from '../../../flowCatalog.js';
-import { forwardedTypes, nodeById, nodeLabel } from '../../../flowModel.js';
+import { daemonLabel, isEngineProducer, resolveHost, resolveNode, shortType, splitTemplateName } from '../../../shared/flows/flowCatalog.js';
+import { forwardedTypes, nodeById, nodeLabel } from '../../../shared/flows/flowModel.js';
 
 function Row({ label, children }) {
     return (

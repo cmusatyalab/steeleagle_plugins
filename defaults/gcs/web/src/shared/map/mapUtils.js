@@ -1,4 +1,4 @@
-import { displayName } from './vehicleNames.js';
+import { displayName } from '../vehicles/vehicleNames.js';
 import tokml from 'tokml';
 import { kml as kmlToGeoJson } from '@tmcw/togeojson';
 import ColorHash from 'color-hash';

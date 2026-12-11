@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { groundDistance } from './mapUtils.js';
+import { groundDistance } from '../../../shared/map/mapUtils.js';
 import {
     CAMERA_MAX_RANGE_M, cameraRay, cameraFootprint, vehicleFootprintGeoJSON, setpointPath, cameraLabel, setpointLabel,
     vehicleCameraGeoJSON, vehicleSetpointGeoJSON,
