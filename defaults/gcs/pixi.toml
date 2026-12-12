@@ -109,8 +109,10 @@ cmd = "npm audit --omit=dev"
 cwd = "web"
 depends-on = ["web-deps"]
 
+# Runs both checks even when the first one fails (depends-on would stop at the first failure,
+# hiding the other's report), then fails if either did.
 [tasks.vuln]
-depends-on = ["go-vuln", "web-vuln"]
+cmd = "bash -c 'pixi run go-vuln; g=$?; pixi run web-vuln; w=$?; exit $(( g || w ))'"
 
 # Everything to run before committing: lint, then the Go and web tests
 [tasks.check]
